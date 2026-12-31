@@ -4,6 +4,23 @@
 
 1인 개발로 시작하는 웹 기반 1대1 캐릭터 채팅 서비스다. 이 문서는 구현 목표와 작업 기준을 정의한다. 초기 LLM은 Anthropic Claude로 통일한다.
 
+## 브랜드와 디자인
+
+슬로건은 “LUCID — 깨어 있는 꿈.”이다. 흰 배경과 무채색을 기본으로 쓰고, 캐릭터 일러스트가 돋보이도록 그라데이션과 장식을 최소화한다. 유일한 포인트 컬러는 로즈 핑크다. 로고, 활성 탭, 주요 버튼, 좋아요에 집중하고 화면에서 차지하는 면적은 약 5~10%를 목표로 한다.
+
+| 디자인 토큰 | 색상 | HEX |
+|---|---|---|
+| Primary | Rose Pink | `#DC397D` |
+| Primary Hover | Deep Rose | `#C42C6B` |
+| Primary Light | Soft Pink | `#FCE7F0` |
+| Background | White | `#FFFFFF` |
+| Surface | Light Gray | `#F8F8FA` |
+| Text | Charcoal | `#18181B` |
+| Secondary Text | Gray | `#71717A` |
+| Border | Light Gray | `#E4E4E7` |
+
+흰색과 Primary의 명암비는 4.26:1로 WCAG AA 일반 글자 기준인 4.5:1에 못 미친다. 흰 배경 위 일반 크기의 강조 글자나 흰 글자가 들어가는 버튼 배경에는 Deep Rose(5.36:1)를 사용한다. 활성 상태는 밑줄이나 아이콘으로도 표시한다.
+
 ## 기술 스택과 실행 환경
 
 | 영역 | 선택 | 실행 위치 |
