@@ -1,15 +1,15 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>막간 · 작가 스튜디오 설계</title>
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LUCID(루시드) · 작가 스튜디오 설계</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#11151d;color:#e5e8ec;font:16px/1.78 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}nav{position:fixed;width:285px;height:100vh;overflow:auto;background:#191e28;padding:24px 18px}nav a{display:block;color:#c8d3df;padding:5px;font-size:14px;text-decoration:none}a,nav a:hover,h2{color:#88ebce}main{max-width:1170px;margin-left:285px;padding:36px 5vw}section{border-top:1px solid #34404d;margin-top:40px;padding-top:15px}table{width:100%;border-collapse:collapse;font-size:15px}td,th{padding:12px;border:1px solid #34404d;text-align:left;vertical-align:top}th,pre,input{background:#202938}td:first-child{width:21%;color:#ffceab}pre{overflow:auto;padding:18px}input{width:100%;color:white;border:1px solid #456;padding:12px;margin:15px 0}li{margin-bottom:10px}h1{line-height:1.3}small{color:#8ce3cf}@media(max-width:850px){nav{position:static;width:100%;height:220px}main{margin:0;padding:15px}td,th{padding:6px;font-size:13px}}@media print{nav{display:none}main{margin:0;padding:0}*{color:black!important;background:white!important}tr{break-inside:avoid}pre{white-space:pre-wrap}}
-</style><nav><small>막간　/　STUDIO　0.4</small><input id="q" type="search" placeholder="화면·항목 검색" aria-label="화면·항목 검색"><output></output><a href="#s00">00　프론티아 실사와 설계 결정</a><a href="#s01">01　제작의 출발점</a><a href="#s02">02　내 작품</a><a href="#s03">03　새 작품과 첫 테스트</a><a href="#s04">04　작품 소개와 독자 화면</a><a href="#s05">05　시작점과 독자 역할</a><a href="#s06">06　인물 카드와 말투</a><a href="#s07">07　세계관 사전과 비밀</a><a href="#s08">08　변수·관계·소지품</a><a href="#s09">09　자료실과 표정 매핑</a><a href="#s10">10　장소·시간·이동</a><a href="#s11">11　장면 편집기</a><a href="#s12">12　선택지와 자유 입력</a><a href="#s13">13　사건과 조건 편집기</a><a href="#s14">14　연락과 단체방</a><a href="#s15">15　세계 안의 소식</a><a href="#s16">16　결말과 회상</a><a href="#s17">17　테스트 플레이와 원인 추적</a><a href="#s18">18　발행 검사</a><a href="#s19">19　검토·발행·업데이트</a><a href="#s20">20　공동 작업과 운영 화면</a><a href="#s21">21　개발 연결표와 인수 조건</a><a href="#s22">22　프롬프트 불러오기
+</style><nav><small>LUCID(루시드)　/　STUDIO　0.4</small><input id="q" type="search" placeholder="화면·항목 검색" aria-label="화면·항목 검색"><output></output><a href="#s00">00　프론티아 실사와 설계 결정</a><a href="#s01">01　제작의 출발점</a><a href="#s02">02　내 작품</a><a href="#s03">03　새 작품과 첫 테스트</a><a href="#s04">04　작품 소개와 독자 화면</a><a href="#s05">05　시작점과 독자 역할</a><a href="#s06">06　인물 카드와 말투</a><a href="#s07">07　세계관 사전과 비밀</a><a href="#s08">08　변수·관계·소지품</a><a href="#s09">09　자료실과 표정 매핑</a><a href="#s10">10　장소·시간·이동</a><a href="#s11">11　장면 편집기</a><a href="#s12">12　선택지와 자유 입력</a><a href="#s13">13　사건과 조건 편집기</a><a href="#s14">14　연락과 단체방</a><a href="#s15">15　세계 안의 소식</a><a href="#s16">16　결말과 회상</a><a href="#s17">17　테스트 플레이와 원인 추적</a><a href="#s18">18　발행 검사</a><a href="#s19">19　검토·발행·업데이트</a><a href="#s20">20　공동 작업과 운영 화면</a><a href="#s21">21　개발 연결표와 인수 조건</a><a href="#s22">22　프롬프트 불러오기
 · 02의 두 번째 진입점</a><a href="#s23">23　프롤로그 조립 · 05와 11
 사이</a><a href="#s24">24　AI 진행 규칙과
 연출 설정 · 작품 설정 하위</a><a href="#s25">25　미디어 사용 권한과
 일괄 편집 · 09 확장</a><a href="#s26">26　이벤트 지도·프롬프트
 상속 · 13 확장</a><a href="#s27">27　공개 상세 조립과 구현
 변경점</a><a href="#s28">28　노벨과 드라마의
-제작 차이 · 적용 명세</a></nav><main><h1 id="막간-작가-스튜디오--화면별-제작-명세">막간 작가 스튜디오 ·
-화면별 제작 명세</h1>
+제작 차이 · 적용 명세</a></nav><main><h1 id="lucid루시드-작가-스튜디오--화면별-제작-명세">LUCID(루시드) 작가
+스튜디오 · 화면별 제작 명세</h1>
 <p><a href="features.md">서비스 기획</a> · <a href="database.md">데이터
 설계</a> · 설계안 0.4</p>
 <section id="s00"><h2>00　프론티아 실사와 설계 결정</h2>
@@ -26,7 +26,7 @@
 <tr class="header">
 <th>제작 위치</th>
 <th>프론티아에서 확인한 내용</th>
-<th>막간 제안과 해당 절</th>
+<th>LUCID(루시드) 제안과 해당 절</th>
 </tr>
 </thead>
 <tbody>
@@ -65,7 +65,8 @@
 <td>미디어</td>
 <td>배경·상황·비디오 탭. AI 사용 0/150 표시, AI 사용과 연출 전용 나눠
 보기. 배경 이미지 20MB·오디오 30MB, 비디오 500MB 이하 안내</td>
-<td>막간 초기 이미지 한도는 15MB 제안 유지. 음성·영상은 후속 단계</td>
+<td>LUCID(루시드) 초기 이미지 한도는 15MB 제안 유지. 음성·영상은 후속
+단계</td>
 </tr>
 <tr class="odd">
 <td>프롤로그</td>
@@ -112,9 +113,9 @@
 </tr>
 </tbody>
 </table>
-<p><strong>읽는 순서</strong>　01~21은 막간의 기본 화면 명세다. 22~28은
-실사 후 추가한 화면과 상세 동작이다. 실제 메뉴에는 관련 화면 안에
-배치한다. 아래의 수치와 정책은 막간의 제안값이다.</p>
+<p><strong>읽는 순서</strong>　01~21은 LUCID(루시드)의 기본 화면 명세다.
+22~28은 실사 후 추가한 화면과 상세 동작이다. 실제 메뉴에는 관련 화면
+안에 배치한다. 아래의 수치와 정책은 LUCID(루시드)의 제안값이다.</p>
 </section><section id="s01"><h2>01　제작의 출발점</h2>
 <p>작가는 “윤서가 영상을 지워 달라고 한다”라는 한 문장부터 시작할 수
 있다. 첫 대사를 읽어본 뒤에야 표정이나 기한을 붙여도 된다. 첫 화면에서
@@ -1320,8 +1321,8 @@ after_scene_id, mission</td>
 <p><strong>제작 유형보다 화면별로 적용되는 속성이 다르다.</strong> 기존
 미발행 드라마와 새 노벨을 비교했다. 두 편집기에서 공통으로 확인한 항목은
 한 번만 입력하게 한다. 프론티아의 노벨은 생성 창에서 웹툰처럼 스크롤하는
-방식으로 소개된다. 막간은 긴 글의 가독성을 우선하고 이미지를 접어 읽을
-수 있게 한다.</p>
+방식으로 소개된다. LUCID(루시드)는 긴 글의 가독성을 우선하고 이미지를
+접어 읽을 수 있게 한다.</p>
 <h3 id="실제-제작-순서와-관찰">실제 제작 순서와 관찰</h3>
 <table>
 <thead>
@@ -1381,7 +1382,8 @@ after_scene_id, mission</td>
 뜻이 아니다. 구도 옵션의 적용 범위는 안내 문구로 확인했다. 실제 클릭
 가능 여부, 전환 후 저장값, 직접 쓴 대본의 재생과 발행 후 동작은 검증하지
 않았다. 기존 드라마와 새 노벨의 원고는 수정하지 않았다.</p>
-<h3 id="막간의-편집-화면-변경">막간의 편집 화면 변경</h3>
+<h3 id="lucid루시드의-편집-화면-변경">LUCID(루시드)의 편집 화면
+변경</h3>
 <table>
 <thead>
 <tr class="header">
