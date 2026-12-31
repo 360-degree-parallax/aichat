@@ -1,3 +1,4 @@
+import { indexFacts } from "../../../lib/recall";
 import { wallet, turnPrice, settle, recordCost } from "../../../lib/wallet";
 import { after } from "next/server";
 import { owner, database } from "../../../lib/history";
@@ -189,7 +190,14 @@ export async function POST(req: Request) {
   }
   let saved = false;
   after(async () => {
-    if (saved) await extract(r.id, rows, user);
+    if (!saved) return;
+    await extract(r.id, rows, user);
+    try {
+      await indexFacts(r.id, rows);
+    } catch {
+      // Best effort: an unavailable local model must not fail a completed turn.
+      // A later successful response picks up unindexed facts.
+    }
   });
   const stream = new ReadableStream({
     start(controller) {

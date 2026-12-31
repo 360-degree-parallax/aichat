@@ -113,3 +113,22 @@ MODEL_RATES_USD={"example-model":{"input":3,"output":15,"read":0.3,"write":3.75}
 2. 변경된 관계로 로어북을 평가한다. key가 고유한 항목 최대 60개, 항목별 키워드 1~12개, 내용 최대 800자다. enabled 기본값은 true, minTrust와 minAffinity는 0, priority는 50이다. 두 하한을 충족하고 키워드가 맞으면 높은 우선순위부터 최대 5개, 본문 합계 1,600자까지 포함한다. 동점은 배열 순서로 처리한다. 관계 조건은 연출용이며 비밀 데이터 접근 제어에 사용하지 않는다.
 3. 활성 항목과 현재 관계를 캐릭터·기억과 함께 모델에 전달한다. 모의 모드에서는 첫 활성 항목 본문을 확인할 수 있다. 성공한 턴에만 상태와 활성 키를 저장한다. GET /api/chat 응답의 relationship과 activeLore로 확인한다. 재생성은 부모 턴에서 다시 계산한다.
 4. GET /api/relationships?chatId=UUID로 선택 경로의 현재 상태와 이력을 조회한다. PATCH /api/relationships에 `{"chatId":"UUID","expectedHead":"현재 턴 UUID","changes":{"mood":"긴장","trust":25}}`를 보내 직접 보정한다. 빈 방은 expectedHead에 null을 넣는다. 보정은 해당 시점의 상태를 바꾸며 이미 생성된 답변은 다시 쓰지 않는다. 생성 중이거나 선택이 바뀌었거나 후속 턴이 있는 과거 시점은 409로 거절한다.
+
+### 로컬 장기기억 검색
+
+PostgreSQL에 pgvector 확장이 필요하다. Supabase 로컬 DB는 기존 설치라면 `npx supabase migration up --local`로 마이그레이션을 적용한다. 기본값은 키워드 검색이다. 의미 검색을 켜려면 Next.js를 실행하는 컴퓨터에 Ollama를 설치하고 다음 순서로 준비한다.
+
+1. Ollama를 실행한 뒤 `ollama pull embeddinggemma`로 모델을 한 번 내려받는다.
+2. `.env.local`에 `LOCAL_EMBED_MODEL=embeddinggemma`를 추가하고 앱을 재시작한다. 로컬 모델만 사용하며 요청은 서버의 127.0.0.1:11434/api/embed로 전송한다. 모델이나 태그를 바꾸면 해당 이름으로 인덱스를 다시 만든다. 같은 태그로 다른 가중치를 덮어쓰지 않는다.
+3. 성공한 답변 뒤 현재 경로에서 아직 색인되지 않은 L1 사실을 최신순으로 최대 24개씩 벡터화한다. 처음부터 벡터가 필요한 기존 방은 아래 index 요청을 indexed가 0일 때까지 실행한다. 요약이 생기기 전에는 검색할 사실도 없다.
+
+`POST /api/memories`에 다른 채팅 API와 같은 Bearer 토큰을 보낸다. 두 동작 모두 Claude 호출과 크레딧 차감이 없다.
+
+| JSON 본문 | 결과 |
+|---|---|
+| `{"action":"index","chatId":"방 UUID"}` | 현재 head와 새로 저장한 사실 개수 indexed. 비활성 또는 색인 장애 시 503 |
+| `{"action":"search","chatId":"방 UUID","text":"내 반려동물은?"}` | head, mode, hits. 각 결과에 원문 fact, 출처 endId와 ordinal, 키워드·의미 일치 여부와 합산 순위 점수를 포함 |
+
+현재 선택한 조상 턴만 대상으로 키워드 순위와 코사인 유사도 0.45 이상인 의미 검색 순위를 결합한다. 각 목록에서 0부터 시작하는 순위에 대해 1/(20+순위)를 더한다. 중복을 제거하고 동점은 최신순으로 정렬한다. 일치 항목이 부족하면 최근 사실을 채워 최대 5개를 반환한다. 채팅 입력에서는 토큰 예산에 따라 일부가 빠질 수 있다.
+
+검색 모드는 keyword(비활성 또는 사실 없음), unindexed(해당 모델의 벡터 없음), hybrid(두 검색 경로 사용), fallback(장애 또는 질의 임베딩 1.8초 초과)이다. 채팅의 generation_logs.usage.prompt.retrieval에도 저장된다. 분기를 바꾸면 다른 경로의 벡터는 검색에서 제외되고 방 삭제 시 벡터도 함께 삭제된다.

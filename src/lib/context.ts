@@ -1,3 +1,4 @@
+import { searchFacts } from "./recall";
 import { activate, type Relation } from "./character";
 import { cover } from "./hierarchy";
 import { messages, type Room, type Step } from "./rooms";
@@ -63,18 +64,8 @@ export async function context(
   const blocks = cover(rows);
   const story = blocks.map((b) => b.value.summary).slice(-12);
   const recent = rows.slice(blocks.at(-1)?.end ?? 0).slice(-12);
-  const keys: string[] = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-  const score = (fact: string) =>
-    keys.reduce(
-      (n, key) => n + Number(fact.toLowerCase().includes(key.slice(0, 3))),
-      0,
-    );
-  // Keep fine-grained facts searchable even after their summaries roll up.
-  const facts = [
-    ...new Set(rows.flatMap((r) => r.levels[1]?.facts ?? []).reverse()),
-  ]
-    .sort((a, b) => score(b) - score(a))
-    .slice(0, 5);
+  const retrieval = await searchFacts(room.id, rows, text, signal);
+  const facts = retrieval.hits.map((hit) => hit.fact);
   const lore = activate(room.lorebook, relationship, text).map(
     ({ key, content }) => ({ key, content }),
   );
@@ -139,6 +130,7 @@ export async function context(
       checks,
       budget,
       caching,
+      retrieval: retrieval.mode,
       recentTurns: recent.length,
       storyBlocks: story.length,
       facts: facts.length,

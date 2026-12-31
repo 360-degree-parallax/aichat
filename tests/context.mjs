@@ -136,3 +136,56 @@ test("cover does not duplicate descendants or suppress later summaries after a f
     [9],
   );
 });
+
+const { rank, embed, searchFacts } = await import("../src/lib/recall.ts");
+test("keyword and semantic rankings combine, deduplicate and respect candidate scope", () => {
+  const hit = (fact) => ({ fact, endId: "segment", ordinal: 0 });
+  const hits = [
+    "첫차",
+    "기차표",
+    "보리",
+    "첫차",
+    "서울역",
+    "막차",
+    "부산역",
+  ].map(hit);
+  const semantic = ["다른 분기", "보리", "기차표"].map((fact) => ({
+    ...hit(fact),
+    similarity: 0.9,
+  }));
+  const result = rank(hits, "기차표", semantic);
+  assert.equal(result.length, 5);
+  assert.equal(result[0].fact, "기차표");
+  assert.equal(result[1].fact, "보리");
+  assert.equal(result[1].semantic, true);
+  assert.equal(result[1].keyword, false);
+  assert.equal(result.filter((h) => h.fact === "첫차").length, 1);
+  assert.ok(!result.some((h) => h.fact === "다른 분기"));
+});
+test("invalid local embeddings and model outage preserve keyword recall", async (t) => {
+  const saved = process.env.LOCAL_EMBED_MODEL;
+  t.after(() => {
+    if (saved === undefined) delete process.env.LOCAL_EMBED_MODEL;
+    else process.env.LOCAL_EMBED_MODEL = saved;
+  });
+  process.env.LOCAL_EMBED_MODEL = "fixture";
+  const stub = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ embeddings: [[0, 0]] }),
+  );
+  await assert.rejects(embed("fixture", ["테스트"], signal));
+  stub.mock.mockImplementation(async () => {
+    throw Error("offline");
+  });
+  const result = await searchFacts(
+    "chat",
+    [{ request_id: "a", levels: { 1: { facts: ["파란 열쇠", "연필"] } } }],
+    "열쇠",
+    signal,
+  );
+  assert.equal(result.mode, "fallback");
+  assert.equal(result.hits[0].fact, "파란 열쇠");
+  assert.equal(
+    stub.mock.calls[1].arguments[0],
+    "http://127.0.0.1:11434/api/embed",
+  );
+});

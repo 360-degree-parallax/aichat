@@ -84,7 +84,12 @@ test("rooms, 80-turn recall, alternate histories and erasure", async () => {
       [1, 25, 32],
     ],
   );
+  const query = { action: "search", chatId, text: "생일" };
+  const recall = async () => (await call("memories", "POST", query)).json();
+  assert.ok((await recall()).hits.some((h) => h.fact.includes("7월 5일")));
+  assert.equal((await call("memories", "POST", query, other)).status, 404);
   assert.equal((await change(first.requestId)).status, 204);
+  assert.deepEqual((await recall()).hits, []);
   assert.equal((await read()).memory.length, 0);
   await send({ text: "새로운 이야기" });
   assert.equal((await read()).messages.length, 4);
