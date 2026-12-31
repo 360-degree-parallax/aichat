@@ -24,6 +24,30 @@ npm run local
 - 브라우저별 익명 계정으로 여러 대화방을 사용할 수 있다. 브라우저 저장소 삭제 시 기존 기록에 다시 접근할 수 없다. 완료된 턴은 로컬 DB에 남는다. 중단하려면 Ctrl+C 후 `npm run db:stop`을 실행한다.
 - 기존 DB에 새 마이그레이션을 적용하려면 `npx supabase migration up --local`을 사용한다. `npm run build`로 타입과 프로덕션 빌드를 확인한다.
 
+### 홈, 작품 상세, 비주얼노벨 화면
+
+20260113000000_catalog.sql까지 적용한다. `npm run local`을 켠 상태에서 별도 터미널에 `npm run seed`를 실행하면 데모 작품 12개(「목적지 미정」 포함)를 공개한다. 다시 실행해도 작품이 늘지 않으며 `scripts/demo-works.mjs`를 고친 작품만 새 판본을 발행한다. 데모 계정, 플레이 수, 좋아요를 로컬 DB에 만들기 때문에 로컬이 아닌 주소는 거부한다.
+
+- `/` 홈, `/works/<작품 ID>` 작품 상세(홈에서 열면 창으로 뜬다), `/play/<방 ID>` 플레이. 스토리 방은 비주얼노벨 화면, 그 밖의 방과 `/play`는 기존 채팅 화면이다.
+- 플레이는 Tap, Space, Enter, →로 다음 장면, ←로 이전 장면을 본다. 긴 글은 문장 끝에서 나눠 보여 주며 전체는 「지난 대화」에 남는다. 「글」은 같은 이야기를 mode=novel로 이어 읽는다.
+
+작품 초안의 선택 필드(없는 예전 초안도 그대로 유효하다).
+
+| 필드 | 내용 |
+|---|---|
+| tagline, ageRating | 소개 문구. ageRating은 전체, 12세, 15세, 19세. 장르와 태그는 genre, tags, 작가 이름은 프로필 nickname을 쓴다 |
+| cover, gallery, teaser[{speaker,text,asset}], focus[{asset,x,y}] | 표지, 화보, 첫 장면 미리보기, 그림의 중심 위치 |
+| cast[].age, job, line, traits, image, standing | standing은 투명한 portrait 이미지. 화자 이름과 연결해 플레이에 선다 |
+| starts[].when, where, role, image | 시작점 카드와 플레이 머리글 |
+| playBackground, playFocus | 플레이 배경(background)과 세로 화면에서 보일 가로 위치(0~100, 기본 50) |
+
+- 이미지 ID는 본인 것만 저장된다. 작품, 판본, 대화방이 쓰는 이미지는 삭제할 수 없다(409).
+- 시작 장면(scene)도 답변과 같은 `[대사|이름]`, `[독백|이름]`, `[선택]` 줄을 쓸 수 있다. 플레이의 첫 화면이 되며 GET /api/chat의 reader.prelude로 온다. 첫 턴 전의 선택지는 누르면 text로 보낸다.
+- GET /api/works?scope=public은 카드에 보이는 값에 위 필드, 플레이 수(plays, 미리보기 제외), 댓글 수(comments), lucidOnly, shelves를 더해 준다. 세계관, 인물 설명, 시작 장면은 넣지 않는다.
+- 이미지는 모두 로그인 헤더와 함께 GET /api/assets?id=로 받는다. 본인 이미지, 공개 중인 판본의 이미지, 내 대화방에 고정된 이미지만 준다. 차단 관계이거나 운영자가 중단한 작품의 이미지는 404다. /api 응답은 private, no-store라 화면은 받은 Blob URL을 페이지를 벗어날 때까지만 들고 있는다.
+- 좋아요(하트), 보관함(하단 북마크), 댓글은 /api/social을 쓴다. 공유는 작품 주소를 복사한다.
+- 「LUCID ONLY」와 홈 묶음은 작가가 정할 수 없다. 관리자가 DB에서 `update works set lucid_only=true, shelves='{starter,dawn}' where id=...`로 정한다.
+
 ### 채팅 API
 
 모든 요청은 Supabase Bearer 토큰을 사용한다. 본문은 JSON이며 ID는 UUID다. 기존 화면은 기본 방을 사용한다. 다른 방과 분기 선택은 API로 제공한다.

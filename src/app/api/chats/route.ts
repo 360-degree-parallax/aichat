@@ -36,7 +36,9 @@ export async function GET(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
   const chats = await database().execute(
-    sql`select id,opening,story,title,head,is_default from chats where owner_id=${user} order by created_at desc`,
+    sql`select id,opening,story,title,head,is_default,
+ (select left(t.answer,200) from chat_turns t where t.chat_id=chats.id and t.request_id=chats.head) as last
+ from chats where owner_id=${user} order by created_at desc`,
   );
   return Response.json({ chats });
 }

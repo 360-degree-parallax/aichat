@@ -2,10 +2,32 @@ import { discover } from "../../../lib/discover";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { owner, database } from "../../../lib/history";
+import { lock, type Tx } from "../../../lib/rooms";
+
+// Drafts may only point at images their author uploaded.
+async function owned(tx: Tx, user: string, d: Draft) {
+  const refs = assetRefs(d);
+  if (!refs.length) return true;
+  const assets = await tx.execute(
+    sql`select id,kind,transparent from assets where owner_id=${user} and id in (${sql.join(
+      refs.map((r) => sql`${r.id}`),
+      sql`,`,
+    )})`,
+  );
+  return refs.every((r) =>
+    assets.some(
+      (a) =>
+        a.id === r.id &&
+        (!r.kind || a.kind === r.kind) &&
+        (!r.transparent || a.transparent),
+    ),
+  );
+}
 import {
   identity,
   draft,
   problems,
+  assetRefs,
   status,
   field,
   type Draft,
@@ -40,10 +62,14 @@ export async function POST(req: Request) {
   if (!user) return status(401);
   const data = draft.safeParse(await req.json().catch(() => null));
   if (!data.success) return status(400);
-  const [work] = await database().execute(
-    sql`insert into works(owner_id,draft) values(${user},${JSON.stringify(data.data)}::jsonb) returning id,version,draft,published`,
-  );
-  return Response.json(work, { status: 201 });
+  return database().transaction(async (tx) => {
+    await lock(tx, user);
+    if (!(await owned(tx, user, data.data))) return status(400);
+    const [work] = await tx.execute(
+      sql`insert into works(owner_id,draft) values(${user},${JSON.stringify(data.data)}::jsonb) returning id,version,draft,published`,
+    );
+    return Response.json(work, { status: 201 });
+  });
 }
 
 const action = z.union([
@@ -72,6 +98,8 @@ async function modify(req: Request) {
   const data = parsed.data;
   const { id, version } = data;
   return database().transaction(async (tx) => {
+    // Same lock as asset deletion, so a referenced image cannot vanish mid-save.
+    await lock(tx, user);
     const [work] = await tx.execute<{
       version: number;
       draft: Draft;
@@ -84,6 +112,11 @@ async function modify(req: Request) {
     if (work.version !== version) return status(409);
     if (data.action === "delete") {
       if (work.published !== null) return status(409);
+      // Once the row is gone nothing marks the pictures as removed.
+      if (work.suspended)
+        await tx.execute(
+          sql`update chats set visuals=null where opening->>'workId'=${id}`,
+        );
       await tx.execute(sql`delete from works where id=${id}`);
       return status(204);
     }
@@ -96,6 +129,7 @@ async function modify(req: Request) {
     let content = work.draft;
     switch (data.action) {
       case "save":
+        if (!(await owned(tx, user, data.draft))) return status(400);
         content = data.draft;
         break;
       case "withdraw":

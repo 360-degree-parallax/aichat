@@ -53,7 +53,12 @@ const visuals = z.strictObject({
     ),
   scenes: z.array(z.strictObject({ keywords, assetId })).max(10).default([]),
 });
-export type Visuals = z.infer<typeof visuals>;
+export type Visuals = z.infer<typeof visuals> & {
+  // Rooms opened from a work keep a standing image per speaker.
+  standings?: { name: string; assetId: string }[];
+  // Which part of a wide background a tall screen shows, 0-100.
+  backgroundFocus?: number;
+};
 export function scene(
   v: Visuals | null,
   mood: string,

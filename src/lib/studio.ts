@@ -9,13 +9,31 @@ export const identity = z.strictObject({
   id: z.uuid(),
   version: z.int().positive(),
 });
+const asset = z.uuid().toLowerCase();
+const word = (limit: number) => field(limit).min(1);
+export const ageRatings = ["전체", "12세", "15세", "19세"] as const;
+// Everything a reader card shows is optional, so older drafts stay valid.
 const character = z.strictObject({
   name: field(40).regex(/^[^\r\n|\[\]]+$/),
   description: field(600),
+  age: z.int().min(1).max(999).optional(),
+  job: field(30).optional(),
+  line: field(120).optional(),
+  traits: z.array(word(20)).max(4).optional(),
+  image: asset.optional(),
+  standing: asset.optional(),
 });
-const start = z.strictObject({ title: field(60).min(1), scene: field(1000) });
+const start = z.strictObject({
+  title: word(60),
+  scene: field(1000),
+  when: field(30).optional(),
+  where: field(30).optional(),
+  role: field(60).optional(),
+  image: asset.optional(),
+});
+const percent = z.int().min(0).max(100);
 export const draft = z.strictObject({
-  title: field(80).min(1),
+  title: word(80),
   intro: field(400).default(""),
   genre: field(30).default(""),
   tags: z
@@ -28,6 +46,27 @@ export const draft = z.strictObject({
   cast: z.array(character).max(10).default([]),
   prologue: field(1500).default(""),
   starts: z.array(start).max(5).default([]),
+  tagline: field(60).optional(),
+  ageRating: z.enum(ageRatings).optional(),
+  cover: asset.optional(),
+  gallery: z.array(asset).max(5).optional(),
+  teaser: z
+    .array(
+      z.strictObject({
+        speaker: field(40).optional(),
+        text: word(200),
+        asset: asset.optional(),
+      }),
+    )
+    .max(10)
+    .optional(),
+  // Where to keep the face when an image is cropped, in percent.
+  focus: z
+    .array(z.strictObject({ asset, x: percent, y: percent }))
+    .max(40)
+    .optional(),
+  playBackground: asset.optional(),
+  playFocus: percent.optional(),
 });
 export type Draft = z.infer<typeof draft>;
 export function problems(d: Draft) {
@@ -49,3 +88,22 @@ export function problems(d: Draft) {
   return errors;
 }
 export const status = (status: number) => new Response(null, { status });
+
+// Images a draft refers to, with the kind the play screen requires.
+export function assetRefs(d: Draft) {
+  const any = (id?: string) => (id ? [{ id }] : []);
+  return [
+    ...any(d.cover),
+    ...(d.gallery ?? []).flatMap(any),
+    ...(d.teaser ?? []).flatMap((t) => any(t.asset)),
+    ...(d.focus ?? []).flatMap((f) => any(f.asset)),
+    ...d.cast.flatMap((c) => any(c.image)),
+    ...d.starts.flatMap((s) => any(s.image)),
+    ...(d.playBackground ? [{ id: d.playBackground, kind: "background" }] : []),
+    ...d.cast.flatMap((c) =>
+      c.standing
+        ? [{ id: c.standing, kind: "portrait", transparent: true }]
+        : [],
+    ),
+  ] as { id: string; kind?: string; transparent?: boolean }[];
+}

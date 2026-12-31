@@ -1,6 +1,6 @@
 # LUCID 프론트엔드 연동 명세
 
-기준 마이그레이션은 [20260112000000_integrity.sql](supabase/migrations/20260112000000_integrity.sql)이다. 기존 로컬 DB에는 누락된 마이그레이션을 순서대로 적용한다. 예시 데이터와 모델 설정은 [README](README.md)에 있다.
+기준 마이그레이션은 [20260113000000_catalog.sql](supabase/migrations/20260113000000_catalog.sql)이다. 기존 로컬 DB에는 누락된 마이그레이션을 순서대로 적용한다. 예시 데이터와 모델 설정은 [README](README.md)에 있다.
 
 ## 공통 규약
 
@@ -46,7 +46,7 @@ async function sendTurn(token: string, chatId: string, head: string | null,
 }
 ```
 
-스트림은 SSE가 아니다. 완료 후 또는 연결이 끊긴 경우 GET /chat으로 저장 상태를 다시 읽는다. turns의 request_id로 반영 여부를 확인한 뒤 재시도를 결정한다. 새 UUID로 무조건 재전송하면 추가 과금될 수 있다. messages는 활성 분기 최근 12턴이고 turns는 대체 분기까지 포함한 연결 목록이다. reader.turns는 활성 분기 전체다. frames와 paragraphs의 공통 id를 읽기 위치로 사용한다. 스토리 스트림의 원문 태그를 HTML로 해석하지 않는다.
+스트림은 SSE가 아니다. 완료 후 또는 연결이 끊긴 경우 GET /chat으로 저장 상태를 다시 읽는다. turns의 request_id로 반영 여부를 확인한 뒤 재시도를 결정한다. 새 UUID로 무조건 재전송하면 추가 과금될 수 있다. messages는 활성 분기 최근 12턴이고 turns는 대체 분기까지 포함한 연결 목록이다. reader.turns는 활성 분기 전체이고 reader.prelude는 프롤로그와 시작 장면의 frames 또는 paragraphs, 시작 선택지다. frames와 paragraphs의 공통 id를 읽기 위치로 사용한다. 스토리 스트림의 원문 태그를 HTML로 해석하지 않는다.
 
 ## 캐릭터와 이미지
 
@@ -62,7 +62,7 @@ async function sendTurn(token: string, chatId: string, head: string | null,
 | PATCH /assets | id, name, alt | 변경된 메타데이터 |
 | DELETE /assets | id | 204. 참조 중이면 409 |
 
-이미지 종류는 portrait, expression, background다. 원본과 변환 결과 각각 15 MiB, 입력 1600만 픽셀까지 허용한다. 이미지 GET도 인증 헤더가 필요하다. 계정별 로어북과 표정 규칙은 [캐릭터 스키마](src/lib/character.ts)를 따른다.
+GET /assets?id는 본인 이미지 외에 공개 판본이 쓰는 이미지와 내 대화방에 고정된 이미지도 준다. 차단 관계, 중단된 작품은 404다. 이미지 종류는 portrait, expression, background다. 원본과 변환 결과 각각 15 MiB, 입력 1600만 픽셀까지 허용한다. 이미지 GET도 인증 헤더가 필요하다. 계정별 로어북과 표정 규칙은 [캐릭터 스키마](src/lib/character.ts)를 따른다.
 
 ## 스튜디오와 탐색
 
@@ -77,6 +77,8 @@ async function sendTurn(token: string, chatId: string, head: string | null,
 | GET /library | 없음 | sessions, following. sessions의 id는 chatId |
 
 save는 draft 전체, publish는 summary와 rightsConfirmed=true, rollback은 edition을 보낸다. withdraw에는 추가 필드가 없다. preview=true는 작가의 초안 version, 일반 입장은 공개 카드의 version을 쓴다. start는 0부터 시작한다. secretPrompt는 모델에 전송되며 생성문에 반영될 수 있다. world와 cast는 독자에게 보인다.
+
+공개 카드에는 id, author, nickname, version, title, intro, genre, tags, starts, likes, liked, bookmarked, following, rating 외에 tagline, ageRating, cover, gallery, teaser, cast(이름, 나이, 직업, 대사, 특징, 이미지), startCards, focus, plays, comments, lucidOnly, shelves가 있다. 초안의 화면용 선택 필드는 [README](README.md)에 있다.
 
 sort는 latest, popular, trending 중 하나다. shelf는 liked, bookmarked, following 중 하나다. 공개 목록과 댓글은 offset을 30씩 늘린다.
 

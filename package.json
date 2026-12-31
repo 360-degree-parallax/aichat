@@ -6,6 +6,7 @@
     "build": "next build --webpack",
     "start": "next start --hostname 127.0.0.1",
     "local": "node scripts/local.mjs",
+    "seed": "node scripts/seed.mjs",
     "test": "node --test tests/*.mjs",
     "db:stop": "supabase stop"
   },

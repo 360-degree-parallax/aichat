@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { database, owner } from "../../../lib/history";
 import { lock } from "../../../lib/rooms";
@@ -19,6 +19,11 @@ const upload = labels.extend({
   kind: z.enum(["portrait", "expression", "background"]),
 });
 const identity = z.strictObject({ id: z.uuid().toLowerCase() });
+const inVisuals = (v: SQL, id: string) => {
+  const ref = JSON.stringify([{ assetId: id }]);
+  return sql`(${v}->>'portrait'=${id} or ${v}->>'background'=${id}
+ or ${v}->'expressions' @> ${ref}::jsonb or ${v}->'scenes' @> ${ref}::jsonb or ${v}->'standings' @> ${ref}::jsonb)`;
+};
 export async function GET(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
@@ -30,8 +35,15 @@ export async function GET(req: Request) {
       ),
     });
   if (!z.uuid().safeParse(id).success) return status(400);
+  // Besides the uploader: pictures of a published work, and the ones frozen
+  // into a reader's own room. Blocking and suspension close both.
+  const ref = id.toLowerCase();
   const [row] = await database().execute<{ data: string }>(
-    sql`select encode(content,'base64') as data from assets where owner_id=${user} and id=${id}`,
+    sql`select encode(a.content,'base64') as data from assets a where a.id=${ref} and (a.owner_id=${user} or (not blocked(a.owner_id,${user}) and (
+ exists(select 1 from works w join editions e on e.work_id=w.id and e.version=w.published
+  where w.owner_id=a.owner_id and not w.suspended and ${ref}=any(content_assets(e.content)))
+ or exists(select 1 from chats c where c.owner_id=${user} and c.opening is not null and ${inVisuals(sql`c.visuals`, ref)}
+  and not exists(select 1 from works w where w.id::text=c.opening->>'workId' and w.suspended)))))`,
   );
   return row
     ? new Response(new Uint8Array(Buffer.from(row.data, "base64")), {
@@ -118,12 +130,13 @@ export async function DELETE(req: Request) {
   const { id } = input.data;
   return database().transaction(async (tx) => {
     await lock(tx, user);
+    // Characters, any room holding a snapshot, work drafts and every edition.
     const [used] = await tx.execute(sql`select 1 from (
- select profile->'visuals' as v from characters where owner_id=${user}
- union all select visuals from chats where owner_id=${user}
- ) snapshots where v->>'portrait'=${id} or v->>'background'=${id}
- or v->'expressions' @> ${JSON.stringify([{ assetId: id }])}::jsonb
- or v->'scenes' @> ${JSON.stringify([{ assetId: id }])}::jsonb limit 1`);
+ select 1 from characters where owner_id=${user} and ${inVisuals(sql`profile->'visuals'`, id)}
+ union all select 1 from chats where ${inVisuals(sql`visuals`, id)}
+ union all select 1 from works where owner_id=${user} and ${id}=any(content_assets(draft))
+ union all select 1 from works w join editions e on e.work_id=w.id where w.owner_id=${user} and ${id}=any(content_assets(e.content))
+ ) refs limit 1`);
     if (used) return status(409);
     const [removed] = await tx.execute(
       sql`delete from assets where owner_id=${user} and id=${id} returning id`,

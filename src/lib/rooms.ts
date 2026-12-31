@@ -10,7 +10,12 @@ export type Room = {
     preview: boolean;
     start: number;
     prologue: string;
-    scenario: { title: string; scene: string };
+    scenario: {
+      title: string;
+      scene: string;
+      when?: string;
+      where?: string;
+    };
   } | null;
   story: boolean;
   visuals: Visuals | null;

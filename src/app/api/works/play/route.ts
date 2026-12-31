@@ -43,12 +43,27 @@ export async function POST(req: Request) {
       "\n" +
       JSON.stringify({
         world: d.world,
-        cast: d.cast,
+        // Image ids are not part of the story the model reads.
+        cast: d.cast.map(({ image, standing, ...c }) => c),
         prologue: d.prologue,
         scene: scenario.scene,
       });
+    const standings = d.cast.flatMap((c) =>
+      c.standing ? [{ name: c.name, assetId: c.standing }] : [],
+    );
+    const visuals =
+      d.playBackground || standings.length
+        ? {
+            background: d.playBackground,
+            backgroundFocus: d.playFocus,
+            portrait: d.cast[0].standing,
+            standings,
+            expressions: [],
+            scenes: [],
+          }
+        : null;
     const [chat] = await tx.execute(
-      sql`insert into chats(owner_id,persona,title,story,character_card,opening) values(${user},${persona},${d.title},true,${card},${JSON.stringify(opening)}::jsonb) returning id,opening`,
+      sql`insert into chats(owner_id,persona,title,story,character_card,opening,visuals) values(${user},${persona},${d.title},true,${card},${JSON.stringify(opening)}::jsonb,${visuals ? JSON.stringify(visuals) : null}::jsonb) returning id,opening`,
     );
     if (d.secretPrompt)
       await tx.execute(
