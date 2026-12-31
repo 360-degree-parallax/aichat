@@ -46,7 +46,9 @@ test("studio isolates previews, preserves reader copies and supports rollback", 
   const draft = {
     title: "바다",
     intro: "여름",
-    world: "섬",
+    world: "섬".repeat(19997),
+    lorebook: [{ key: "잠금", keywords: ["안녕"], content: "숨겨진 문" }],
+    events: [{ key: "입장", keywords: ["안녕"], content: "숨겨진 사건" }],
     cast: [
       { name: "윤", description: "안내인" },
       { name: "진", description: "선장" },
@@ -57,7 +59,15 @@ test("studio isolates previews, preserves reader copies and supports rollback", 
       { title: "B", scene: "부두" },
     ],
   };
+  await edit(1, "save", { draft: { ...draft, style: "가" } }, 400);
   await edit(1, "save", { draft });
+  const budget = (await api("works?id=" + id, "GET")).budget;
+  assert.equal(budget.remaining, 0);
+  const query = { workId: id, text: "안녕" };
+  await api("lorebook", "POST", query, 404, reader);
+  const active = await api("lorebook", "POST", query);
+  assert.equal(active.entries[0].key, "잠금");
+  assert.equal(active.event, "입장");
   await edit(1, "save", { draft }, 409);
   await play(2, true, 404);
   await play(2, false, 404);
@@ -87,6 +97,7 @@ test("studio isolates previews, preserves reader copies and supports rollback", 
   );
   assert.equal(chat.reader.opening.prologue, "아침");
   assert.match(chat.room.character_card, /선장/);
+  assert.doesNotMatch(JSON.stringify(chat), /숨겨진|잠금/);
   const reply = await fetch("http://127.0.0.1:3000/api/chat", {
     method: "POST",
     headers: {
@@ -96,7 +107,7 @@ test("studio isolates previews, preserves reader copies and supports rollback", 
     body: JSON.stringify({
       chatId: room.id,
       requestId: crypto.randomUUID(),
-      text: "안녕",
+      text: "안녕".repeat(1000),
     }),
   });
   assert.equal(reply.status, 200);

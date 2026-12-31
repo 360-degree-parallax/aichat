@@ -13,11 +13,11 @@ const create = z
   .object({
     title: field(80),
     story: z.boolean().default(false),
-    character: field(1500).optional(),
+    character: field(20000).optional(),
     characterId: z.uuid().optional(),
     personaId: z.uuid().optional(),
-    persona: field(600).default(""),
-    pinned: field(600).default(""),
+    persona: field(2000).default(""),
+    pinned: field(2000).default(""),
   })
   .strict()
   .refine(
@@ -28,7 +28,7 @@ const edit = z
   .object({
     chatId: z.uuid(),
     head: z.uuid().nullable().optional(),
-    pinned: field(600).optional(),
+    pinned: field(2000).optional(),
   })
   .strict();
 const status = (code: number) => new Response(null, { status: code });
@@ -58,6 +58,10 @@ export async function POST(req: Request) {
         await tx.execute(sql`insert into chats(owner_id,story,title,character_card,persona,pinned,character_id,character_version,lorebook,initial_relation,relation_rules,visuals)
  select owner_id,${story},${title},concat(profile->>'name',chr(10),profile->>'description'),${persona},${pinned},id,version,profile->'lorebook',profile->'initial',profile->'rules',profile->'visuals'
  from characters where id=${characterId} and owner_id=${user} returning id,character_version`);
+      if (created)
+        await tx.execute(
+          sql`insert into chat_secrets(chat_id,prompt) select ${created.id},jsonb_build_object('world',profile->'world','style',profile->'style','examples',profile->'examples','secretPrompt',profile->'secretPrompt')::text from characters where id=${characterId} and owner_id=${user} and (coalesce(profile->>'world','')<>'' or coalesce(profile->>'style','')<>'' or coalesce(profile->>'secretPrompt','')<>'' or jsonb_array_length(profile->'examples')>0)`,
+        );
       return created ? Response.json(created, { status: 201 }) : status(404);
     });
   }

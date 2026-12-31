@@ -51,9 +51,9 @@ Next.js after에서 요청당 단계별 최대 한 건씩 처리한다. 실패�
 
 ### 채팅 토큰과 캐시
 
-- CHAT_INPUT_TOKENS 기본 8000, CHAT_OUTPUT_TOKENS 기본 512. 두 설정은 채팅 본문 요청에 적용한다. 별도의 관계 판정과 기억 추출에는 각각 출력 상한 512, 2200을 사용한다. 판정·요약도 과금되며 판정과 토큰 계산은 첫 응답 지연을 늘릴 수 있다.
-- 고정 규칙과 방 설정, 요약 최대 12개, 요약 이후 원문 최대 12턴, 현재 관계·로어북·관련 사실 최대 5개와 입력을 조립한다. Claude의 count_tokens API로 전송 전 추정하고 초과하면 낮은 순위의 사실, 오래된 대화 쌍과 요약부터 줄여 다시 검사한다. 모의 모드나 카운트 장애 시 UTF-8 바이트 기반 근삿값을 사용한다. 필수 내용만으로 초과하면 HTTP 413을 반환한다. 이때도 이미 수행한 판정 비용과 요청 횟수는 발생할 수 있다.
-- CLAUDE_CACHE=on이면 고정 시스템 설정, 요약 블록, 마지막 과거 답변에 Anthropic ephemeral 캐시 지점을 둔다. 이번 발화에 따라 달라지는 정보는 뒤에 배치한다. 모델별 최소 길이, 동일한 접두부와 유효 시간에 따라 적중 여부가 달라진다. 쓰기 비용이 발생할 수 있으며 off로 비활성화한다.
+- CHAT_INPUT_TOKENS 기본 40000, CHAT_OUTPUT_TOKENS 기본 1024. 두 설정은 채팅 본문 요청에 적용한다. 별도의 관계 판정과 기억 추출에는 각각 출력 상한 512, 2200을 사용한다. 판정·요약도 과금되며 판정과 토큰 계산은 첫 응답 지연을 늘릴 수 있다.
+- 고정 규칙과 방 설정, 요약 최대 12개, 요약 이후 원문 최대 12턴, 현재 관계·로어북·관련 사실 최대 5개와 입력을 조립한다. Claude의 count_tokens API로 전송 전 추정하고 초과하면 낮은 순위의 사실, 오래된 대화 쌍과 요약부터 줄여 다시 검사한다. 모의 모드는 코드 포인트 수, 실제 카운트 장애 시 UTF-8 바이트 기반 근삿값을 사용한다. 필수 내용만으로 초과하면 HTTP 413을 반환한다. 이때도 이미 수행한 판정 비용과 요청 횟수는 발생할 수 있다.
+- CLAUDE_CACHE=on이면 고정 시스템 설정, 페르소나·고정 메모·시작 장면, 마지막 과거 답변에 Anthropic ephemeral 캐시 지점을 둔다. 이번 발화에 따라 달라지는 정보는 뒤에 배치한다. 모델별 최소 길이, 동일한 접두부와 유효 시간에 따라 적중 여부가 달라진다. 쓰기 비용이 발생할 수 있으며 off로 비활성화한다.
 - generation_logs.usage의 prompt에는 추정 방식과 입력량, judgment에는 판정 출처와 성공 시 사용량, cacheRead와 cacheWrite에는 채팅 모델의 캐시 토큰 수를 기록한다. 요약 사용량은 memory_segments.usage에 남는다. 로컬에서 `node --test tests/context.mjs`로 실제 API 호출 없이 판정과 예산 처리를 확인할 수 있다.
 
 작가 도구, 파일 업로드, 결제, 서비스 전체 지출 차단은 후속 범위다. 익명 가입 남용 방지와 서비스 전체 지출 제한을 추가한 뒤 공개한다.
@@ -100,7 +100,7 @@ MODEL_RATES_USD={"example-model":{"input":3,"output":15,"read":0.3,"write":3.75}
 |---|---|
 | GET /api/characters | 내 캐릭터의 id, version, name 목록 |
 | GET /api/characters?id=UUID | 현재 판본의 id, version, profile |
-| POST /api/characters | name(1~60자)과 description(1~1500자)은 필수. 201과 첫 판본을 반환한다. |
+| POST /api/characters | name(1~60자)과 기본 설정 합계 1~20,000자가 필수. 201과 첫 판본을 반환한다. |
 | PATCH /api/characters | `{"id":"UUID","version":1,"changes":{"name":"여름"}}`은 이름만 바꾼다. 배열은 전체를 교체한다. |
 | DELETE /api/characters | `{"id":"UUID","version":2}`로 라이브러리에서 삭제한다. |
 | POST /api/lorebook | `{"characterId":"UUID","text":"약속할게. 등대로 가자."}`로 활성 항목과 관계 변화를 미리 본다. initial 대신 state를 전달할 수도 있다. 저장하거나 모델을 호출하지 않는다. |
@@ -111,8 +111,8 @@ MODEL_RATES_USD={"example-model":{"input":3,"output":15,"read":0.3,"write":3.75}
 ### 관계와 기억의 적용 순서
 
 1. 기본 상태는 호감도(affinity) 0, 신뢰도(trust) 0, 관계(status) 초면, 기분(mood) 평온이다. 현재 사용자 입력을 유니코드 NFKC로 정규화하고 대소문자를 무시한 부분 문자열로 검사한다. rules 최대 30개 중 키워드 하나라도 맞는 첫 규칙만 적용한다. 턴별 변화량은 각 -10~10이며 결과는 0~100에 제한한다. 지정하지 않은 값은 유지한다. 부정문이나 인용도 일치할 수 있으므로 구체적인 표현을 권장한다.
-2. 변경된 관계로 로어북을 평가한다. key가 고유한 항목 최대 60개, 항목별 키워드 1~12개, 내용 최대 800자다. enabled 기본값은 true, minTrust와 minAffinity는 0, priority는 50이다. 두 하한을 충족하고 키워드가 맞으면 높은 우선순위부터 최대 5개, 본문 합계 1,600자까지 포함한다. 동점은 배열 순서로 처리한다. 관계 조건은 연출용이며 비밀 데이터 접근 제어에 사용하지 않는다.
-3. 활성 항목과 현재 관계를 캐릭터·기억과 함께 모델에 전달한다. 모의 모드에서는 첫 활성 항목 본문을 확인할 수 있다. 성공한 턴에만 상태와 활성 키를 저장한다. GET /api/chat 응답의 relationship과 activeLore로 확인한다. 재생성은 부모 턴에서 다시 계산한다.
+2. 변경된 관계로 로어북을 평가한다. key가 고유한 항목 최대 50개, 항목별 키워드 1~10개, 내용 최대 1,000자다. enabled 기본값은 true, minTrust와 minAffinity는 0, priority는 50이다. 두 하한을 충족하고 키워드가 맞으면 높은 우선순위부터 최대 3개, 키와 본문을 포함해 약 1,500토큰까지 포함한다. 동점은 배열 순서로 처리한다. 관계 조건은 연출용이며 비밀 데이터 접근 제어에 사용하지 않는다.
+3. 활성 항목과 현재 관계를 캐릭터·기억과 함께 모델에 전달한다. 모의 모드에서는 첫 활성 항목 본문을 확인할 수 있다. 개인 캐릭터의 성공한 턴에 상태와 활성 키를 저장한다. 작품 방은 키를 공개하지 않는다. GET /api/chat 응답의 relationship과 activeLore로 확인한다. 재생성은 부모 턴에서 다시 계산한다.
 4. GET /api/relationships?chatId=UUID로 선택 경로의 현재 상태와 이력을 조회한다. PATCH /api/relationships에 `{"chatId":"UUID","expectedHead":"현재 턴 UUID","changes":{"mood":"긴장","trust":25}}`를 보내 직접 보정한다. 빈 방은 expectedHead에 null을 넣는다. 보정은 해당 시점의 상태를 바꾸며 이미 생성된 답변은 다시 쓰지 않는다. 생성 중이거나 선택이 바뀌었거나 후속 턴이 있는 과거 시점은 409로 거절한다.
 
 ### 로컬 장기기억 검색
@@ -200,7 +200,7 @@ PATCH /api/works에 id와 조회한 version을 포함한다. 아래는 초안 �
 ```
 
 - 변경마다 version이 증가한다. 오래된 요청은 409를 반환한다. 저장은 최신 초안을 덮어쓰며 발행본은 별도로 보존한다.
-- publish에는 summary와 rightsConfirmed=true가 필요하다. 발행 직전 version이 공개판 번호가 된다. 세계관, 등장인물 1~10명, 시작점 1~5개를 검사한다. 이름이나 시작점 제목 중복 등은 422로 반환한다.
+- publish에는 summary와 rightsConfirmed=true가 필요하다. 발행 직전 version이 공개판 번호가 된다. 기본 설정, 등장인물 1~21명, 시작점 1~10개를 검사한다. 이름이나 시작점 제목 중복 등은 422로 반환한다.
 - rollback과 edition으로 공개판을 교체한다. withdraw는 신규 입장을 중지한다. 비공개 상태에서만 DELETE /api/works에 id와 version을 보내 작품과 판본을 삭제할 수 있다.
 - GET /api/works?scope=public에서 공개판 번호와 시작점 목록을 읽는다. POST /api/works/play에 id, version, start(0부터 시작)를 보내 독자 방을 만든다. 작가는 preview=true와 초안 version으로 테스트 방을 만든다. 대화 생성에는 기존 요금 및 한도가 적용된다.
 - 방의 id로 기존 채팅 API를 사용한다. reader.opening에 프롤로그와 선택한 장면이 들어 있다. **세계관, 인물 설명, 프롤로그, 선택한 장면은 독자가 볼 수 있으며 작품 삭제 이후에도 기존 방에 남는다.** 비밀 설정이나 개인정보를 넣지 않는다. 작가의 개인 캐릭터와 이미지는 연결하지 않는다.
@@ -209,7 +209,7 @@ PATCH /api/works에 id와 조회한 version을 포함한다. 아래는 초안 �
 
 20260110000000_discovery.sql까지 적용한다. 모든 요청은 Bearer 인증이 필요하다.
 
-- 작품 draft에 genre(30자), tags(각 30자, 최대 10개), secretPrompt(1200자)를 선택적으로 저장한다. 초안 전체 저장 시 누락된 값은 초기화된다. 기존 world와 cast는 독자가 볼 수 있다. secretPrompt는 입장 시 서버 전용 테이블로 복사하고 Claude 시스템 지침에 포함한다. 검색과 독자용 방 조회에는 원문이 포함되지 않는다. 모델이 내용을 답변에 반영하거나 재현할 수 있으므로 개인정보나 인증키를 넣지 않는다.
+- 작품 draft에 genre(30자), tags(각 30자, 최대 10개), secretPrompt(기본 설정 총량에 포함)를 선택적으로 저장한다. 초안 전체 저장 시 누락된 값은 초기화된다. 기존 world와 cast는 독자가 볼 수 있다. secretPrompt는 입장 시 서버 전용 테이블로 복사하고 Claude 시스템 지침에 포함한다. 검색과 독자용 방 조회에는 원문이 포함되지 않는다. 모델이 내용을 답변에 반영하거나 재현할 수 있으므로 개인정보나 인증키를 넣지 않는다.
 - GET /api/works?scope=public에 q(제목·소개·장르·태그 부분 검색), genre, tag, author, id를 조합한다. sort는 latest(현재 판본 발행일), popular(현재 좋아요 수), trending(최근 7일에 등록해 유지 중인 좋아요 수)을 지원한다. shelf는 liked, bookmarked, following 중 하나다. offset부터 최대 30개씩 반환한다.
 - POST /api/social에 kind와 workId를 전송한다. like와 bookmark는 같은 요청을 반복해도 한 번만 적용된다. follow는 workId 대신 공개 카드의 author를 보낸다. 취소할 때 같은 본문으로 DELETE한다.
 - comment는 body, review는 body와 rating(1~5)을 추가한다. 작품당 계정별 리뷰 하나를 갱신한다. 작가는 자기 작품에 좋아요나 리뷰를 남길 수 없다. GET /api/social?workId=UUID&offset=0은 공개작의 댓글과 리뷰를 30개씩 반환한다. DELETE /api/social에 kind=feedback과 id를 보내 본인 글을 삭제한다.
@@ -243,3 +243,11 @@ secret = "env(KAKAO_CLIENT_SECRET)"
 - DELETE /api/account는 confirm에 본인 UUID를 받아 Supabase Auth에서 계정을 영구 삭제한다. npm run local이 서버에만 전달하는 SUPABASE_SERVICE_ROLE_KEY가 필요하다. 이 키를 클라이언트에 노출하지 않는다. 계정 소유 데이터는 외래 키로 함께 삭제되며 다른 독자의 기존 판본 복사본과 타인이 제출한 신고 증거는 남을 수 있다.
 
 운영자가 신원을 확인한 계정의 UUID를 DB의 public.moderators(id)에 직접 등록한다. GET /api/admin은 오래된 미처리 신고부터 100건을 조회한다. PATCH /api/admin에 신고 id와 decision을 전송한다. dismiss는 기각하고 remove는 신고된 본문과 일치하는 글을 삭제하거나 신고된 판본이 여전히 공개 중인 작품의 공개를 중지한다. 대상이 바뀌면 409를 반환한다. 정지된 작품의 재발행과 판본 복귀는 차단된다. 기존 방은 유지된다.
+
+### B안 작성 한도와 비용
+
+기존 DB는 20260113000000_prompt_budget.sql까지 적용한다. 기존 환경 변수는 기본값보다 우선하므로 로컬 설정도 확인한다. [API 연동 규약](API.md)을 참고한다.
+
+[Anthropic 일반 API 요금](https://platform.claude.com/docs/en/about-claude/pricing) 기준으로 .env.example에 claude-opus-5-5 단가를 넣었다. 실제 API 호출은 기본적으로 꺼져 있다. 5분 캐시 기준 USD 계산식은 (일반 입력 × 4 + 캐시 쓰기 × 5 + 캐시 읽기 × 0.2 + 출력 × 20) / 1,000,000이다. 각 입력 토큰은 세 항목 중 하나로만 계산한다.
+
+예를 들어 입력 중 고정 20,000토큰, 일반 4,000토큰에 출력 1,024토큰이면 첫 쓰기 $0.13648, 고정 부분 적중 $0.04048, 캐시 비활성 $0.11648이다. 한글 2만 자의 토큰 수는 원문에 따라 다르다. 최근 대화 캐시 쓰기와 별도 관계 판정 및 요약 호출을 포함한 실제 비용은 /api/wallet의 costs24h를 단계별로 확인한다. 자동 관계 판정에는 캐릭터 정보 앞 1,200자와 페르소나, 최근 대화 최대 2턴, 관계와 입력을 보낸다.

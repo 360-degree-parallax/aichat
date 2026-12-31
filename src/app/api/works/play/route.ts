@@ -6,7 +6,7 @@ import { identity, problems, status, type Draft } from "../../../../lib/studio";
 const input = identity.extend({
   personaId: z.uuid().optional(),
   preview: z.boolean().default(false),
-  start: z.int().min(0).max(4).default(0),
+  start: z.int().min(0).max(9).default(0),
 });
 export async function POST(req: Request) {
   const user = await owner(req);
@@ -50,10 +50,10 @@ export async function POST(req: Request) {
     const [chat] = await tx.execute(
       sql`insert into chats(owner_id,persona,title,story,character_card,opening) values(${user},${persona},${d.title},true,${card},${JSON.stringify(opening)}::jsonb) returning id,opening`,
     );
-    if (d.secretPrompt)
-      await tx.execute(
-        sql`insert into chat_secrets(chat_id,prompt) values(${chat.id},${d.secretPrompt})`,
-      );
+
+    await tx.execute(
+      sql`insert into chat_secrets(chat_id,prompt,lorebook,events,cast_data) values(${chat.id},${JSON.stringify({ secretPrompt: d.secretPrompt, style: d.style, examples: d.examples, world: d.world, lead: d.cast[0] })},${JSON.stringify(d.lorebook ?? [])}::jsonb,${JSON.stringify(d.events ?? [])}::jsonb,${JSON.stringify(d.cast)}::jsonb)`,
+    );
     return Response.json(chat, { status: 201 });
   });
 }

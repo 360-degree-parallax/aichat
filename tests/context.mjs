@@ -245,3 +245,95 @@ test("story options stay outside memory and scenes follow each speaker", () => {
   assert.equal(turns[0].frames[2].portrait, "smile");
   assert.equal(turns[0].frames[3].portrait, null);
 });
+
+test("B plan shared Unicode limits, legacy books and branch-relative activation", async () => {
+  const { draft } = await import("../src/lib/studio.ts");
+  const { profile, legacyProfile, activate, cardBudget } =
+    await import("../src/lib/character.ts");
+  const item = {
+    key: "문",
+    keywords: ["열쇠"],
+    content: "비밀",
+    hold: 5,
+    require: ["금"],
+    exclude: ["꿈"],
+  };
+  const book = Array.from({ length: 50 }, (_, i) => ({
+    ...item,
+    key: String(i),
+    priority: i,
+  }));
+  const base = {
+    name: "윤",
+    world: "밤".repeat(10000),
+    style: "🌙".repeat(3000),
+    secretPrompt: "비".repeat(4000),
+    examples: ["별".repeat(3000)],
+    lorebook: book,
+  };
+  const parsed = profile.parse(base);
+  assert.equal(cardBudget(parsed).remaining, 0);
+  assert.equal(profile.safeParse({ ...base, description: "x" }).success, false);
+  const legacy = { ...base, lorebook: [...book, item] };
+  assert.equal(profile.safeParse(legacy).success, false);
+  assert.equal(legacyProfile.parse(legacy).lorebook.length, 51);
+  assert.equal(
+    draft.safeParse({ title: "별", world: "빛".repeat(20000) }).success,
+    true,
+  );
+  assert.equal(
+    draft.safeParse({
+      title: "별",
+      world: "빛".repeat(20000),
+      cast: [{ name: "윤", description: "빛" }],
+    }).success,
+    false,
+  );
+  const rows = [
+    { question: "금 열쇠", answer: "문" },
+    ...Array(4).fill({ question: "밤", answer: "별" }),
+  ];
+  const active = (text, history) =>
+    activate(parsed.lorebook, relation, text, history).map((e) => e.key);
+  assert.deepEqual(active("지금", rows), ["49", "48", "47"]);
+  assert.deepEqual(active("꿈", rows), []);
+  assert.deepEqual(active("열쇠", []), []);
+  assert.deepEqual(active("지금", [...rows, rows[1]]), []);
+});
+test("B plan isolates the prompt prefix and selects only relevant lore, event and supporting roles", async (t) => {
+  const { draft } = await import("../src/lib/studio.ts");
+  const d = draft.parse({
+    title: "별",
+    events: [{ key: "달", keywords: ["달"], content: "만월" }],
+    lorebook: [{ key: "문", keywords: ["달"], content: "암호" }],
+  });
+  const privateData = {
+    prompt: "고정설정",
+    cast_data: [
+      { name: "가" },
+      { name: "진", description: "배우" },
+      { name: "빈", description: "의사" },
+    ],
+    events: d.events,
+    lorebook: d.lorebook,
+  };
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ input_tokens: 1000 }),
+  );
+  process.env.CHAT_MODE = "claude";
+  process.env.CHAT_INPUT_TOKENS = "40000";
+  const p = await context(
+    { ...room, opening: { scenario: { scene: "밤" } }, character_card: "원본" },
+    [],
+    "진 달",
+    relation,
+    signal,
+    privateData,
+  );
+  assert.match(p.system[0].content, /고정설정/);
+  assert.doesNotMatch(p.system[0].content, /원본|배우|의사/);
+  const input = JSON.parse(p.messages.at(-1).content);
+  assert.equal(input.event, "만월");
+  assert.equal(input.lore[0].content, "암호");
+  assert.deepEqual(input.supporting, [privateData.cast_data[1]]);
+});

@@ -1,6 +1,6 @@
 # LUCID 프론트엔드 연동 명세
 
-기준 마이그레이션은 [20260112000000_integrity.sql](supabase/migrations/20260112000000_integrity.sql)이다. 기존 로컬 DB에는 누락된 마이그레이션을 순서대로 적용한다. 예시 데이터와 모델 설정은 [README](README.md)에 있다.
+기준 마이그레이션은 [20260113000000_prompt_budget.sql](supabase/migrations/20260113000000_prompt_budget.sql)이다. 기존 로컬 DB에는 누락된 마이그레이션을 순서대로 적용한다. 예시 데이터와 모델 설정은 [README](README.md)에 있다.
 
 ## 공통 규약
 
@@ -23,7 +23,7 @@
 | POST /memories | chatId, action=search, text 또는 chatId, action=index | search는 head, mode, hits. index는 head, indexed |
 | GET /wallet | 없음 | balance, held, available, turnPrice, ledger 최근 50건, costs24h |
 
-chatId를 생략하면 기본 방을 사용한다. text는 1~1500자다. relationship의 affinity와 trust는 0~100 정수이고 status와 mood는 문자열이다. 선택지는 reader.choices에서 0부터 세며 현재 room.head를 expectedHead에 반드시 담는다. 일반 전송도 expectedHead를 보내면 다른 탭의 변경을 감지할 수 있다.
+chatId를 생략하면 기본 방을 사용한다. text는 1~2000자다. relationship의 affinity와 trust는 0~100 정수이고 status와 mood는 문자열이다. 선택지는 reader.choices에서 0부터 세며 현재 room.head를 expectedHead에 반드시 담는다. 일반 전송도 expectedHead를 보내면 다른 탭의 변경을 감지할 수 있다.
 
 ```ts
 async function sendTurn(token: string, chatId: string, head: string | null,
@@ -53,10 +53,10 @@ async function sendTurn(token: string, chatId: string, head: string | null,
 | 요청 | 입력 | 성공 응답 |
 |---|---|---|
 | GET /characters | id? | characters 배열 또는 id, version, profile |
-| POST /characters | name, description, initial?, rules?, lorebook?, visuals? | 201 id, version, profile |
+| POST /characters | name, 기본 설정, initial?, rules?, lorebook?, visuals? | 201 id, version, profile |
 | PATCH /characters | id, version, changes | id, 새 version, profile. 중첩 필드는 전체 교체 |
 | DELETE /characters | id, version | 204 |
-| POST /lorebook | characterId, text, state? | version, relationship, entries |
+| POST /lorebook | characterId 또는 workId, text, state?, history? | version, relationship, entries |
 | GET /assets | id? | assets 배열 또는 image/webp 바이너리 |
 | POST /assets | 쿼리 kind, name, alt. 본문은 Content-Type이 일치하는 PNG, JPEG, WebP 원본 | 201 id, kind, name, alt, width, height, transparent, bytes |
 | PATCH /assets | id, name, alt | 변경된 메타데이터 |
@@ -114,3 +114,13 @@ available은 balance에서 held를 제외한 값이다. 비용 집계의 known_n
 별도 개발 DB에 마이그레이션을 적용하고 모의 채팅 모드로 `npm run local`을 실행한 뒤 다른 터미널에서 `npm test`를 실행한다. 테스트는 계정 생성, 테스트 운영자 등록, 지갑 지급, 탈퇴를 포함한다. 운영 DB를 연결하지 않는다.
 
 이번 점검은 PostgreSQL 17과 pgvector, Next.js 프로덕션 빌드, 로컬 모의 인증 및 모델로 수행했다. 실제 OAuth, 메일, Claude 과금과 운영 규모 부하 검증은 포함하지 않았다. 전체 경로의 무인증 검사는 [routes.mjs](tests/routes.mjs)에 있다.
+
+## B안 제작 한도
+
+작품 draft와 개인 캐릭터 profile의 world, secretPrompt, style, examples(문자열 최대 10개), 주인공 설명을 합산한다. 작품은 cast[0].description, 개인 캐릭터는 description을 사용한다. 각 값의 양끝 공백을 제거한 뒤 유니코드 코드 포인트로 총 20,000자까지 허용한다. 이름과 공개 소개는 별도다. 작품 상세 GET과 캐릭터 생성·편집 응답의 budget은 used, limit, remaining을 제공한다. 기존 방에는 생성 당시 판본을 유지한다.
+
+- 작품은 조연 최대 20명(각 3,000자), prologue 5,000자, starts 10개(각 scene 3,000자)를 별도로 저장한다. 최근 두 턴과 현재 입력에 이름이 등장한 조연 중 등록 순서로 최대 3명의 설명을 넣는다.
+- lorebook은 최대 50개다. key는 고유하고 keywords는 1~10개(각 50자), content는 1,000자까지다. 기존 한도 초과 개인 카드에서 다른 필드만 변경할 때는 changes에서 lorebook을 생략한다. 교체 시 새 한도가 적용된다.
+- 현재 입력과 이전 두 턴의 질문·응답에서 키워드를 찾는다. require가 있으면 같은 턴에서 보조 키워드 하나 이상도 일치해야 한다. 현재 입력이 exclude에 해당하면 제외한다. hold(0~5)는 이전 검색 범위를 최장 5턴으로 확장한다. 조건을 통과한 상위 3개를 선택한 뒤 약 1,500토큰을 초과하면 낮은 순위부터 뺀다. 전체 입력 한도에 따라 더 줄어들 수 있다.
+- 작품 events는 같은 조건으로 평가하되 최대 50개, 각 3,000자, 최고 우선순위 한 건을 별도로 적용한다. POST /api/lorebook은 소유자만 호출한다. history는 오래된 순서로 question과 answer를 담은 최대 5개 턴이다. 반환값 entries와 event는 전체 대화 예산 적용 전의 후보이다. 실제 모델 모드에서 긴 항목의 미리보기는 Anthropic 토큰 계산 API를 사용할 수 있다.
+- persona, pinned, 저장형 페르소나 설명과 사용자 입력은 각각 2,000자다. 계정당 페르소나 30개를 초과하는 신규 생성은 409다. 기존 데이터는 보존한다.

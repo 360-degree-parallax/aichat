@@ -22,7 +22,12 @@ async function valid(tx: Tx, user: string, v?: Visuals) {
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { owner, database } from "../../../lib/history";
-import { profile, type Character } from "../../../lib/character";
+import {
+  profile,
+  legacyProfile,
+  cardBudget,
+  type Character,
+} from "../../../lib/character";
 const status = (n: number) => new Response(null, { status: n });
 export async function GET(req: Request) {
   const user = await owner(req);
@@ -51,7 +56,10 @@ export async function POST(req: Request) {
     const [item] = await tx.execute(
       sql`insert into characters(owner_id,profile) values(${user},${JSON.stringify(parsed.data)}::jsonb) returning id,version,profile`,
     );
-    return Response.json(item, { status: 201 });
+    return Response.json(
+      { ...item, budget: cardBudget(parsed.data) },
+      { status: 201 },
+    );
   });
 }
 const identity = z.strictObject({ id: z.uuid(), version: z.int().positive() });
@@ -82,13 +90,15 @@ async function modify(req: Request) {
       );
       return status(204);
     }
-    const merged = profile.safeParse({ ...item.profile, ...body.changes });
+    const merged = (
+      Object.hasOwn(body.changes, "lorebook") ? profile : legacyProfile
+    ).safeParse({ ...item.profile, ...body.changes });
     if (!merged.success || !(await valid(tx, user, merged.data.visuals)))
       return status(400);
     const [saved] = await tx.execute(
       sql`update characters set profile=${JSON.stringify(merged.data)}::jsonb,version=version+1,updated_at=now() where owner_id=${user} and id=${id} returning id,version,profile`,
     );
-    return Response.json(saved);
+    return Response.json({ ...saved, budget: cardBudget(merged.data) });
   });
 }
 export { modify as PATCH, modify as DELETE };

@@ -28,7 +28,7 @@ const input = z
       .string()
       .trim()
       .min(1)
-      .max(1500)
+      .max(2000)
       .refine((t) => !t.includes("\0"))
       .optional(),
     choice: z.int().min(0).max(3).optional(),
@@ -138,12 +138,13 @@ export async function POST(req: Request) {
     await tx.execute(
       sql`insert into chat_turns(owner_id,chat_id,request_id,parent_id,question,model) values(${user},${r.id},${requestId},${parent},${text},${model})`,
     );
-    const [secret] = r.opening
-      ? await tx.execute<{ prompt: string }>(
-          sql`select prompt from chat_secrets where chat_id=${r.id}`,
-        )
-      : [];
-    return { r, rows, text, secret: secret?.prompt };
+    const [secret] =
+      r.opening || r.character_id
+        ? await tx.execute<import("../../../lib/context").PrivateContext>(
+            sql`select prompt,lorebook,events,cast_data from chat_secrets where chat_id=${r.id}`,
+          )
+        : [];
+    return { r, rows, text, secret };
   });
   if (job instanceof Response) return job;
   const { r, rows, text } = job;
@@ -159,7 +160,13 @@ export async function POST(req: Request) {
   let chatStarted = false;
   let prepared: Awaited<ReturnType<typeof context>> | undefined;
   try {
-    const decision = await judge(r, rows, text, signal);
+    const lead = job.secret?.cast_data[0];
+    const decision = await judge(
+      lead ? { ...r, character_card: lead.name + "\n" + lead.description } : r,
+      rows,
+      text,
+      signal,
+    );
     usage.judgment = decision.log;
     prepared = await context(
       r,
@@ -207,7 +214,7 @@ export async function POST(req: Request) {
       const done = await tx.execute(
         sql`update chat_turns set status=${state},choices=${JSON.stringify(state === "complete" ? choices : [])}::jsonb,answer=${answer},
  relation=${state === "complete" ? JSON.stringify(prepared!.data.relationship) : null}::jsonb,
- active_lore=${JSON.stringify(state === "complete" ? (prepared?.data.lore.map((e) => e.key) ?? []) : [])}::jsonb,usage=${JSON.stringify(usage)}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
+ active_lore=${JSON.stringify(state === "complete" ? (r.opening ? [] : (prepared?.data.lore.map((e) => e.key) ?? [])) : [])}::jsonb,usage=${JSON.stringify(usage)}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
       );
       if (!current || !done.length) state = "aborted";
       const settled = await settle(tx, user, requestId, state, usage);

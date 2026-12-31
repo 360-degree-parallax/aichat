@@ -7,25 +7,55 @@ import {
   relation,
   type Character,
 } from "../../../lib/character";
-const preview = z.strictObject({
-  characterId: z.uuid(),
-  text: z.string().trim().min(1).max(1500),
-  state: relation.optional(),
-});
+import { fitLore } from "../../../lib/context";
+import type { Draft } from "../../../lib/studio";
+const preview = z
+  .strictObject({
+    characterId: z.uuid().optional(),
+    workId: z.uuid().optional(),
+    text: z.string().trim().min(1).max(2000),
+    history: z
+      .array(
+        z.strictObject({
+          question: z.string().max(2000),
+          answer: z.string().max(20000),
+        }),
+      )
+      .max(5)
+      .default([]),
+    state: relation.optional(),
+  })
+  .refine((v) => !!v.characterId !== !!v.workId);
 export async function POST(req: Request) {
   const user = await owner(req);
   if (!user) return new Response(null, { status: 401 });
   const parsed = preview.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return new Response(null, { status: 400 });
-  const { characterId, text, state } = parsed.data;
-  const [item] = await database().execute<Character>(
-    sql`select id,version,profile from characters where id=${characterId} and owner_id=${user}`,
-  );
+  const { characterId, workId, text, history, state } = parsed.data;
+  const db = database();
+  const [item] = characterId
+    ? await db.execute<Character>(
+        sql`select id,version,profile from characters where id=${characterId} and owner_id=${user}`,
+      )
+    : await db.execute<{ version: number; profile: Draft }>(
+        sql`select version,draft as profile from works where id=${workId} and owner_id=${user}`,
+      );
   if (!item) return new Response(null, { status: 404 });
-  const next = advance(state ?? item.profile.initial, item.profile.rules, text);
+  const p = item.profile;
+  const relationship =
+    "initial" in p
+      ? advance(state ?? p.initial, p.rules, text)
+      : (state ?? { affinity: 0, trust: 0, status: "초면", mood: "평온" });
+  const candidates = activate(p.lorebook ?? [], relationship, text, history);
+  const selected = await fitLore(candidates, req.signal);
   return Response.json({
     version: item.version,
-    relationship: next,
-    entries: activate(item.profile.lorebook, next, text),
+    relationship,
+    entries: candidates.slice(0, selected.length),
+    event:
+      "events" in p
+        ? (activate(p.events ?? [], relationship, text, history)[0]?.key ??
+          null)
+        : null,
   });
 }

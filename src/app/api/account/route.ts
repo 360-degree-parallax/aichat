@@ -1,4 +1,5 @@
 import { lockPair } from "../../../lib/rooms";
+import { lock } from "../../../lib/rooms";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { createClient } from "@supabase/supabase-js";
@@ -18,7 +19,7 @@ const action = z.discriminatedUnion("kind", [
     kind: z.literal("persona"),
     id: id.optional(),
     name: field(40).min(1),
-    description: field(550).min(1),
+    description: field(2000).min(1),
   }),
   z.strictObject({ kind: z.literal("removePersona"), id }),
   z.strictObject({ kind: z.literal("block"), id }),
@@ -80,12 +81,24 @@ export async function PATCH(req: Request) {
       return status(204);
     }
     case "persona": {
-      const [p] = await db.execute(
-        d.id
-          ? sql`update personas set name=${d.name},description=${d.description} where owner_id=${user} and id=${d.id} returning id`
-          : sql`insert into personas(owner_id,name,description) values(${user},${d.name},${d.description}) returning id`,
-      );
-      return p ? Response.json(p) : status(404);
+      return db.transaction(async (tx) => {
+        await lock(tx, user);
+        if (
+          !d.id &&
+          (
+            await tx.execute(
+              sql`select 1 from personas where owner_id=${user} offset 29 limit 1`,
+            )
+          ).length
+        )
+          return status(409);
+        const [p] = await tx.execute(
+          d.id
+            ? sql`update personas set name=${d.name},description=${d.description} where owner_id=${user} and id=${d.id} returning id`
+            : sql`insert into personas(owner_id,name,description) values(${user},${d.name},${d.description}) returning id`,
+        );
+        return p ? Response.json(p) : status(404);
+      });
     }
     case "removePersona": {
       const [p] = await db.execute(

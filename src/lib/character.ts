@@ -1,3 +1,4 @@
+import { creative, prose, usage } from "./budget";
 import { z } from "zod";
 const text = (limit: number) =>
   z
@@ -14,22 +15,28 @@ export const relation = z.strictObject({
   mood: text(40),
 });
 export type Relation = z.infer<typeof relation>;
-const keywords = z.array(text(40)).min(1).max(12);
-const entry = z.strictObject({
+const keywords = z.array(text(50)).min(1).max(12);
+export const entry = z.strictObject({
   key: text(60),
   keywords,
-  content: text(800),
+  content: text(1000),
+  hold: z.int().min(0).max(5).default(0),
+  exclude: z.array(text(50)).max(10).default([]),
+  require: z.array(text(50)).max(10).default([]),
   enabled: z.boolean().default(true),
   priority: z.int().min(0).max(100).default(50),
   minAffinity: score.default(0),
   minTrust: score.default(0),
 });
-export const lorebook = z
+const legacyBook = z
   .array(entry)
   .max(60)
   .refine(
     (entries) => new Set(entries.map((e) => e.key)).size === entries.length,
   );
+export const lorebook = legacyBook
+  .max(50)
+  .refine((items) => items.every((e) => e.keywords.length <= 10));
 export type Lore = z.infer<typeof lorebook>;
 const delta = z.int().min(-10).max(10).default(0);
 const rule = z.strictObject({
@@ -77,10 +84,11 @@ export function scene(
     background: background ?? null,
   };
 }
-export const profile = z.strictObject({
+const card = z.strictObject({
+  ...creative,
   visuals: visuals.optional(),
   name: text(60),
-  description: text(1500),
+  description: prose.default(""),
   lorebook: lorebook.default([]),
   initial: relation.default({
     affinity: 0,
@@ -90,6 +98,15 @@ export const profile = z.strictObject({
   }),
   rules: z.array(rule).max(30).default([]),
 });
+export function cardBudget(c: z.infer<typeof card>) {
+  return usage(c, c.description);
+}
+const fits = (c: z.infer<typeof card>) => {
+  const b = cardBudget(c);
+  return b.used > 0 && b.remaining >= 0;
+};
+export const profile = card.refine(fits);
+export const legacyProfile = card.extend({ lorebook: legacyBook }).refine(fits);
 export type Profile = z.infer<typeof profile>;
 export type Character = { id: string; version: number; profile: Profile };
 const normalize = (s: string) => s.normalize("NFKC").toLowerCase();
@@ -113,21 +130,33 @@ export function advance(
     mood: rule.mood ?? prev.mood,
   };
 }
-export function activate(entries: Lore, state: Relation, input: string) {
-  const selected: Lore = [];
-  let remaining = 1600;
-  for (const item of [...entries].sort((a, b) => b.priority - a.priority)) {
-    if (
-      !item.enabled ||
-      item.minAffinity > state.affinity ||
-      item.minTrust > state.trust ||
-      item.content.length > remaining ||
-      !matches(input, item.keywords)
-    )
-      continue;
-    selected.push(item);
-    remaining -= item.content.length;
-    if (selected.length === 5) break;
-  }
-  return selected;
+export function activate(
+  entries: Lore,
+  state: Relation,
+  input: string,
+  rows: { question: string; answer: string }[] = [],
+) {
+  const history = rows
+    .slice(-5)
+    .reverse()
+    .map((r) => r.question + "\n" + r.answer);
+  return entries
+    .filter((e) => {
+      if (
+        !e.enabled ||
+        e.minAffinity > state.affinity ||
+        e.minTrust > state.trust
+      )
+        return false;
+      if (matches(input, e.exclude ?? [])) return false;
+      // Current input and two completed turns, or up to five turns after a trigger.
+      return [input, ...history.slice(0, Math.max(2, e.hold ?? 0))].some(
+        (line) =>
+          matches(line, e.keywords) &&
+          !matches(line, e.exclude ?? []) &&
+          (!e.require?.length || matches(line, e.require)),
+      );
+    })
+    .sort((a, b) => b.priority - a.priority)
+    .slice(0, 3);
 }

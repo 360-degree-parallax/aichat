@@ -117,7 +117,7 @@ export default function Page() {
           placeholder="윤슬에게 말 걸기"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          maxLength={1500}
+          maxLength={2000}
         />
         <button
           disabled={!mode || busy || !text.trim()}

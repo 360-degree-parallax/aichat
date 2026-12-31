@@ -1,3 +1,4 @@
+import { usage } from "../../../lib/budget";
 import { discover } from "../../../lib/discover";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -31,7 +32,11 @@ export async function GET(req: Request) {
  (select coalesce(jsonb_agg(jsonb_build_object('version',version,'summary',summary) order by version desc),'[]') from editions where work_id=w.id) as editions
  from works w where owner_id=${user} and id=${id}`);
   return work
-    ? Response.json({ ...work, problems: problems(work.draft) })
+    ? Response.json({
+        ...work,
+        budget: usage(work.draft, work.draft.cast[0]?.description ?? ""),
+        problems: problems(work.draft),
+      })
     : status(404);
 }
 

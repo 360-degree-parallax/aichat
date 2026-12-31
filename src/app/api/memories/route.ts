@@ -7,7 +7,7 @@ const request = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("search"),
     chatId: z.uuid(),
-    text: z.string().trim().min(1).max(1500),
+    text: z.string().trim().min(1).max(2000),
   }),
   z.strictObject({ action: z.literal("index"), chatId: z.uuid() }),
 ]);

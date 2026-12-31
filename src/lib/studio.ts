@@ -1,3 +1,5 @@
+import { creative, prose, usage, lengthOf } from "./budget";
+import { lorebook, entry } from "./character";
 import { z } from "zod";
 export const field = (limit: number) =>
   z
@@ -11,31 +13,54 @@ export const identity = z.strictObject({
 });
 const character = z.strictObject({
   name: field(40).regex(/^[^\r\n|\[\]]+$/),
-  description: field(600),
+  description: prose.default(""),
 });
-const start = z.strictObject({ title: field(60).min(1), scene: field(1000) });
-export const draft = z.strictObject({
-  title: field(80).min(1),
-  intro: field(400).default(""),
-  genre: field(30).default(""),
-  tags: z
-    .array(field(30).min(1))
-    .max(10)
-    .default([])
-    .transform((tags) => [...new Set(tags)]),
-  secretPrompt: field(1200).default(""),
-  world: field(2000).default(""),
-  cast: z.array(character).max(10).default([]),
-  prologue: field(1500).default(""),
-  starts: z.array(start).max(5).default([]),
-});
+const start = z.strictObject({ title: field(60).min(1), scene: field(3000) });
+export const draft = z
+  .strictObject({
+    title: field(80).min(1),
+    intro: field(400).default(""),
+    genre: field(30).default(""),
+    tags: z
+      .array(field(30).min(1))
+      .max(10)
+      .default([])
+      .transform((tags) => [...new Set(tags)]),
+    ...creative,
+    lorebook: lorebook.default([]),
+    events: z
+      .array(
+        entry.extend({
+          content: field(3000).min(1),
+          keywords: z.array(field(50).min(1)).min(1).max(10),
+        }),
+      )
+      .max(50)
+      .default([])
+      .refine((es) => new Set(es.map((e) => e.key)).size === es.length),
+    cast: z.array(character).max(21).default([]),
+    prologue: field(5000).default(""),
+    starts: z.array(start).max(10).default([]),
+  })
+  .refine(
+    (d) =>
+      usage(d, d.cast[0]?.description ?? "").remaining >= 0 &&
+      d.cast.slice(1).every((c) => lengthOf(c.description) <= 3000),
+  );
 export type Draft = z.infer<typeof draft>;
 export function problems(d: Draft) {
   const errors: string[] = [];
-  if (!d.world) errors.push("world");
+  if (
+    !d.world &&
+    !d.cast[0]?.description &&
+    !d.secretPrompt &&
+    !d.style &&
+    !d.examples?.length
+  )
+    errors.push("world");
   if (
     !d.cast.length ||
-    d.cast.some((c) => !c.description) ||
+    d.cast.slice(1).some((c) => !c.description) ||
     new Set(d.cast.map((c) => c.name.normalize("NFKC").toLowerCase())).size !==
       d.cast.length
   )

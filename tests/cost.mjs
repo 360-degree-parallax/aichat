@@ -33,3 +33,19 @@ test("missing rates and inconsistent counters are not free calls", () => {
     null,
   );
 });
+
+test("Opus 5.5 five minute cache write and hit in nano-USD", () => {
+  const model = "claude-opus-5-5";
+  const rates = JSON.stringify({
+    [model]: { input: 4, output: 20, read: 0.2, write: 5 },
+  });
+  const charge = (inputTokenDetails) =>
+    estimate(
+      model,
+      { inputTokens: 24000, outputTokens: 1024, inputTokenDetails },
+      rates,
+    ).cost;
+  assert.equal(charge({ cacheWriteTokens: 20000 }), 136480000);
+  assert.equal(charge({ cacheReadTokens: 20000 }), 40480000);
+  assert.equal(charge({}), 116480000);
+});
