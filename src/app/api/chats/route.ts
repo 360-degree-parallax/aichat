@@ -11,12 +11,16 @@ const field = (n: number) =>
 const create = z
   .object({
     title: field(80),
-    character: field(1500),
+    character: field(1500).optional(),
+    characterId: z.uuid().optional(),
     persona: field(600).default(""),
     pinned: field(600).default(""),
   })
   .strict()
-  .refine((v) => v.title && v.character);
+  .refine(
+    (v) =>
+      v.title && (v.characterId ? v.character === undefined : !!v.character),
+  );
 const edit = z
   .object({
     chatId: z.uuid(),
@@ -38,7 +42,14 @@ export async function POST(req: Request) {
   if (!user) return status(401);
   const data = create.safeParse(await req.json().catch(() => null));
   if (!data.success) return status(400);
-  const { title, character, persona, pinned } = data.data;
+  const { title, character, characterId, persona, pinned } = data.data;
+  if (characterId) {
+    const [created] = await database()
+      .execute(sql`insert into chats(owner_id,title,character_card,persona,pinned,character_id,character_version,lorebook,initial_relation,relation_rules)
+ select owner_id,${title},concat(profile->>'name',chr(10),profile->>'description'),${persona},${pinned},id,version,profile->'lorebook',profile->'initial',profile->'rules'
+ from characters where id=${characterId} and owner_id=${user} returning id,character_version`);
+    return created ? Response.json(created, { status: 201 }) : status(404);
+  }
   const [r] = await database().execute(
     sql`insert into chats(owner_id,title,character_card,persona,pinned) values(${user},${title},${character},${persona},${pinned}) returning id`,
   );

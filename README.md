@@ -45,3 +45,41 @@ npm run local
 ### 컴퓨터를 끄고도 사용하려면
 
 관리형 Supabase에 마이그레이션과 인증 설정을 적용하고 앱도 별도 호스팅한다. 기존 로컬 데이터는 자동 이전되지 않는다. Cloudflare Workers를 선택할 경우 OpenNext 어댑터, nodejs_compat, 관리형 DB 풀러 연결과 스트리밍을 배포 전에 검증한다. DATABASE_URL 및 Anthropic 설정은 서버 시크릿으로, NEXT_PUBLIC_SUPABASE_URL과 NEXT_PUBLIC_SUPABASE_ANON_KEY는 빌드 시 공개 설정으로 제공한다. 관리형 환경에서는 대화가 클라우드 DB에 저장된다. 실제 배포 설정 및 데이터 이전은 이 로컬 데모에 포함되지 않는다.
+
+### 캐릭터와 로어북
+
+현재는 개인용 캐릭터 라이브러리다. 아래 API도 사용자 인증이 필요하다. 캐릭터 생성 예시 (`POST /api/characters`)
+
+```json
+{
+  "name": "해원",
+  "description": "섬의 안내인. 짧은 존댓말로 이야기한다.",
+  "initial": {"affinity": 10, "trust": 0, "status": "초면", "mood": "평온"},
+  "rules": [
+    {"keywords": ["약속할게"], "affinity": 2, "trust": 5, "status": "동행", "mood": "안도"},
+    {"keywords": ["거짓말이야"], "affinity": -3, "trust": -5, "mood": "경계"}
+  ],
+  "lorebook": [
+    {"key": "등대", "keywords": ["등대", "lighthouse"], "content": "등대 열쇠는 파란 화분에 있다.", "minTrust": 5, "priority": 90, "enabled": true}
+  ]
+}
+```
+
+| 요청 | 입력과 결과 |
+|---|---|
+| GET /api/characters | 내 캐릭터의 id, version, name 목록 |
+| GET /api/characters?id=UUID | 현재 판본의 id, version, profile |
+| POST /api/characters | name(1~60자)과 description(1~1500자)은 필수. 201과 첫 판본을 반환한다. |
+| PATCH /api/characters | `{"id":"UUID","version":1,"changes":{"name":"여름"}}`은 이름만 바꾼다. 배열은 전체를 교체한다. |
+| DELETE /api/characters | `{"id":"UUID","version":2}`로 라이브러리에서 삭제한다. |
+| POST /api/lorebook | `{"characterId":"UUID","text":"약속할게. 등대로 가자."}`로 활성 항목과 관계 변화를 미리 본다. initial 대신 state를 전달할 수도 있다. 저장하거나 모델을 호출하지 않는다. |
+| POST /api/chats | `{"title":"여름 섬","characterId":"UUID"}`로 현재 판본을 복사한다. 기존 직접 입력 필드 character와 characterId 중 하나만 사용한다. |
+
+편집과 삭제에는 현재 version을 보낸다. 값이 오래됐으면 409를 반환한다. 로어북을 편집하려면 profile.lorebook을 읽어 항목을 추가·수정·제거하고 changes.lorebook에 전체 배열을 전송한다. 빈 배열은 모두 제거한다. 캐릭터 수정과 삭제는 기존 방에 복사된 설정에 영향을 주지 않는다. 기존 복사본과 대화까지 지우려면 해당 방도 삭제한다.
+
+### 관계와 기억의 적용 순서
+
+1. 기본 상태는 호감도(affinity) 0, 신뢰도(trust) 0, 관계(status) 초면, 기분(mood) 평온이다. 현재 사용자 입력을 유니코드 NFKC로 정규화하고 대소문자를 무시한 부분 문자열로 검사한다. rules 최대 30개 중 키워드 하나라도 맞는 첫 규칙만 적용한다. 턴별 변화량은 각 -10~10이며 결과는 0~100에 제한한다. 지정하지 않은 값은 유지한다. 부정문이나 인용도 일치할 수 있으므로 구체적인 표현을 권장한다.
+2. 변경된 관계로 로어북을 평가한다. key가 고유한 항목 최대 60개, 항목별 키워드 1~12개, 내용 최대 800자다. enabled 기본값은 true, minTrust와 minAffinity는 0, priority는 50이다. 두 하한을 충족하고 키워드가 맞으면 높은 우선순위부터 최대 5개, 본문 합계 1,600자까지 포함한다. 동점은 배열 순서로 처리한다. 관계 조건은 연출용이며 비밀 데이터 접근 제어에 사용하지 않는다.
+3. 활성 항목과 현재 관계를 캐릭터·기억과 함께 모델에 전달한다. 모의 모드에서는 첫 활성 항목 본문을 확인할 수 있다. 성공한 턴에만 상태와 활성 키를 저장한다. GET /api/chat 응답의 relationship과 activeLore로 확인한다. 재생성은 부모 턴에서 다시 계산한다.
+4. GET /api/relationships?chatId=UUID로 선택 경로의 현재 상태와 이력을 조회한다. PATCH /api/relationships에 `{"chatId":"UUID","expectedHead":"현재 턴 UUID","changes":{"mood":"긴장","trust":25}}`를 보내 직접 보정한다. 빈 방은 expectedHead에 null을 넣는다. 보정은 해당 시점의 상태를 바꾸며 이미 생성된 답변은 다시 쓰지 않는다. 생성 중이거나 선택이 바뀌었거나 후속 턴이 있는 과거 시점은 409로 거절한다.

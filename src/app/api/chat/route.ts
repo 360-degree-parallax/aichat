@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { owner, database } from "../../../lib/history";
-import { path, room, lock, messages } from "../../../lib/rooms";
+import { current, path, room, lock, messages } from "../../../lib/rooms";
 import { context, extract, enqueue, live } from "../../../lib/context";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -39,6 +39,8 @@ export async function GET(req: Request) {
     return Response.json(
       {
         room: r,
+        relationship: current(r, rows),
+        activeLore: rows.at(-1)?.active_lore ?? [],
         turns,
         messages: messages(rows.slice(-12)),
         memory: rows.flatMap((t) =>
@@ -113,7 +115,9 @@ export async function POST(req: Request) {
     return db.transaction(async (tx) => {
       const current = await room(tx, user, r.id);
       const done = await tx.execute(
-        sql`update chat_turns set status=${state},answer=${answer},usage=${JSON.stringify(usage)}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
+        sql`update chat_turns set status=${state},answer=${answer},
+ relation=${state === "complete" ? JSON.stringify(data.relationship) : null}::jsonb,
+ active_lore=${JSON.stringify(state === "complete" ? data.lore.map((e) => e.key) : [])}::jsonb,usage=${JSON.stringify(usage)}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
       );
       if (!current || !done.length) state = "aborted";
       await tx.execute(
@@ -148,7 +152,7 @@ export async function POST(req: Request) {
                   usage = event.usage;
                 },
               }).textStream
-            : mock(text, data.facts);
+            : mock(text, [...data.lore.map((e) => e.content), ...data.facts]);
           let answer = "";
           for await (const chunk of chunks) {
             signal.throwIfAborted();

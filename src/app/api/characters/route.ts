@@ -1,0 +1,67 @@
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import { owner, database } from "../../../lib/history";
+import { profile, type Character } from "../../../lib/character";
+const status = (n: number) => new Response(null, { status: n });
+export async function GET(req: Request) {
+  const user = await owner(req);
+  if (!user) return status(401);
+  const id = new URL(req.url).searchParams.get("id");
+  if (id !== null) {
+    if (!z.uuid().safeParse(id).success) return status(400);
+    const [item] = await database().execute(
+      sql`select id,version,profile from characters where owner_id=${user} and id=${id}`,
+    );
+    return item ? Response.json(item) : status(404);
+  }
+  const characters = await database().execute(
+    sql`select id,version,profile->>'name' as name from characters where owner_id=${user} order by updated_at desc`,
+  );
+  return Response.json({ characters });
+}
+export async function POST(req: Request) {
+  const user = await owner(req);
+  if (!user) return status(401);
+  const parsed = profile.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return status(400);
+  const [item] = await database().execute(
+    sql`insert into characters(owner_id,profile) values(${user},${JSON.stringify(parsed.data)}::jsonb) returning id,version,profile`,
+  );
+  return Response.json(item, { status: 201 });
+}
+const identity = z.strictObject({ id: z.uuid(), version: z.int().positive() });
+// Validate the merged profile so omitted optional fields never reset to defaults.
+const update = identity.extend({
+  changes: z
+    .record(z.string(), z.unknown())
+    .refine((v) => Object.keys(v).length > 0),
+});
+async function modify(req: Request) {
+  const user = await owner(req);
+  if (!user) return status(401);
+  const remove = req.method === "DELETE";
+  const body = await req.json().catch(() => null);
+  const data = remove ? identity.safeParse(body) : update.safeParse(body);
+  if (!data.success) return status(400);
+  const { id, version } = data.data;
+  return database().transaction(async (tx) => {
+    const [item] = await tx.execute<Character>(
+      sql`select id,version,profile from characters where owner_id=${user} and id=${id} for update`,
+    );
+    if (!item) return status(404);
+    if (item.version !== version) return status(409);
+    if (remove) {
+      await tx.execute(
+        sql`delete from characters where owner_id=${user} and id=${id}`,
+      );
+      return status(204);
+    }
+    const merged = profile.safeParse({ ...item.profile, ...body.changes });
+    if (!merged.success) return status(400);
+    const [saved] = await tx.execute(
+      sql`update characters set profile=${JSON.stringify(merged.data)}::jsonb,version=version+1,updated_at=now() where owner_id=${user} and id=${id} returning id,version,profile`,
+    );
+    return Response.json(saved);
+  });
+}
+export { modify as PATCH, modify as DELETE };
