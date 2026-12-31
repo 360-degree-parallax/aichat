@@ -1,0 +1,123 @@
+import { z } from "zod";
+import { sql } from "drizzle-orm";
+import { owner, database } from "../../../lib/history";
+import { field, status } from "../../../lib/studio";
+
+const work = z.strictObject({ workId: z.uuid() });
+const mark = work.extend({ kind: z.enum(["like", "bookmark"]) });
+const follow = z.strictObject({ kind: z.literal("follow"), author: z.uuid() });
+const feedback = work.extend({
+  kind: z.literal("comment"),
+  body: field(1000).min(1),
+});
+const create = z.union([
+  mark,
+  follow,
+  feedback,
+  feedback.extend({ kind: z.literal("review"), rating: z.int().min(1).max(5) }),
+  work.extend({
+    kind: z.literal("report"),
+    feedbackId: z.uuid().optional(),
+    reason: field(500).min(1),
+  }),
+]);
+const remove = z.union([
+  mark,
+  follow,
+  z.strictObject({ kind: z.literal("feedback"), id: z.uuid() }),
+]);
+
+export async function GET(req: Request) {
+  const user = await owner(req);
+  if (!user) return status(401);
+  const data = work
+    .extend({ offset: z.coerce.number().int().min(0).max(100000).default(0) })
+    .safeParse(Object.fromEntries(new URL(req.url).searchParams));
+  if (!data.success) return status(400);
+  const { workId, offset } = data.data;
+  const feedback = await database()
+    .execute(sql`select f.id,f.body,f.rating,f.created_at,f.reader=${user} as mine
+ from feedback f join works w on w.id=f.work_id where w.published is not null and w.id=${workId}
+ order by f.created_at desc,f.id limit 30 offset ${offset}`);
+  return Response.json({ feedback });
+}
+
+export async function POST(req: Request) {
+  const user = await owner(req);
+  if (!user) return status(401);
+  const input = create.safeParse(await req.json().catch(() => null));
+  if (!input.success) return status(400);
+  const d = input.data;
+  return database().transaction(async (tx) => {
+    if (d.kind === "follow") {
+      if (d.author.toLowerCase() === user) return status(400);
+      const [author] = await tx.execute(
+        sql`select id from works where owner_id=${d.author} and published is not null limit 1 for share`,
+      );
+      if (!author) return status(404);
+      await tx.execute(
+        sql`insert into follows(reader,author) values(${user},${d.author}) on conflict do nothing`,
+      );
+      return status(204);
+    }
+    const id = d.workId;
+    const [item] = await tx.execute(
+      sql`select owner_id from works where id=${id} and published is not null for share`,
+    );
+    if (!item) return status(404);
+    if (item.owner_id === user && (d.kind === "like" || d.kind === "review"))
+      return status(403);
+    switch (d.kind) {
+      case "like":
+      case "bookmark":
+        await tx.execute(
+          sql`insert into marks(work_id,reader,kind) values(${id},${user},${d.kind}) on conflict do nothing`,
+        );
+        return status(204);
+      case "report": {
+        let evidence = null;
+        if (d.feedbackId) {
+          const [post] = await tx.execute(
+            sql`select body from feedback where work_id=${id} and id=${d.feedbackId}`,
+          );
+          if (!post) return status(404);
+          evidence = post.body;
+        }
+        await tx.execute(
+          sql`insert into reports(reader,work_id,feedback_id,reason,evidence) values(${user},${id},${d.feedbackId ?? null},${d.reason},${evidence}) on conflict do nothing`,
+        );
+        return status(204);
+      }
+      default: {
+        const [post] =
+          await tx.execute(sql`insert into feedback(work_id,reader,body,rating) values(${id},${user},${d.body},${d.kind === "review" ? d.rating : null})
+ on conflict(work_id,reader) where rating is not null do update set body=excluded.body,rating=excluded.rating returning id`);
+        return Response.json(post);
+      }
+    }
+  });
+}
+
+export async function DELETE(req: Request) {
+  const user = await owner(req);
+  if (!user) return status(401);
+  const input = remove.safeParse(await req.json().catch(() => null));
+  if (!input.success) return status(400);
+  const d = input.data;
+  const db = database();
+  if (d.kind === "feedback") {
+    const [post] = await db.execute(
+      sql`delete from feedback where reader=${user} and id=${d.id} returning id`,
+    );
+    return status(post ? 204 : 404);
+  }
+  if (d.kind === "follow")
+    await db.execute(
+      sql`delete from follows where reader=${user} and author=${d.author}`,
+    );
+  else
+    await db.execute(
+      sql`delete from marks where reader=${user} and work_id=${d.workId} and kind=${d.kind}`,
+    );
+  return status(204);
+}

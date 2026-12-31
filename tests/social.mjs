@@ -1,0 +1,100 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createClient } from "@supabase/supabase-js";
+async function login() {
+  const config = JSON.parse(
+    execFileSync("supabase", ["status", "-o", "json"], {
+      encoding: "utf8",
+      shell: process.platform === "win32",
+    }),
+  );
+  const client = createClient(config.API_URL, config.ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await client.auth.signInAnonymously();
+  assert.ifError(error);
+  return data.session.access_token;
+}
+test("catalog, feedback, private instructions and resume after withdrawal", async () => {
+  const author = await login(),
+    reader = await login();
+  const secret = "hidden-" + crypto.randomUUID();
+  async function call(path, method = "GET", body, code = 200, user = reader) {
+    const response = await fetch("http://127.0.0.1:3000/api/" + path, {
+      method,
+      headers: {
+        authorization: "Bearer " + user,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+    assert.equal(response.status, code, path + " " + response.status);
+    const text = await response.text();
+    if (user === reader) assert.equal(text.includes(secret), false);
+    if (response.ok && text) return JSON.parse(text);
+  }
+  const draft = {
+    title: "봄날",
+    genre: "판타지",
+    tags: ["바다"],
+    secretPrompt: secret,
+    world: "섬",
+    cast: [{ name: "윤", description: "학생" }],
+    starts: [{ title: "학교", scene: "교실" }],
+  };
+  const { id } = await call("works", "POST", draft, 201, author);
+  const catalog = async (extra = "") =>
+    (await call("works?scope=public&id=" + id + extra)).works;
+  const edit = (version, action, extra = {}) =>
+    call("works", "PATCH", { id, version, action, ...extra }, 200, author);
+  const post = (kind, extra = {}, code = 204, user = reader) =>
+    call("social", "POST", { kind, workId: id, ...extra }, code, user);
+  await post("like", {}, 404);
+  await edit(1, "publish", { rightsConfirmed: true, summary: "개학" });
+  assert.deepEqual(await catalog("&q=" + secret), []);
+  const [card] = await catalog("&q=봄&tag=바다&genre=판타지");
+  assert.ok(card);
+  await post("like", {}, 403, author);
+  await post("like");
+  await post("like");
+  await post("bookmark");
+  const follow = { kind: "follow", author: card.author };
+  await call("social", "POST", follow, 204);
+  const [rank] = await catalog("&sort=trending&shelf=following");
+  assert.equal(rank.likes, 1);
+  assert.equal(rank.recent, 1);
+  assert.equal(rank.bookmarked, true);
+  const review = await post("review", { rating: 3, body: "좋음" }, 200);
+  assert.equal(
+    (await post("review", { rating: 5, body: "최고" }, 200)).id,
+    review.id,
+  );
+  assert.equal((await catalog("&sort=popular&shelf=bookmarked"))[0].rating, 5);
+  const comment = await post("comment", { body: "안녕하세요" }, 200);
+  const list = async () => (await call("social?workId=" + id)).feedback;
+  assert.equal((await list()).length, 2);
+  await post(
+    "report",
+    { feedbackId: comment.id, reason: "확인 요청" },
+    204,
+    author,
+  );
+  await post(
+    "report",
+    { feedbackId: crypto.randomUUID(), reason: "확인" },
+    404,
+  );
+  const remove = { kind: "feedback", id: comment.id };
+  await call("social", "DELETE", remove, 404, author);
+  await call("social", "DELETE", remove, 204);
+  const room = await call("works/play", "POST", { id, version: 1 }, 201);
+  await call("chat?chatId=" + room.id);
+  await edit(2, "withdraw");
+  assert.deepEqual(await catalog(), []);
+  assert.deepEqual(await list(), []);
+  assert.ok((await call("library")).sessions.some((s) => s.id === room.id));
+  await call("social", "DELETE", follow, 204);
+  await call("works", "DELETE", { id, version: 3 }, 204, author);
+  await call("chats", "DELETE", { chatId: room.id }, 204);
+});

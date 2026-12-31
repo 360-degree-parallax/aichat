@@ -138,7 +138,12 @@ export async function POST(req: Request) {
     await tx.execute(
       sql`insert into chat_turns(owner_id,chat_id,request_id,parent_id,question,model) values(${user},${r.id},${requestId},${parent},${text},${model})`,
     );
-    return { r, rows, text };
+    const [secret] = r.opening
+      ? await tx.execute<{ prompt: string }>(
+          sql`select prompt from chat_secrets where chat_id=${r.id}`,
+        )
+      : [];
+    return { r, rows, text, secret: secret?.prompt };
   });
   if (job instanceof Response) return job;
   const { r, rows, text } = job;
@@ -156,7 +161,14 @@ export async function POST(req: Request) {
   try {
     const decision = await judge(r, rows, text, signal);
     usage.judgment = decision.log;
-    prepared = await context(r, rows, text, decision.relationship, signal);
+    prepared = await context(
+      r,
+      rows,
+      text,
+      decision.relationship,
+      signal,
+      job.secret,
+    );
     usage.prompt = prepared.metrics;
   } catch (err) {
     await finish(signal.aborted ? "aborted" : "failed", null);

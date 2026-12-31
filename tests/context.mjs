@@ -105,6 +105,16 @@ test("count and trim whole turns, cache stable prefix only, reject oversized req
   assert.ok(p.messages.at(-2).providerOptions);
   assert.equal(p.messages.at(-1).providerOptions, undefined);
   process.env.CLAUDE_CACHE = "off";
+  const { system, ...rest } = await context(
+    room,
+    rows,
+    "현재",
+    relation,
+    signal,
+    "private-fixture",
+  );
+  assert.match(system[0].content, /private-fixture/);
+  assert.doesNotMatch(JSON.stringify(rest), /private-fixture/);
   const plain = await context(room, rows, "변경", relation, signal);
   assert.equal(plain.system[0].content, p.system[0].content);
   assert.equal(plain.system[0].providerOptions, undefined);

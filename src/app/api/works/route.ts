@@ -1,3 +1,4 @@
+import { discover } from "../../../lib/discover";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { owner, database } from "../../../lib/history";
@@ -17,14 +18,7 @@ export async function GET(req: Request) {
   const id = q.get("id");
   if (id !== null && !z.uuid().safeParse(id).success) return status(400);
   const db = database();
-  if (q.get("scope") === "public") {
-    const works =
-      await db.execute(sql`select w.id,e.version,e.summary,e.content->>'title' as title,e.content->>'intro' as intro,
- array(select s->>'title' from jsonb_array_elements(e.content->'starts') s) as starts
- from works w join editions e on e.work_id=w.id and e.version=w.published
- ${id ? sql`where w.id=${id}` : sql``} order by e.created_at desc`);
-    return Response.json({ works });
-  }
+  if (q.get("scope") === "public") return discover(user, q);
   if (!id)
     return Response.json({
       works: await db.execute(

@@ -17,6 +17,13 @@ const start = z.strictObject({ title: field(60).min(1), scene: field(1000) });
 export const draft = z.strictObject({
   title: field(80).min(1),
   intro: field(400).default(""),
+  genre: field(30).default(""),
+  tags: z
+    .array(field(30).min(1))
+    .max(10)
+    .default([])
+    .transform((tags) => [...new Set(tags)]),
+  secretPrompt: field(1200).default(""),
   world: field(2000).default(""),
   cast: z.array(character).max(10).default([]),
   prologue: field(1500).default(""),

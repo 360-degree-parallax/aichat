@@ -203,3 +203,14 @@ PATCH /api/works에 id와 조회한 version을 포함한다. 아래는 초안 �
 - rollback과 edition으로 공개판을 교체한다. withdraw는 신규 입장을 중지한다. 비공개 상태에서만 DELETE /api/works에 id와 version을 보내 작품과 판본을 삭제할 수 있다.
 - GET /api/works?scope=public에서 공개판 번호와 시작점 목록을 읽는다. POST /api/works/play에 id, version, start(0부터 시작)를 보내 독자 방을 만든다. 작가는 preview=true와 초안 version으로 테스트 방을 만든다. 대화 생성에는 기존 요금 및 한도가 적용된다.
 - 방의 id로 기존 채팅 API를 사용한다. reader.opening에 프롤로그와 선택한 장면이 들어 있다. **세계관, 인물 설명, 프롤로그, 선택한 장면은 독자가 볼 수 있으며 작품 삭제 이후에도 기존 방에 남는다.** 비밀 설정이나 개인정보를 넣지 않는다. 작가의 개인 캐릭터와 이미지는 연결하지 않는다.
+
+### 탐색·소셜·내 서재
+
+20260110000000_discovery.sql까지 적용한다. 모든 요청은 Bearer 인증이 필요하다.
+
+- 작품 draft에 genre(30자), tags(각 30자, 최대 10개), secretPrompt(1200자)를 선택적으로 저장한다. 초안 전체 저장 시 누락된 값은 초기화된다. 기존 world와 cast는 독자가 볼 수 있다. secretPrompt는 입장 시 서버 전용 테이블로 복사하고 Claude 시스템 지침에 포함한다. 검색과 독자용 방 조회에는 원문이 포함되지 않는다. 모델이 내용을 답변에 반영하거나 재현할 수 있으므로 개인정보나 인증키를 넣지 않는다.
+- GET /api/works?scope=public에 q(제목·소개·장르·태그 부분 검색), genre, tag, author, id를 조합한다. sort는 latest(현재 판본 발행일), popular(현재 좋아요 수), trending(최근 7일에 등록해 유지 중인 좋아요 수)을 지원한다. shelf는 liked, bookmarked, following 중 하나다. offset부터 최대 30개씩 반환한다.
+- POST /api/social에 kind와 workId를 전송한다. like와 bookmark는 같은 요청을 반복해도 한 번만 적용된다. follow는 workId 대신 공개 카드의 author를 보낸다. 취소할 때 같은 본문으로 DELETE한다.
+- comment는 body, review는 body와 rating(1~5)을 추가한다. 작품당 계정별 리뷰 하나를 갱신한다. 작가는 자기 작품에 좋아요나 리뷰를 남길 수 없다. GET /api/social?workId=UUID&offset=0은 공개작의 댓글과 리뷰를 30개씩 반환한다. DELETE /api/social에 kind=feedback과 id를 보내 본인 글을 삭제한다.
+- report는 workId, reason과 선택적으로 feedbackId를 받는다. 신고는 비공개로 접수하며 신고된 글의 본문은 삭제 후에도 보존한다. 운영자 처리 화면이나 자동 제재는 포함하지 않는다.
+- GET /api/library는 테스트 방을 제외한 내 작품 플레이 기록과 팔로우한 작가 ID를 반환한다. sessions의 id를 GET /api/chat의 chatId로 사용해 기존 판본을 이어 읽는다.

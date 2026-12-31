@@ -46,6 +46,10 @@ export async function POST(req: Request) {
     const [chat] = await tx.execute(
       sql`insert into chats(owner_id,title,story,character_card,opening) values(${user},${d.title},true,${card},${JSON.stringify(opening)}::jsonb) returning id,opening`,
     );
+    if (d.secretPrompt)
+      await tx.execute(
+        sql`insert into chat_secrets(chat_id,prompt) values(${chat.id},${d.secretPrompt})`,
+      );
     return Response.json(chat, { status: 201 });
   });
 }
