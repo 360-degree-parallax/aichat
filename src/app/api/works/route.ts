@@ -75,9 +75,10 @@ async function modify(req: Request) {
     const [work] = await tx.execute<{
       version: number;
       draft: Draft;
+      suspended: boolean;
       published: number | null;
     }>(
-      sql`select version,draft,published from works where owner_id=${user} and id=${id} for update`,
+      sql`select version,draft,published,suspended from works where owner_id=${user} and id=${id} for update`,
     );
     if (!work) return status(404);
     if (work.version !== version) return status(409);
@@ -86,6 +87,11 @@ async function modify(req: Request) {
       await tx.execute(sql`delete from works where id=${id}`);
       return status(204);
     }
+    if (
+      work.suspended &&
+      (data.action === "publish" || data.action === "rollback")
+    )
+      return status(403);
     let published = work.published;
     let content = work.draft;
     switch (data.action) {

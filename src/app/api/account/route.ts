@@ -1,0 +1,135 @@
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import { createClient } from "@supabase/supabase-js";
+import { owner, database } from "../../../lib/history";
+import { field, status } from "../../../lib/studio";
+
+const id = z.uuid().toLowerCase();
+const action = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("profile"),
+    nickname: field(24)
+      .min(2)
+      .regex(/^[\p{L}\p{N}_-]+$/u),
+    bio: field(200).default(""),
+  }),
+  z.strictObject({
+    kind: z.literal("persona"),
+    id: id.optional(),
+    name: field(40).min(1),
+    description: field(550).min(1),
+  }),
+  z.strictObject({ kind: z.literal("removePersona"), id }),
+  z.strictObject({ kind: z.literal("block"), id }),
+  z.strictObject({ kind: z.literal("unblock"), id }),
+  z.strictObject({ kind: z.literal("read"), id }),
+]);
+export async function GET(req: Request) {
+  const user = await owner(req);
+  if (!user) return status(401);
+  const db = database();
+  const target = new URL(req.url).searchParams.get("id");
+  if (target !== null) {
+    if (!id.safeParse(target).success) return status(400);
+    const [profile] = await db.execute(
+      sql`select id,nickname,bio from profiles where id=${target} and not blocked(id,${user})`,
+    );
+    return profile ? Response.json(profile) : status(404);
+  }
+  const [profile] = await db.execute(
+    sql`select nickname,bio from profiles where id=${user}`,
+  );
+  const personas = await db.execute(
+    sql`select id,name,description from personas where owner_id=${user} order by name`,
+  );
+  const blocks = await db.execute(
+    sql`select target from blocks where owner_id=${user}`,
+  );
+  const notifications = await db.execute(
+    sql`select id,actor,kind,work_id,created_at,read_at from notifications where recipient=${user} and (actor is null or not blocked(actor,${user})) order by created_at desc limit 100`,
+  );
+  return Response.json({
+    id: user,
+    profile: profile ?? null,
+    personas,
+    blocks,
+    notifications,
+  });
+}
+
+export async function PATCH(req: Request) {
+  const user = await owner(req);
+  if (!user) return status(401);
+  const parsed = action.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return status(400);
+  const d = parsed.data;
+  const db = database();
+  switch (d.kind) {
+    case "profile": {
+      const name = d.nickname.normalize("NFC");
+      try {
+        await db.execute(
+          sql`insert into profiles(id,nickname,bio) values(${user},${name},${d.bio}) on conflict(id) do update set nickname=excluded.nickname,bio=excluded.bio`,
+        );
+      } catch (e) {
+        if ((e as { cause?: { code?: string } }).cause?.code === "23505")
+          return status(409);
+        throw e;
+      }
+      return status(204);
+    }
+    case "persona": {
+      const [p] = await db.execute(
+        d.id
+          ? sql`update personas set name=${d.name},description=${d.description} where owner_id=${user} and id=${d.id} returning id`
+          : sql`insert into personas(owner_id,name,description) values(${user},${d.name},${d.description}) returning id`,
+      );
+      return p ? Response.json(p) : status(404);
+    }
+    case "removePersona": {
+      const [p] = await db.execute(
+        sql`delete from personas where owner_id=${user} and id=${d.id} returning id`,
+      );
+      return status(p ? 204 : 404);
+    }
+    case "read": {
+      const [n] = await db.execute(
+        sql`update notifications set read_at=coalesce(read_at,now()) where recipient=${user} and id=${d.id} returning id`,
+      );
+      return status(n ? 204 : 404);
+    }
+    case "unblock":
+      await db.execute(
+        sql`delete from blocks where owner_id=${user} and target=${d.id}`,
+      );
+      return status(204);
+    case "block":
+      if (d.id === user) return status(400);
+      return db.transaction(async (tx) => {
+        const [target] = await tx.execute(
+          sql`select id from auth.users where id=${d.id} for key share`,
+        );
+        if (!target) return status(404);
+        await tx.execute(
+          sql`insert into blocks values(${user},${d.id}) on conflict do nothing`,
+        );
+        await tx.execute(
+          sql`delete from follows where (reader=${user} and author=${d.id}) or (reader=${d.id} and author=${user})`,
+        );
+        return status(204);
+      });
+  }
+}
+export async function DELETE(req: Request) {
+  const user = await owner(req);
+  if (!user) return status(401);
+  const body = await req.json().catch(() => null);
+  if (body?.confirm !== user) return status(400);
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key) return status(503);
+  const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { error } = await admin.auth.admin.deleteUser(user);
+  return status(error ? 502 : 204);
+}

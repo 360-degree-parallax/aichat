@@ -36,8 +36,8 @@ export async function GET(req: Request) {
   if (!data.success) return status(400);
   const { workId, offset } = data.data;
   const feedback = await database()
-    .execute(sql`select f.id,f.body,f.rating,f.created_at,f.reader=${user} as mine
- from feedback f join works w on w.id=f.work_id where w.published is not null and w.id=${workId}
+    .execute(sql`select f.id,f.reader as author,(select nickname from profiles where id=f.reader) as nickname,f.body,f.rating,f.created_at,f.reader=${user} as mine
+ from feedback f join works w on w.id=f.work_id where not blocked(f.reader,${user}) and not blocked(w.owner_id,${user}) and w.published is not null and w.id=${workId}
  order by f.created_at desc,f.id limit 30 offset ${offset}`);
   return Response.json({ feedback });
 }
@@ -52,7 +52,7 @@ export async function POST(req: Request) {
     if (d.kind === "follow") {
       if (d.author.toLowerCase() === user) return status(400);
       const [author] = await tx.execute(
-        sql`select id from works where owner_id=${d.author} and published is not null limit 1 for share`,
+        sql`select id from works where owner_id=${d.author} and not blocked(owner_id,${user}) and published is not null limit 1 for share`,
       );
       if (!author) return status(404);
       await tx.execute(
@@ -62,7 +62,7 @@ export async function POST(req: Request) {
     }
     const id = d.workId;
     const [item] = await tx.execute(
-      sql`select owner_id from works where id=${id} and published is not null for share`,
+      sql`select owner_id,published from works where not blocked(owner_id,${user}) and id=${id} and published is not null for share`,
     );
     if (!item) return status(404);
     if (item.owner_id === user && (d.kind === "like" || d.kind === "review"))
@@ -78,13 +78,13 @@ export async function POST(req: Request) {
         let evidence = null;
         if (d.feedbackId) {
           const [post] = await tx.execute(
-            sql`select body from feedback where work_id=${id} and id=${d.feedbackId}`,
+            sql`select body from feedback where not blocked(reader,${user}) and work_id=${id} and id=${d.feedbackId}`,
           );
           if (!post) return status(404);
           evidence = post.body;
         }
         await tx.execute(
-          sql`insert into reports(reader,work_id,feedback_id,reason,evidence) values(${user},${id},${d.feedbackId ?? null},${d.reason},${evidence}) on conflict do nothing`,
+          sql`insert into reports(edition,reader,work_id,feedback_id,reason,evidence) values(${item.published},${user},${id},${d.feedbackId ?? null},${d.reason},${evidence}) on conflict do nothing`,
         );
         return status(204);
       }

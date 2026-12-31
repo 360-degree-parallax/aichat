@@ -14,6 +14,9 @@ const s = JSON.parse(
 if (!s.DB_URL || !s.API_URL || !s.ANON_KEY)
   throw Error("Check supabase status");
 Object.assign(process.env, {
+  ...(s.SERVICE_ROLE_KEY
+    ? { SUPABASE_SERVICE_ROLE_KEY: s.SERVICE_ROLE_KEY }
+    : {}),
   DATABASE_URL: s.DB_URL,
   NEXT_PUBLIC_SUPABASE_URL: s.API_URL,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: s.ANON_KEY,

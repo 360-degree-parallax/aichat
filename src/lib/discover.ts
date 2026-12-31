@@ -18,7 +18,7 @@ export async function discover(user: string, params: URLSearchParams) {
   if (!parsed.success) return status(400);
   const { id, author, q, genre, tag, sort, shelf, offset } = parsed.data;
   const works = await database().execute(sql`with cards as (
- select w.id,w.owner_id as author,e.version,e.summary,e.created_at,e.content->>'title' as title,e.content->>'intro' as intro,
+ select w.id,(select nickname from profiles where id=w.owner_id) as nickname,w.owner_id as author,e.version,e.summary,e.created_at,e.content->>'title' as title,e.content->>'intro' as intro,
  coalesce(e.content->>'genre','') as genre,coalesce(e.content->'tags','[]') as tags,
  array(select s->>'title' from jsonb_array_elements(e.content->'starts') s) as starts,
  m.*,exists(select 1 from follows where author=w.owner_id and reader=${user}) as following,
@@ -28,7 +28,7 @@ export async function discover(user: string, params: URLSearchParams) {
  count(*) filter(where kind='like' and created_at>=now()-interval '7 days')::int as recent,
  count(*) filter(where reader=${user} and kind='like')>0 as liked,
  count(*) filter(where reader=${user} and kind='bookmark')>0 as bookmarked
- from marks where work_id=w.id) m
+ from marks where work_id=w.id) m where not blocked(w.owner_id,${user})
  ) select * from cards where true
  ${id ? sql`and id=${id}` : sql``}
  ${author ? sql`and author=${author}` : sql``}

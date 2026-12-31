@@ -214,3 +214,31 @@ PATCH /api/works에 id와 조회한 version을 포함한다. 아래는 초안 �
 - comment는 body, review는 body와 rating(1~5)을 추가한다. 작품당 계정별 리뷰 하나를 갱신한다. 작가는 자기 작품에 좋아요나 리뷰를 남길 수 없다. GET /api/social?workId=UUID&offset=0은 공개작의 댓글과 리뷰를 30개씩 반환한다. DELETE /api/social에 kind=feedback과 id를 보내 본인 글을 삭제한다.
 - report는 workId, reason과 선택적으로 feedbackId를 받는다. 신고는 비공개로 접수하며 신고된 글의 본문은 삭제 후에도 보존한다. 운영자 처리 화면이나 자동 제재는 포함하지 않는다.
 - GET /api/library는 테스트 방을 제외한 내 작품 플레이 기록과 팔로우한 작가 ID를 반환한다. sessions의 id를 GET /api/chat의 chatId로 사용해 기존 판본을 이어 읽는다.
+
+### 회원과 운영
+
+20260111000000_accounts.sql까지 적용한다. /login은 Supabase 이메일 매직 링크, Google, 카카오 로그인과 현재 기기 로그아웃을 지원한다. 게스트 세션을 다른 계정으로 바꾸면 기존 기록이 자동 이전되지 않는다. 로컬 이메일은 Supabase CLI의 메일함에서 확인한다. 로그인 후 돌아올 주소는 앱 원점의 /이며 로컬에서는 http://127.0.0.1:3000 을 사용한다.
+
+소셜 로그인은 외부 제공자 연결이 필요하다. 사용할 제공자만 Supabase Auth에서 활성화한다. 로컬의 경우 아래 설정을 supabase/config.toml에 추가하고 환경 변수로 발급받은 키를 전달한 후 Supabase를 재시작한다. 각 제공자에 로컬 콜백 http://127.0.0.1:54321/auth/v1/callback 을 등록한다. 운영에서는 해당 프로젝트의 Auth 콜백 URL을 사용한다.
+
+```toml
+[auth.external.google]
+enabled = true
+client_id = "env(GOOGLE_CLIENT_ID)"
+secret = "env(GOOGLE_CLIENT_SECRET)"
+
+[auth.external.kakao]
+enabled = true
+client_id = "env(KAKAO_CLIENT_ID)"
+secret = "env(KAKAO_CLIENT_SECRET)"
+```
+
+회원 API에는 기존 Bearer 토큰을 전달한다.
+
+- GET /api/account는 본인 id, 프로필, 페르소나, 차단 목록과 최근 인앱 알림 100건을 반환한다. ?id=UUID로는 공개 프로필만 조회한다.
+- PATCH /api/account에 kind=profile과 nickname(2~24자), bio를 전송한다. 중복 닉네임은 409를 반환한다.
+- kind=persona에는 name, description을 전달하고 수정할 때 id를 추가한다. removePersona와 id로 삭제한다. POST /api/chats와 POST /api/works/play에 personaId를 지정하면 해당 시점의 내용을 방에 복사한다.
+- kind=block 또는 unblock에 상대 id를 보낸다. 차단 시 상호 팔로우를 해제하고 양쪽의 공개 프로필, 탐색, 신규 입장, 댓글 노출과 알림을 제한한다. 기존 플레이 기록은 유지한다. 알림은 팔로우, 좋아요, 댓글, 리뷰 및 신고 처리 때 생성하며 kind=read와 알림 id로 읽음 처리한다.
+- DELETE /api/account는 confirm에 본인 UUID를 받아 Supabase Auth에서 계정을 영구 삭제한다. npm run local이 서버에만 전달하는 SUPABASE_SERVICE_ROLE_KEY가 필요하다. 이 키를 클라이언트에 노출하지 않는다. 계정 소유 데이터는 외래 키로 함께 삭제되며 다른 독자의 기존 판본 복사본과 타인이 제출한 신고 증거는 남을 수 있다.
+
+운영자가 신원을 확인한 계정의 UUID를 DB의 public.moderators(id)에 직접 등록한다. GET /api/admin은 오래된 미처리 신고부터 100건을 조회한다. PATCH /api/admin에 신고 id와 decision을 전송한다. dismiss는 기각하고 remove는 신고된 본문과 일치하는 글을 삭제하거나 신고된 판본이 여전히 공개 중인 작품의 공개를 중지한다. 대상이 바뀌면 409를 반환한다. 정지된 작품의 재발행과 판본 복귀는 차단된다. 기존 방은 유지된다.

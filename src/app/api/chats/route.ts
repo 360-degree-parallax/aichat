@@ -1,3 +1,4 @@
+import { personaText } from "../../../lib/persona";
 import { database, owner } from "../../../lib/history";
 import { room, lock } from "../../../lib/rooms";
 import { z } from "zod";
@@ -14,6 +15,7 @@ const create = z
     story: z.boolean().default(false),
     character: field(1500).optional(),
     characterId: z.uuid().optional(),
+    personaId: z.uuid().optional(),
     persona: field(600).default(""),
     pinned: field(600).default(""),
   })
@@ -43,7 +45,12 @@ export async function POST(req: Request) {
   if (!user) return status(401);
   const data = create.safeParse(await req.json().catch(() => null));
   if (!data.success) return status(400);
-  const { story, title, character, characterId, persona, pinned } = data.data;
+  const { story, title, character, characterId, personaId, pinned } = data.data;
+  if (personaId && data.data.persona) return status(400);
+  const persona = personaId
+    ? await personaText(user, personaId)
+    : data.data.persona;
+  if (persona === null) return status(404);
   if (characterId) {
     return database().transaction(async (tx) => {
       await lock(tx, user);
