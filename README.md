@@ -132,3 +132,26 @@ PostgreSQL에 pgvector 확장이 필요하다. Supabase 로컬 DB는 기존 설�
 현재 선택한 조상 턴만 대상으로 키워드 순위와 코사인 유사도 0.45 이상인 의미 검색 순위를 결합한다. 각 목록에서 0부터 시작하는 순위에 대해 1/(20+순위)를 더한다. 중복을 제거하고 동점은 최신순으로 정렬한다. 일치 항목이 부족하면 최근 사실을 채워 최대 5개를 반환한다. 채팅 입력에서는 토큰 예산에 따라 일부가 빠질 수 있다.
 
 검색 모드는 keyword(비활성 또는 사실 없음), unindexed(해당 모델의 벡터 없음), hybrid(두 검색 경로 사용), fallback(장애 또는 질의 임베딩 1.8초 초과)이다. 채팅의 generation_logs.usage.prompt.retrieval에도 저장된다. 분기를 바꾸면 다른 경로의 벡터는 검색에서 제외되고 방 삭제 시 벡터도 함께 삭제된다.
+
+### 비공개 캐릭터 이미지와 장면
+
+기존 DB에는 20260107000000_assets.sql까지 적용한다. 로컬 MVP에서는 PostgreSQL에 WebP를 저장하므로 이미지 수에 따라 DB와 백업 크기가 증가한다. 모든 요청에 사용자 Bearer 토큰이 필요하다.
+
+- POST /api/assets?kind=portrait&name=...&alt=... 에 PNG, JPEG, WebP 바이너리를 해당 Content-Type으로 전송한다. 종류는 portrait, expression, background 중 하나다. 이름과 대체문은 URL 인코딩한다. 입력 및 변환 결과는 각각 15 MiB, 입력은 1600만 픽셀까지 허용한다. 방향을 보정하고 메타데이터를 제거한다.
+- GET /api/assets 는 크기와 투명 여부를 포함한 목록을 반환한다. GET /api/assets?id=UUID 로 이미지를 받아 Blob URL로 표시한다.
+- PATCH /api/assets 에 JSON으로 id, name, alt를 보낸다. DELETE는 id만 받으며 캐릭터나 대화방에서 참조 중이면 409를 반환한다. 이미지 교체 시 새로 업로드한다.
+
+캐릭터 생성 또는 수정 시 다음 visuals 필드를 사용한다. 각 ID는 본인이 올린 해당 종류의 UUID로 바꾼다. 수정 시 visuals 전체가 교체된다.
+
+```json
+{
+  "visuals": {
+    "portrait": "기본 인물 ID",
+    "background": "기본 배경 ID",
+    "expressions": [{ "mood": "기쁨", "assetId": "표정 ID" }],
+    "scenes": [{ "keywords": ["등대"], "assetId": "등대 배경 ID" }]
+  }
+}
+```
+
+GET /api/chat?chatId=UUID 의 scene.portrait과 scene.background는 방 생성 시점의 설정으로 계산한다. 현재 감정에 맞는 표정이 없으면 기본 인물을 사용한다. 현재 분기에서 키워드를 포함한 가장 최근 사용자 발화를 찾고 여러 규칙이 맞으면 배열 순서를 따른다. 기본 이미지도 없으면 null이다. 이미지 데이터는 Claude에 보내지 않는다.

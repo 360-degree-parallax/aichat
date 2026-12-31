@@ -44,11 +44,14 @@ export async function POST(req: Request) {
   if (!data.success) return status(400);
   const { title, character, characterId, persona, pinned } = data.data;
   if (characterId) {
-    const [created] = await database()
-      .execute(sql`insert into chats(owner_id,title,character_card,persona,pinned,character_id,character_version,lorebook,initial_relation,relation_rules)
- select owner_id,${title},concat(profile->>'name',chr(10),profile->>'description'),${persona},${pinned},id,version,profile->'lorebook',profile->'initial',profile->'rules'
+    return database().transaction(async (tx) => {
+      await lock(tx, user);
+      const [created] =
+        await tx.execute(sql`insert into chats(owner_id,title,character_card,persona,pinned,character_id,character_version,lorebook,initial_relation,relation_rules,visuals)
+ select owner_id,${title},concat(profile->>'name',chr(10),profile->>'description'),${persona},${pinned},id,version,profile->'lorebook',profile->'initial',profile->'rules',profile->'visuals'
  from characters where id=${characterId} and owner_id=${user} returning id,character_version`);
-    return created ? Response.json(created, { status: 201 }) : status(404);
+      return created ? Response.json(created, { status: 201 }) : status(404);
+    });
   }
   const [r] = await database().execute(
     sql`insert into chats(owner_id,title,character_card,persona,pinned) values(${user},${title},${character},${persona},${pinned}) returning id`,

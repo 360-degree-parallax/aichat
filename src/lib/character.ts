@@ -40,7 +40,45 @@ const rule = z.strictObject({
   status: text(40).optional(),
 });
 export type Rule = z.infer<typeof rule>;
+const assetId = z.uuid().toLowerCase();
+const visuals = z.strictObject({
+  portrait: assetId.optional(),
+  background: assetId.optional(),
+  expressions: z
+    .array(z.strictObject({ mood: text(40), assetId }))
+    .max(20)
+    .default([])
+    .refine(
+      (es) => new Set(es.map((e) => normalize(e.mood))).size === es.length,
+    ),
+  scenes: z.array(z.strictObject({ keywords, assetId })).max(10).default([]),
+});
+export type Visuals = z.infer<typeof visuals>;
+export function scene(
+  v: Visuals | null,
+  mood: string,
+  rows: { question: string }[],
+) {
+  const expression = v?.expressions.find(
+    (e) => normalize(e.mood) === normalize(mood),
+  );
+  let background = v?.background;
+  if (v?.scenes.length) {
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const match = v.scenes.find((s) => matches(rows[i].question, s.keywords));
+      if (match) {
+        background = match.assetId;
+        break;
+      }
+    }
+  }
+  return {
+    portrait: expression?.assetId ?? v?.portrait ?? null,
+    background: background ?? null,
+  };
+}
 export const profile = z.strictObject({
+  visuals: visuals.optional(),
   name: text(60),
   description: text(1500),
   lorebook: lorebook.default([]),

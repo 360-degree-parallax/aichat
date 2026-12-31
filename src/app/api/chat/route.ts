@@ -1,3 +1,4 @@
+import { scene } from "../../../lib/character";
 import { indexFacts } from "../../../lib/recall";
 import { wallet, turnPrice, settle, recordCost } from "../../../lib/wallet";
 import { after } from "next/server";
@@ -48,6 +49,7 @@ export async function GET(req: Request) {
     return Response.json(
       {
         room: r,
+        scene: scene(r.visuals, current(r, rows).mood, rows),
         relationship: current(r, rows),
         activeLore: rows.at(-1)?.active_lore ?? [],
         turns,
