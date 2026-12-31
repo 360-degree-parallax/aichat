@@ -1,0 +1,51 @@
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import { owner, database } from "../../../../lib/history";
+import { identity, problems, status, type Draft } from "../../../../lib/studio";
+const input = identity.extend({
+  preview: z.boolean().default(false),
+  start: z.int().min(0).max(4).default(0),
+});
+export async function POST(req: Request) {
+  const user = await owner(req);
+  if (!user) return status(401);
+  const parsed = input.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return status(400);
+  const { id, version, preview, start } = parsed.data;
+  return database().transaction(async (tx) => {
+    const [work] = await tx.execute<{ version: number; content: Draft }>(
+      preview
+        ? sql`select version,draft as content from works where owner_id=${user} and id=${id} for share`
+        : sql`select e.version,e.content from works w join editions e on w.id=e.work_id and w.published=e.version where w.id=${id} for share of w`,
+    );
+    if (!work) return status(404);
+    if (work.version !== version) return status(409);
+    const d = work.content;
+    const errors = problems(d);
+    if (errors.length)
+      return Response.json({ problems: errors }, { status: 422 });
+    const scenario = d.starts[start];
+    if (!scenario) return status(400);
+    const opening = {
+      workId: id,
+      version,
+      preview,
+      start,
+      prologue: d.prologue,
+      scenario,
+    };
+    const card =
+      d.cast[0].name +
+      "\n" +
+      JSON.stringify({
+        world: d.world,
+        cast: d.cast,
+        prologue: d.prologue,
+        scene: scenario.scene,
+      });
+    const [chat] = await tx.execute(
+      sql`insert into chats(owner_id,title,story,character_card,opening) values(${user},${d.title},true,${card},${JSON.stringify(opening)}::jsonb) returning id,opening`,
+    );
+    return Response.json(chat, { status: 201 });
+  });
+}

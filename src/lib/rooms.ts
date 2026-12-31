@@ -4,6 +4,14 @@ import { z } from "zod";
 
 import type { Relation, Rule, Lore, Visuals } from "./character";
 export type Room = {
+  opening: {
+    workId: string;
+    version: number;
+    preview: boolean;
+    start: number;
+    prologue: string;
+    scenario: { title: string; scene: string };
+  } | null;
   story: boolean;
   visuals: Visuals | null;
   character_id: string | null;
@@ -52,7 +60,7 @@ export async function room(tx: Tx, user: string, id?: string) {
       sql`insert into chats(owner_id,is_default) values(${user},true) on conflict do nothing`,
     );
   const [r] =
-    await tx.execute<Room>(sql`select id,title,story,visuals,head,character_id,character_version,lorebook,initial_relation,relation_rules,character_card,persona,pinned,is_default from chats
+    await tx.execute<Room>(sql`select id,title,opening,story,visuals,head,character_id,character_version,lorebook,initial_relation,relation_rules,character_card,persona,pinned,is_default from chats
  where owner_id=${user} and ${id ? sql`id=${id}` : sql`is_default`} for update`);
   return r as Room | undefined;
 }

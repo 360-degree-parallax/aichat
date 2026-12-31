@@ -93,5 +93,10 @@ export function readStory(room: Room, rows: Step[], mode: "vn" | "novel") {
           }),
     };
   });
-  return { mode, turns, choices: rows.at(-1)?.choices ?? [] };
+  return {
+    opening: room.opening,
+    mode,
+    turns,
+    choices: rows.at(-1)?.choices ?? [],
+  };
 }
