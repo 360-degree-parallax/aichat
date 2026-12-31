@@ -40,3 +40,32 @@ test("local mock: auth, validation, save, duplicate prevention and isolation", a
   assert.equal((await get(headers)).messages.length, 2);
   assert.deepEqual((await get(await login())).messages, []);
 });
+
+test("mock wallet has one welcome entry and no public credit write endpoint", async () => {
+  const config = JSON.parse(
+    execFileSync("supabase", ["status", "-o", "json"], {
+      encoding: "utf8",
+      shell: process.platform === "win32",
+    }),
+  );
+  const client = createClient(config.API_URL, config.ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await client.auth.signInAnonymously();
+  assert.ifError(error);
+  const headers = { authorization: "Bearer " + data.session.access_token };
+  const url = endpoint.replace("/chat", "/wallet");
+  assert.equal((await fetch(url)).status, 401);
+  const [a, b] = await Promise.all(
+    [1, 2].map(async () => (await fetch(url, { headers })).json()),
+  );
+  assert.deepEqual(a, b);
+  assert.equal(a.ledger.length, 1);
+  assert.equal(a.ledger[0].kind, "welcome");
+  assert.equal(a.ledger[0].delta, a.available);
+  assert.equal(a.turnPrice, 0);
+  assert.equal(
+    (await fetch(url, { method: "POST", headers, body: "{}" })).status,
+    405,
+  );
+});

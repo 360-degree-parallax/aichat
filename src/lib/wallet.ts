@@ -1,0 +1,72 @@
+import { sql } from "drizzle-orm";
+import { estimate } from "./cost";
+import type { Tx } from "./rooms";
+import { z } from "zod";
+const credits = z.coerce.number().int().min(0).max(1000000);
+export const turnPrice = () =>
+  process.env.CHAT_MODE === "claude"
+    ? credits.parse(process.env.TURN_CREDITS ?? 1)
+    : 0;
+
+// Call under the same per-account advisory lock used for turn submission.
+export async function wallet(tx: Tx, user: string) {
+  const initial = credits.parse(process.env.WELCOME_CREDITS ?? 100);
+  const created = await tx.execute(
+    sql`insert into wallets(owner_id,balance) values(${user},${initial}) on conflict do nothing returning owner_id`,
+  );
+  if (created.length)
+    await tx.execute(
+      sql`insert into ledger(owner_id,external_key,kind,delta,balance_after) values(${user},'welcome','welcome',${initial},${initial})`,
+    );
+  const expired = await tx.execute<{ credits: number }>(
+    sql`update generation_logs set status='aborted' where owner_id=${user} and status='pending' and created_at<=now()-interval '2 minutes' returning credits`,
+  );
+  const release = expired.reduce((sum, x) => sum + x.credits, 0);
+  if (release)
+    await tx.execute(
+      sql`update wallets set held=held-${release} where owner_id=${user}`,
+    );
+  const [row] = await tx.execute<{ balance: number; held: number }>(
+    sql`select balance,held from wallets where owner_id=${user} for update`,
+  );
+  return { ...row, available: row.balance - row.held };
+}
+
+export async function settle(
+  tx: Tx,
+  user: string,
+  id: string,
+  state: string,
+  usage: unknown,
+) {
+  const [reservation] = await tx.execute<{
+    credits: number;
+  }>(sql`update generation_logs set status=${state},usage=${JSON.stringify(usage)}::jsonb
+ where owner_id=${user} and request_id=${id} and status='pending' returning credits`);
+  if (!reservation) return false;
+  const amount = reservation.credits;
+  if (amount) {
+    const charge = state === "complete" ? amount : 0;
+    const [row] = await tx.execute<{ balance: number }>(
+      sql`update wallets set held=held-${amount},balance=balance-${charge} where owner_id=${user} returning balance`,
+    );
+    if (charge)
+      await tx.execute(sql`insert into ledger(owner_id,request_id,external_key,kind,delta,balance_after)
+ values(${user},${id},${"charge:" + id},'charge',${-charge},${row.balance})`);
+  }
+  return true;
+}
+
+export async function recordCost(
+  tx: Tx,
+  user: string,
+  id: string,
+  stage: "relationship" | "chat" | "summary",
+  model: string,
+  raw: unknown,
+) {
+  const { tokens, rates, cost } = estimate(model, raw);
+  await tx.execute(sql`insert into model_attempts(owner_id,request_id,stage,model,tokens,rates,cost_nusd)
+ values(${user},${id},${stage},${model},${tokens ? JSON.stringify(tokens) : null}::jsonb,${rates ? JSON.stringify(rates) : null}::jsonb,${cost})
+ on conflict do nothing`);
+}

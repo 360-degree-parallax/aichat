@@ -1,3 +1,4 @@
+import { recordCost } from "./wallet";
 import { generateObject } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { sql } from "drizzle-orm";
@@ -101,7 +102,7 @@ async function summarize(rows: Step[], level: number, end: number) {
 }
 
 // One leaf and at most two newly unlocked parent summaries per response.
-export async function extract(chat: string, rows: Step[]) {
+export async function extract(chat: string, rows: Step[], user: string) {
   const db = database();
   for (const [i, width] of widths.entries()) {
     const level = i + 1;
@@ -118,14 +119,24 @@ export async function extract(chat: string, rows: Step[]) {
         await db.execute(sql`update memory_segments set lease=${lease},expires_at=now()+interval '2 minutes',attempts=attempts+1
  where chat_id=${chat} and end_id=${step.request_id} and level=${level} and result is null and attempts<3 and (expires_at is null or expires_at<now()) returning end_id`);
       if (!jobs.length) continue;
+      let summaryUsage: unknown;
       try {
         const { result, usage } = await summarize(rows, level, end);
+        summaryUsage = usage;
         const saved =
           await db.execute(sql`update memory_segments set result=${JSON.stringify(result)}::jsonb,usage=${JSON.stringify(usage)}::jsonb,lease=null
  where chat_id=${chat} and end_id=${step.request_id} and level=${level} and lease=${lease} returning end_id`);
         if (saved.length) step.levels[level] = result;
       } catch {
         // Leave the failed lease to expire. Do not log private conversation text.
+      } finally {
+        if (process.env.CHAT_MODE === "claude") {
+          const model =
+            process.env.ANTHROPIC_SUMMARY_MODEL || process.env.ANTHROPIC_MODEL!;
+          await db.transaction((tx) =>
+            recordCost(tx, user, lease, "summary", model, summaryUsage),
+          );
+        }
       }
       break;
     }

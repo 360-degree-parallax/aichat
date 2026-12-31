@@ -1,3 +1,4 @@
+import { wallet, turnPrice, settle, recordCost } from "../../../lib/wallet";
 import { after } from "next/server";
 import { owner, database } from "../../../lib/history";
 import { current, path, room, lock, messages } from "../../../lib/rooms";
@@ -101,12 +102,19 @@ export async function POST(req: Request) {
       ).length
     )
       return status(409);
+    const account = await wallet(tx, user);
+    const price = turnPrice();
+    if (account.available < price) return status(402);
     const accepted =
-      await tx.execute(sql`insert into generation_logs(owner_id,request_id,model,status)
- select ${user},${requestId},${model},'pending' where
+      await tx.execute(sql`insert into generation_logs(owner_id,request_id,model,status,credits)
+ select ${user},${requestId},${model},'pending',${price} where
  (select count(*) from generation_logs where owner_id=${user} and created_at>now()-interval '24 hours')<100
  on conflict do nothing returning request_id`);
     if (!accepted.length) return status(429);
+    if (price)
+      await tx.execute(
+        sql`update wallets set held=held+${price} where owner_id=${user}`,
+      );
     await tx.execute(
       sql`insert into chat_turns(owner_id,chat_id,request_id,parent_id,question,model) values(${user},${r.id},${requestId},${parent},${text},${model})`,
     );
@@ -122,6 +130,7 @@ export async function POST(req: Request) {
     AbortSignal.timeout(90000),
   ]);
   const usage: Record<string, unknown> = {};
+  let chatStarted = false;
   let prepared: Awaited<ReturnType<typeof context>> | undefined;
   try {
     const decision = await judge(r, rows, text, signal);
@@ -135,16 +144,41 @@ export async function POST(req: Request) {
   const { system, messages: prompt, data } = prepared;
   async function finish(state: string, answer: string | null) {
     return db.transaction(async (tx) => {
+      await lock(tx, user);
       const current = await room(tx, user, r.id);
+      const decision = usage.judgment as
+        { model?: string; usage?: unknown } | undefined;
+      if (decision?.model)
+        await recordCost(
+          tx,
+          user,
+          requestId,
+          "relationship",
+          decision.model,
+          decision.usage,
+        );
+      if (chatStarted)
+        await recordCost(tx, user, requestId, "chat", model!, usage);
+      if (
+        !current ||
+        signal.aborted ||
+        !(
+          await tx.execute(
+            sql`select 1 from generation_logs where owner_id=${user} and request_id=${requestId} and status='pending' and created_at>now()-interval '2 minutes'`,
+          )
+        ).length
+      ) {
+        state = "aborted";
+        answer = null;
+      }
       const done = await tx.execute(
         sql`update chat_turns set status=${state},answer=${answer},
  relation=${state === "complete" ? JSON.stringify(prepared!.data.relationship) : null}::jsonb,
  active_lore=${JSON.stringify(state === "complete" ? (prepared?.data.lore.map((e) => e.key) ?? []) : [])}::jsonb,usage=${JSON.stringify(usage)}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
       );
       if (!current || !done.length) state = "aborted";
-      await tx.execute(
-        sql`update generation_logs set status=${state},usage=${JSON.stringify(usage)}::jsonb where owner_id=${user} and request_id=${requestId}`,
-      );
+      const settled = await settle(tx, user, requestId, state, usage);
+      if (!settled && state === "complete") throw Error("Missing reservation");
       if (state !== "complete") return false;
       await tx.execute(
         sql`update chats set head=${requestId} where id=${r.id} and owner_id=${user}`,
@@ -155,13 +189,14 @@ export async function POST(req: Request) {
   }
   let saved = false;
   after(async () => {
-    if (saved) await extract(r.id, rows);
+    if (saved) await extract(r.id, rows, user);
   });
   const stream = new ReadableStream({
     start(controller) {
       void (async () => {
         try {
-          const chunks = live()
+          chatStarted = live();
+          const chunks = chatStarted
             ? streamText({
                 model: createAnthropic({ apiKey })(model),
                 system,

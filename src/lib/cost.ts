@@ -1,0 +1,48 @@
+import { z } from "zod";
+
+// USD per million tokens, with up to three decimals. Multiply by 1000
+// once to get integer nano-USD per token.
+const price = z.number().min(0).max(10000).multipleOf(0.001);
+const rate = z.strictObject({
+  input: price,
+  output: price,
+  read: price,
+  write: price,
+});
+const tokens = z.int().min(0).max(10000000);
+const usage = z.object({
+  inputTokens: tokens,
+  outputTokens: tokens,
+  inputTokenDetails: z
+    .object({
+      cacheReadTokens: tokens.optional(),
+      cacheWriteTokens: tokens.optional(),
+      noCacheTokens: tokens.optional(),
+    })
+    .optional(),
+});
+export function estimate(
+  model: string,
+  raw: unknown,
+  config = process.env.MODEL_RATES_USD,
+) {
+  const parsed = usage.safeParse(raw);
+  const unknown = { rates: null, tokens: null, cost: null };
+  if (!parsed.success) return unknown;
+  const { inputTokens, outputTokens, inputTokenDetails: d } = parsed.data;
+  const read = d?.cacheReadTokens ?? 0,
+    write = d?.cacheWriteTokens ?? 0;
+  const input = d?.noCacheTokens ?? inputTokens - read - write;
+  if (input < 0 || input + read + write !== inputTokens) return unknown;
+  const counts = { input, output: outputTokens, read, write };
+  try {
+    const rates = rate.parse(JSON.parse(config || "{}")[model]);
+    const cost = (Object.keys(counts) as (keyof typeof counts)[]).reduce(
+      (sum, k) => sum + counts[k] * Math.round(rates[k] * 1000),
+      0,
+    );
+    return { rates, tokens: counts, cost };
+  } catch {
+    return { ...unknown, tokens: counts };
+  }
+}
