@@ -1,7 +1,14 @@
 import { after } from "next/server";
 import { owner, database } from "../../../lib/history";
 import { current, path, room, lock, messages } from "../../../lib/rooms";
-import { context, extract, enqueue, live } from "../../../lib/context";
+import { cover, extract, enqueue } from "../../../lib/hierarchy";
+import { judge } from "../../../lib/judge";
+import {
+  context,
+  BudgetExceeded,
+  outputLimit,
+  live,
+} from "../../../lib/context";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { streamText } from "ai";
@@ -43,9 +50,13 @@ export async function GET(req: Request) {
         activeLore: rows.at(-1)?.active_lore ?? [],
         turns,
         messages: messages(rows.slice(-12)),
-        memory: rows.flatMap((t) =>
-          t.result ? [{ end: t.request_id, ...t.result }] : [],
-        ),
+        memory: cover(rows).map((b) => ({
+          end: rows[b.end - 1].request_id,
+          level: b.level,
+          fromTurn: b.start,
+          toTurn: b.end,
+          ...b.value,
+        })),
         mode: live() ? "Claude" : "로컬 모의 응답",
       },
       { headers: { "Cache-Control": "no-store" } },
@@ -103,21 +114,32 @@ export async function POST(req: Request) {
   });
   if (job instanceof Response) return job;
   const { r, rows, text } = job;
-  const { system, messages: prompt, data } = context(r, rows, text);
+
   const abort = new AbortController();
   const signal = AbortSignal.any([
     req.signal,
     abort.signal,
     AbortSignal.timeout(90000),
   ]);
-  let usage: unknown = {};
+  const usage: Record<string, unknown> = {};
+  let prepared: Awaited<ReturnType<typeof context>> | undefined;
+  try {
+    const decision = await judge(r, rows, text, signal);
+    usage.judgment = decision.log;
+    prepared = await context(r, rows, text, decision.relationship, signal);
+    usage.prompt = prepared.metrics;
+  } catch (err) {
+    await finish(signal.aborted ? "aborted" : "failed", null);
+    return status(err instanceof BudgetExceeded ? 413 : 503);
+  }
+  const { system, messages: prompt, data } = prepared;
   async function finish(state: string, answer: string | null) {
     return db.transaction(async (tx) => {
       const current = await room(tx, user, r.id);
       const done = await tx.execute(
         sql`update chat_turns set status=${state},answer=${answer},
- relation=${state === "complete" ? JSON.stringify(data.relationship) : null}::jsonb,
- active_lore=${JSON.stringify(state === "complete" ? data.lore.map((e) => e.key) : [])}::jsonb,usage=${JSON.stringify(usage)}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
+ relation=${state === "complete" ? JSON.stringify(prepared!.data.relationship) : null}::jsonb,
+ active_lore=${JSON.stringify(state === "complete" ? (prepared?.data.lore.map((e) => e.key) ?? []) : [])}::jsonb,usage=${JSON.stringify(usage)}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
       );
       if (!current || !done.length) state = "aborted";
       await tx.execute(
@@ -144,12 +166,17 @@ export async function POST(req: Request) {
                 model: createAnthropic({ apiKey })(model),
                 system,
                 messages: prompt,
-                maxOutputTokens: 512,
+                maxOutputTokens: outputLimit(),
                 maxRetries: 0,
                 abortSignal: signal,
                 onError: () => {},
                 onFinish: (event) => {
-                  usage = event.usage;
+                  Object.assign(usage, event.usage, {
+                    cacheRead:
+                      event.usage.inputTokenDetails?.cacheReadTokens ?? 0,
+                    cacheWrite:
+                      event.usage.inputTokenDetails?.cacheWriteTokens ?? 0,
+                  });
                 },
               }).textStream
             : mock(text, [...data.lore.map((e) => e.content), ...data.facts]);

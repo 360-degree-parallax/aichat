@@ -1,0 +1,138 @@
+import { registerHooks } from "node:module";
+import test from "node:test";
+import assert from "node:assert/strict";
+
+// Node 24 strips TypeScript but requires explicit extensions outside Next.
+registerHooks({
+  resolve(specifier, context, next) {
+    if (
+      specifier.startsWith("./") &&
+      context.parentURL?.includes("/src/lib/") &&
+      !specifier.endsWith(".ts")
+    )
+      return next(specifier + ".ts", context);
+    return next(specifier, context);
+  },
+});
+const { context, BudgetExceeded } = await import("../src/lib/context.ts");
+const { judge } = await import("../src/lib/judge.ts");
+const { cover } = await import("../src/lib/hierarchy.ts");
+const relation = { affinity: 99, trust: 1, status: "초면", mood: "평온" };
+const room = {
+  character_card: "역무원",
+  initial_relation: relation,
+  relation_rules: [],
+  lorebook: [],
+  pinned: "필수",
+  persona: "여행자",
+};
+const signal = new AbortController().signal;
+const row = () => ({ question: "기차", answer: "막차", levels: {} });
+test("Claude structured decision: clamp, reject invalid changes, honor author rules", async (t) => {
+  Object.assign(process.env, {
+    CHAT_MODE: "claude",
+    ANTHROPIC_API_KEY: "fixture",
+    ANTHROPIC_MODEL: "claude-sonnet-4-5",
+    RELATION_MODE: "auto",
+  });
+  let delta = 3;
+  const stub = t.mock.method(globalThis, "fetch", async (_, options) => {
+    const body = JSON.parse(options.body);
+    const input = { affinity: delta, trust: -2, status: null, mood: "안도" };
+    return Response.json({
+      type: "message",
+      id: "msg_test",
+      model: body.model,
+      role: "assistant",
+      content: body.tools
+        ? [
+            {
+              type: "tool_use",
+              id: "tool_test",
+              name: body.tools[0].name,
+              input,
+            },
+          ]
+        : [{ type: "text", text: JSON.stringify(input) }],
+      stop_reason: body.tools ? "tool_use" : "end_turn",
+      stop_sequence: null,
+      usage: { input_tokens: 10, output_tokens: 8 },
+    });
+  });
+  const first = await judge(room, [], "안녕", signal);
+  assert.deepEqual(first.relationship, {
+    ...relation,
+    affinity: 100,
+    trust: 0,
+    mood: "안도",
+  });
+  delta = 99;
+  assert.equal((await judge(room, [], "안녕", signal)).log.source, "fallback");
+  const scripted = await judge(
+    {
+      ...room,
+      relation_rules: [{ keywords: ["안녕"], affinity: -2, trust: 0 }],
+    },
+    [],
+    "안녕",
+    signal,
+  );
+  assert.equal(scripted.relationship.affinity, 97);
+  assert.equal(stub.mock.callCount(), 2);
+});
+test("count and trim whole turns, cache stable prefix only, reject oversized required content", async (t) => {
+  Object.assign(process.env, {
+    CHAT_MODE: "claude",
+    CHAT_INPUT_TOKENS: "8000",
+    CLAUDE_CACHE: "on",
+  });
+  const rows = Array.from({ length: 8 }, row);
+  const stub = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.match(String(url), /count_tokens$/);
+    const b = JSON.parse(options.body);
+    return Response.json({
+      input_tokens: b.messages.length > 11 ? 9000 : 7000,
+    });
+  });
+  const p = await context(room, rows, "현재", relation, signal);
+  assert.ok(p.metrics.recentTurns < 8 && p.metrics.recentTurns > 0);
+  assert.equal(p.messages.length % 2, 1);
+  assert.equal(JSON.parse(p.messages.at(-1).content).input, "현재");
+  assert.equal(
+    p.system[0].providerOptions.anthropic.cacheControl.type,
+    "ephemeral",
+  );
+  assert.ok(p.messages.at(-2).providerOptions);
+  assert.equal(p.messages.at(-1).providerOptions, undefined);
+  process.env.CLAUDE_CACHE = "off";
+  const plain = await context(room, rows, "변경", relation, signal);
+  assert.equal(plain.system[0].content, p.system[0].content);
+  assert.equal(plain.system[0].providerOptions, undefined);
+  stub.mock.mockImplementation(async () => new Response(null, { status: 503 }));
+  assert.equal(
+    (await context(room, [], "안녕", relation, signal)).metrics.method,
+    "bytes",
+  );
+  process.env.CHAT_INPUT_TOKENS = "1";
+  await assert.rejects(
+    context(room, [], "안녕", relation, signal),
+    BudgetExceeded,
+  );
+});
+test("cover does not duplicate descendants or suppress later summaries after a failed interval", () => {
+  const rows = Array.from({ length: 80 }, row);
+  for (let i = 7; i < 80; i += 8)
+    rows[i].levels[1] = { summary: "L1", facts: [] };
+  for (let i = 23; i < 80; i += 24)
+    rows[i].levels[2] = { summary: "L2", facts: [] };
+  rows[71].levels[3] = { summary: "L3", facts: [] };
+  assert.deepEqual(
+    cover(rows).map((b) => b.level),
+    [3, 1],
+  );
+  rows[7].levels = {};
+  assert.deepEqual(
+    cover(rows.slice(0, 16)).map((b) => b.start),
+    [9],
+  );
+});

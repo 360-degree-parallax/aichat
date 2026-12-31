@@ -29,7 +29,7 @@ export const memory = z.object({
 });
 export type Segment = z.infer<typeof memory>;
 export type Step = Turn & {
-  result: Segment | null;
+  levels: Record<number, Segment>;
   relation: Relation | null;
   active_lore: string[];
 };
@@ -59,7 +59,8 @@ export async function path(tx: Tx, r: Room) {
  select request_id,parent_id,question,answer,id,relation,active_lore from chat_turns where chat_id=${r.id} and request_id=${r.head} and status='complete'
  union all
  select t.request_id,t.parent_id,t.question,t.answer,t.id,t.relation,t.active_lore from chat_turns t join branch b on b.parent_id=t.request_id where t.chat_id=${r.id} and t.status='complete'
- ) select b.*,m.result from branch b left join memory_segments m on m.chat_id=${r.id} and m.end_id=b.request_id order by b.id`);
+ ) select b.*,coalesce((select jsonb_object_agg(m.level,m.result)
+ from memory_segments m where m.chat_id=${r.id} and m.end_id=b.request_id and m.result is not null),'{}'::jsonb) as levels from branch b order by b.id`);
 }
 export function messages(rows: Turn[]) {
   return rows.flatMap((t) => [

@@ -16,7 +16,7 @@ async function login() {
   assert.ifError(error);
   return data.session.access_token;
 }
-test("rooms, 50-turn recall, alternate histories and erasure", async () => {
+test("rooms, 80-turn recall, alternate histories and erasure", async () => {
   const token = await login(),
     other = await login();
   const call = (path, method = "GET", body, user = token) =>
@@ -57,14 +57,33 @@ test("rooms, 50-turn recall, alternate histories and erasure", async () => {
     ).status,
     409,
   );
-  for (let i = 2; i <= 50; i++) await send({ text: "다음 장면 " + i });
+  for (let i = 2; i <= 80; i++) await send({ text: "다음 장면 " + i });
   const last = await send({ text: "생일 언제야?" });
   assert.match(last.answer, /7월 5일/);
   const retry = await send({ regenerate: true });
-  const state = await read();
+  let state = await read();
+  // after() runs outside the streaming response.
+  for (let i = 0; i < 50 && state.memory.at(-1)?.toTurn !== 80; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    state = await read();
+  }
   assert.equal(state.room.head, retry.requestId);
   assert.equal(state.turns.at(-1).parent_id, state.turns.at(-2).parent_id);
-  assert.ok(state.memory.length >= 1);
+  assert.deepEqual(
+    state.memory.map((m) => [m.level, m.fromTurn, m.toTurn]),
+    [
+      [3, 1, 72],
+      [1, 73, 80],
+    ],
+  );
+  await change(state.turns[31].request_id);
+  assert.deepEqual(
+    (await read()).memory.map((m) => [m.level, m.fromTurn, m.toTurn]),
+    [
+      [2, 1, 24],
+      [1, 25, 32],
+    ],
+  );
   assert.equal((await change(first.requestId)).status, 204);
   assert.equal((await read()).memory.length, 0);
   await send({ text: "새로운 이야기" });
