@@ -1,0 +1,27 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+const routes = {
+  account: "GET PATCH DELETE",
+  admin: "GET PATCH",
+  assets: "GET POST PATCH DELETE",
+  characters: "GET POST PATCH DELETE",
+  chat: "GET POST",
+  chats: "GET POST PATCH DELETE",
+  library: "GET",
+  lorebook: "POST",
+  memories: "POST",
+  relationships: "GET PATCH",
+  social: "GET POST DELETE",
+  wallet: "GET",
+  works: "GET POST PATCH DELETE",
+  "works/play": "POST",
+};
+test("all API methods reject missing sessions without caching", async () => {
+  for (const [route, methods] of Object.entries(routes)) {
+    for (const method of methods.split(" ")) {
+      const r = await fetch("http://127.0.0.1:3000/api/" + route, { method });
+      assert.equal(r.status, 401, method + " " + route);
+      assert.match(r.headers.get("cache-control") ?? "", /no-store/, route);
+    }
+  }
+});

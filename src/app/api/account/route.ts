@@ -1,3 +1,4 @@
+import { lockPair } from "../../../lib/rooms";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { createClient } from "@supabase/supabase-js";
@@ -106,6 +107,7 @@ export async function PATCH(req: Request) {
     case "block":
       if (d.id === user) return status(400);
       return db.transaction(async (tx) => {
+        await lockPair(tx, user, d.id);
         const [target] = await tx.execute(
           sql`select id from auth.users where id=${d.id} for key share`,
         );

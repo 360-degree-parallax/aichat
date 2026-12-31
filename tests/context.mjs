@@ -118,6 +118,14 @@ test("count and trim whole turns, cache stable prefix only, reject oversized req
   const plain = await context(room, rows, "변경", relation, signal);
   assert.equal(plain.system[0].content, p.system[0].content);
   assert.equal(plain.system[0].providerOptions, undefined);
+  stub.mock.mockImplementation(async (_, options) =>
+    Response.json({
+      input_tokens: JSON.parse(options.body).messages.length > 1 ? 30000 : 7999,
+    }),
+  );
+  const minimal = await context(room, [row()], "현재", relation, signal);
+  assert.equal(minimal.messages.length, 1);
+  assert.equal(minimal.metrics.tokens, 7999);
   stub.mock.mockImplementation(async () => new Response(null, { status: 503 }));
   assert.equal(
     (await context(room, [], "안녕", relation, signal)).metrics.method,

@@ -1,0 +1,116 @@
+# LUCID 프론트엔드 연동 명세
+
+기준 마이그레이션은 [20260112000000_integrity.sql](supabase/migrations/20260112000000_integrity.sql)이다. 기존 로컬 DB에는 누락된 마이그레이션을 순서대로 적용한다. 예시 데이터와 모델 설정은 [README](README.md)에 있다.
+
+## 공통 규약
+
+- 아래 경로 앞에 `/api`를 붙인다. 공개 작품도 Supabase 세션과 `Authorization: Bearer <access_token>`이 필요하다. 게스트도 세션을 발급받는다. 로그인 진입점은 `/login`이다.
+- ID는 UUID 문자열이다. GET은 쿼리, 나머지는 기본적으로 JSON 본문을 쓴다. 표의 ?는 생략 가능한 필드다. 응답은 별도 표시가 없으면 200 JSON이다. 204와 본문 없는 오류에 `response.json()`을 호출하지 않는다.
+- 응답을 공유 캐시에 보관하지 않는다. 로그아웃 또는 계정 전환 시 상태와 이미지 Blob URL을 정리한다. 브라우저에 서비스 역할 키를 전달하지 않는다.
+
+## 대화 시작과 복구
+
+| 요청 | 입력 | 성공 응답 |
+|---|---|---|
+| GET /chats | 없음 | chats 배열. id, title, story, opening, head, is_default |
+| POST /chats | title, character 또는 characterId, story?, persona 또는 personaId 선택, pinned? | 201 id, 캐릭터 방은 character_version 포함 |
+| PATCH /chats | chatId, head 또는 pinned 중 하나 이상 | 204. head=null은 시작점 |
+| DELETE /chats | chatId | 204. 생성 중이면 409 |
+| GET /chat | chatId?, mode? (novel 기본, vn 선택) | room, relationship, scene, activeLore, turns, messages, memory, mode. 스토리 방에는 reader 추가 |
+| POST /chat | requestId, chatId?, expectedHead?, text 또는 regenerate=true 또는 choice | UTF-8 텍스트 스트림. X-Chat-Id와 X-Turn-Id 헤더 |
+| GET /relationships | chatId | head, relationship, history |
+| PATCH /relationships | chatId, expectedHead, changes | head, relationship. 후속 턴이 있는 지점은 수정 불가 |
+| POST /memories | chatId, action=search, text 또는 chatId, action=index | search는 head, mode, hits. index는 head, indexed |
+| GET /wallet | 없음 | balance, held, available, turnPrice, ledger 최근 50건, costs24h |
+
+chatId를 생략하면 기본 방을 사용한다. text는 1~1500자다. relationship의 affinity와 trust는 0~100 정수이고 status와 mood는 문자열이다. 선택지는 reader.choices에서 0부터 세며 현재 room.head를 expectedHead에 반드시 담는다. 일반 전송도 expectedHead를 보내면 다른 탭의 변경을 감지할 수 있다.
+
+```ts
+async function sendTurn(token: string, chatId: string, head: string | null,
+                        text: string, render: (chunk: string) => void) {
+  const requestId = crypto.randomUUID()
+  const headers = {Authorization: "Bearer " + token}
+  const response = await fetch("/api/chat", {
+    method: "POST",
+    headers: {...headers, "Content-Type": "application/json"},
+    body: JSON.stringify({chatId, expectedHead: head, requestId, text})
+  })
+  if (!response.ok || !response.body) throw new Error(String(response.status))
+  const stream = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  for (;;) {
+    const {done, value} = await stream.read()
+    if (done) break
+    render(value)
+  }
+  return requestId
+}
+```
+
+스트림은 SSE가 아니다. 완료 후 또는 연결이 끊긴 경우 GET /chat으로 저장 상태를 다시 읽는다. turns의 request_id로 반영 여부를 확인한 뒤 재시도를 결정한다. 새 UUID로 무조건 재전송하면 추가 과금될 수 있다. messages는 활성 분기 최근 12턴이고 turns는 대체 분기까지 포함한 연결 목록이다. reader.turns는 활성 분기 전체다. frames와 paragraphs의 공통 id를 읽기 위치로 사용한다. 스토리 스트림의 원문 태그를 HTML로 해석하지 않는다.
+
+## 캐릭터와 이미지
+
+| 요청 | 입력 | 성공 응답 |
+|---|---|---|
+| GET /characters | id? | characters 배열 또는 id, version, profile |
+| POST /characters | name, description, initial?, rules?, lorebook?, visuals? | 201 id, version, profile |
+| PATCH /characters | id, version, changes | id, 새 version, profile. 중첩 필드는 전체 교체 |
+| DELETE /characters | id, version | 204 |
+| POST /lorebook | characterId, text, state? | version, relationship, entries |
+| GET /assets | id? | assets 배열 또는 image/webp 바이너리 |
+| POST /assets | 쿼리 kind, name, alt. 본문은 Content-Type이 일치하는 PNG, JPEG, WebP 원본 | 201 id, kind, name, alt, width, height, transparent, bytes |
+| PATCH /assets | id, name, alt | 변경된 메타데이터 |
+| DELETE /assets | id | 204. 참조 중이면 409 |
+
+이미지 종류는 portrait, expression, background다. 원본과 변환 결과 각각 15 MiB, 입력 1600만 픽셀까지 허용한다. 이미지 GET도 인증 헤더가 필요하다. 계정별 로어북과 표정 규칙은 [캐릭터 스키마](src/lib/character.ts)를 따른다.
+
+## 스튜디오와 탐색
+
+| 요청 | 입력 | 성공 응답 |
+|---|---|---|
+| GET /works | id? | 내 works 또는 draft, version, published, editions, problems 등 |
+| GET /works | scope=public, id?, author?, q?, genre?, tag?, shelf?, sort?, offset? | 공개 works 최대 30건 |
+| POST /works | title 필수, 나머지는 [초안 스키마](src/lib/studio.ts) 참조 | 201 id, version, draft, published |
+| PATCH /works | id, version, action과 작업별 필드 | id, version, published |
+| DELETE /works | id, version | 204. 먼저 withdraw 필요 |
+| POST /works/play | id, version, preview?, start?, personaId? | 201 방 id, opening |
+| GET /library | 없음 | sessions, following. sessions의 id는 chatId |
+
+save는 draft 전체, publish는 summary와 rightsConfirmed=true, rollback은 edition을 보낸다. withdraw에는 추가 필드가 없다. preview=true는 작가의 초안 version, 일반 입장은 공개 카드의 version을 쓴다. start는 0부터 시작한다. secretPrompt는 모델에 전송되며 생성문에 반영될 수 있다. world와 cast는 독자에게 보인다.
+
+sort는 latest, popular, trending 중 하나다. shelf는 liked, bookmarked, following 중 하나다. 공개 목록과 댓글은 offset을 30씩 늘린다.
+
+## 회원과 운영
+
+| 요청 | 입력 | 성공 응답 |
+|---|---|---|
+| GET /account | id? | 생략 시 id, profile, personas, blocks, notifications. 지정 시 id, nickname, bio |
+| PATCH /account | kind와 아래 필드 | persona는 id, 그 외 204 |
+| DELETE /account | confirm에 본인 UUID | 204. 영구 삭제 |
+| GET /social | workId, offset? | feedback 최대 30건. rating=null은 댓글 |
+| POST /social | kind와 아래 필드 | comment, review는 id, 그 외 204 |
+| DELETE /social | like, bookmark, follow는 등록과 동일. 글은 kind=feedback, id | 204 |
+| GET /admin | 운영자 전용 | reports 미처리 최대 100건 |
+| PATCH /admin | id, decision=dismiss 또는 remove | 204 |
+
+회원 작업은 profile(nickname, bio?), persona(name, description, 수정 시 id), removePersona(id), block(id), unblock(id), read(알림 id)다. 소셜 작업은 follow(author)를 제외하고 workId가 필수다. like, bookmark는 추가 필드가 없다. comment는 body, review는 body와 rating(1~5), report는 reason과 선택적 feedbackId를 쓴다. 신고 결과는 인앱 알림으로 전달된다.
+
+## 오류와 비용
+
+| 상태 | 클라이언트 처리 |
+|---|---|
+| 400, 415, 422 | 필드와 이미지 형식을 확인한다. 작품 검증 실패는 problems 배열을 표시한다. |
+| 401, 403, 404 | 세션 갱신, 권한 제한, 리소스 접근 불가를 구분한다. |
+| 402 | 지갑을 다시 읽고 생성 버튼을 잠근다. |
+| 409 | 최신 head, version, 닉네임 중복, 참조 또는 대기 상태를 확인한다. |
+| 413 | 이미지 크기나 필수 프롬프트 분량을 줄인다. |
+| 429 | requestId 중복 또는 최근 24시간 생성 요청 100회 도달 여부를 확인한다. |
+| 502, 503 | 인증 서비스, 모델 설정, 임베딩 가용성을 확인한다. 자동 반복 결제 요청을 피한다. |
+
+available은 balance에서 held를 제외한 값이다. 비용 집계의 known_nusd는 문자열 또는 null이며 10억으로 나누면 USD다. unknown이 양수이면 일부 호출 가격이 미확정이다. 관계 판정·채팅·요약 비용은 별도로 집계한다. 응답 생성 실패 때도 이미 실행된 모델 호출에 공급자 비용이 생길 수 있다.
+
+## 검증 범위
+
+별도 개발 DB에 마이그레이션을 적용하고 모의 채팅 모드로 `npm run local`을 실행한 뒤 다른 터미널에서 `npm test`를 실행한다. 테스트는 계정 생성, 테스트 운영자 등록, 지갑 지급, 탈퇴를 포함한다. 운영 DB를 연결하지 않는다.
+
+이번 점검은 PostgreSQL 17과 pgvector, Next.js 프로덕션 빌드, 로컬 모의 인증 및 모델로 수행했다. 실제 OAuth, 메일, Claude 과금과 운영 규모 부하 검증은 포함하지 않았다. 전체 경로의 무인증 검사는 [routes.mjs](tests/routes.mjs)에 있다.

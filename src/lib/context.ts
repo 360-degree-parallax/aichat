@@ -104,6 +104,7 @@ export async function context(
     const target =
       ((Buffer.byteLength(JSON.stringify(body)) * budget) / measured.tokens) *
       0.93;
+    let trimmed = false;
     do {
       if (facts.length > 1) facts.pop();
       else if (recent.length > 1) recent.shift();
@@ -112,7 +113,11 @@ export async function context(
       else if (facts.length) facts.pop();
       else if (story.length) story.shift();
       else if (recent.length) recent.shift();
+      // The byte target is only a heuristic. Recount the final required
+      // prompt before rejecting it, even when it exceeded that target.
+      else if (trimmed) break;
       else throw new BudgetExceeded();
+      trimmed = true;
       body = build();
     } while (Buffer.byteLength(JSON.stringify(body)) > target);
     measured = await count(body, signal);

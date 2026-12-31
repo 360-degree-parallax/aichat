@@ -79,3 +79,9 @@ export function messages(rows: Turn[]) {
     { role: "assistant" as const, content: t.answer },
   ]);
 }
+
+// The block and follow endpoints must agree on one lock regardless of direction.
+export async function lockPair(tx: Tx, a: string, b: string) {
+  const pair = [a.toLowerCase(), b.toLowerCase()].sort().join("/");
+  await tx.execute(sql`select pg_advisory_xact_lock(1,hashtext(${pair}))`);
+}

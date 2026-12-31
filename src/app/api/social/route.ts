@@ -1,3 +1,4 @@
+import { lockPair } from "../../../lib/rooms";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
 import { owner, database } from "../../../lib/history";
@@ -51,6 +52,7 @@ export async function POST(req: Request) {
   return database().transaction(async (tx) => {
     if (d.kind === "follow") {
       if (d.author.toLowerCase() === user) return status(400);
+      await lockPair(tx, user, d.author);
       const [author] = await tx.execute(
         sql`select id from works where owner_id=${d.author} and not blocked(owner_id,${user}) and published is not null limit 1 for share`,
       );

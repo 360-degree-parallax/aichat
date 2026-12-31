@@ -76,13 +76,6 @@ async function modify(req: Request) {
     await lock(tx, user);
     const r = await room(tx, user, chatId);
     if (!r) return status(404);
-    if (req.method === "DELETE") {
-      await tx.execute(
-        sql`delete from chats where owner_id=${user} and id=${chatId}`,
-      );
-      return status(204);
-    }
-    if (head === undefined && pinned === undefined) return status(400);
     if (
       (
         await tx.execute(
@@ -91,6 +84,13 @@ async function modify(req: Request) {
       ).length
     )
       return status(409);
+    if (req.method === "DELETE") {
+      await tx.execute(
+        sql`delete from chats where owner_id=${user} and id=${chatId}`,
+      );
+      return status(204);
+    }
+    if (head === undefined && pinned === undefined) return status(400);
     if (
       head &&
       !(

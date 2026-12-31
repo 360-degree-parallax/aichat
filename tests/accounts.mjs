@@ -87,6 +87,18 @@ test("private personas, inbox, blocking, report decisions and deletion", async (
     rightsConfirmed: true,
     summary: "시작",
   });
+  const before = await api(a, "wallet");
+  const grants = await Promise.all(
+    [1, 2].map(
+      () => db`select grant_credits(${author},7,'test-concurrent') as accepted`,
+    ),
+  );
+  assert.equal(grants.filter(([g]) => g.accepted).length, 1);
+  assert.equal((await api(a, "wallet")).available, before.available + 7);
+  const pending = crypto.randomUUID();
+  await db`insert into chat_turns(owner_id,chat_id,request_id,question,model) values(${author},${chat.id},${pending},'대기','mock')`;
+  await api(a, "chats", "DELETE", { chatId: chat.id }, 409);
+  await db`delete from chat_turns where request_id=${pending} and owner_id=${author}`;
   const follow = { kind: "follow", author };
   await api(b, "social", "POST", follow, 204);
   const notice = (await api(a)).notifications.find((n) => n.actor === reader);
@@ -107,6 +119,23 @@ test("private personas, inbox, blocking, report decisions and deletion", async (
   await api(b, "admin", "GET", undefined, 403);
   await db`insert into moderators(id) values(${mod})`;
   try {
+    const previous = (await api(m, "admin")).reports.find(
+      (r) => r.work_id === id,
+    );
+    await api(
+      m,
+      "admin",
+      "PATCH",
+      { id: previous.id, decision: "dismiss" },
+      204,
+    );
+    await api(
+      b,
+      "social",
+      "POST",
+      { kind: "report", workId: id, reason: "새 사유" },
+      204,
+    );
     const report = (await api(m, "admin")).reports.find(
       (r) => r.work_id === id,
     );
