@@ -1,3 +1,4 @@
+import { direction } from "./story";
 import { searchFacts } from "./recall";
 import { activate, type Relation } from "./character";
 import { cover } from "./hierarchy";
@@ -71,6 +72,7 @@ export async function context(
   );
   const fixed =
     instruction +
+    (room.story ? direction : "") +
     "\n" +
     JSON.stringify({
       character: room.character_card,

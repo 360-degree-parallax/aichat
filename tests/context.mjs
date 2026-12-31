@@ -189,3 +189,41 @@ test("invalid local embeddings and model outage preserve keyword recall", async 
     "http://127.0.0.1:11434/api/embed",
   );
 });
+
+const { readStory, splitStory } = await import("../src/lib/story.ts");
+test("story options stay outside memory and scenes follow each speaker", () => {
+  const { answer, choices } = splitStory(
+    "비가 온다.\n[대사|윤] 안녕\n[독백|진] 늦었다\n[선택] a\n[선택] a\n[선택] b",
+  );
+  assert.deepEqual(choices, ["a", "b"]);
+  assert.ok(!answer.includes("[선택]"));
+  assert.throws(() => splitStory("[선택] a"));
+  assert.equal(splitStory("자유 형식").choices.length, 2);
+  const snapshot = {
+    ...room,
+    character_card: "윤\n설명",
+    visuals: {
+      portrait: "base",
+      expressions: [{ mood: "기쁨", assetId: "smile" }],
+      background: "home",
+      scenes: [
+        { keywords: ["공원"], assetId: "park" },
+        { keywords: ["귀가"], assetId: "home" },
+      ],
+    },
+  };
+  const rows = ["공원", "안녕", "귀가"].map((question, i) => ({
+    question,
+    answer,
+    request_id: String(i),
+    relation: { mood: "기쁨" },
+    choices,
+  }));
+  const { turns } = readStory(snapshot, rows, "vn");
+  assert.deepEqual(
+    turns.map((t) => t.stage.background),
+    ["park", "park", "home"],
+  );
+  assert.equal(turns[0].frames[2].portrait, "smile");
+  assert.equal(turns[0].frames[3].portrait, null);
+});

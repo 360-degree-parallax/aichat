@@ -1,3 +1,4 @@
+import { splitStory, readStory } from "../../../lib/story";
 import { scene } from "../../../lib/character";
 import { indexFacts } from "../../../lib/recall";
 import { wallet, turnPrice, settle, recordCost } from "../../../lib/wallet";
@@ -30,13 +31,23 @@ const input = z
       .max(1500)
       .refine((t) => !t.includes("\0"))
       .optional(),
+    choice: z.int().min(0).max(3).optional(),
     regenerate: z.literal(true).optional(),
   })
   .strict()
-  .refine((v) => Boolean(v.text) !== Boolean(v.regenerate));
+  .refine(
+    (v) =>
+      [v.text, v.regenerate, v.choice].filter((x) => x !== undefined).length ===
+        1 &&
+      (v.choice === undefined || !!v.expectedHead),
+  );
 export async function GET(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const mode = z
+    .enum(["vn", "novel"])
+    .safeParse(new URL(req.url).searchParams.get("mode") ?? "novel");
+  if (!mode.success) return status(400);
   const id = new URL(req.url).searchParams.get("chatId");
   if (id !== null && !z.uuid().safeParse(id).success) return status(400);
   return database().transaction(async (tx) => {
@@ -49,6 +60,7 @@ export async function GET(req: Request) {
     return Response.json(
       {
         room: r,
+        ...(r.story ? { reader: readStory(r, rows, mode.data) } : {}),
         scene: scene(r.visuals, current(r, rows).mood, rows),
         relationship: current(r, rows),
         activeLore: rows.at(-1)?.active_lore ?? [],
@@ -91,7 +103,12 @@ export async function POST(req: Request) {
     if (expectedHead !== undefined && expectedHead !== r.head)
       return status(409);
     const rows = await path(tx, r);
-    const text = regenerate ? rows.pop()?.question : parsed.data.text;
+    const text =
+      parsed.data.choice !== undefined
+        ? rows.at(-1)?.choices[parsed.data.choice]
+        : regenerate
+          ? rows.pop()?.question
+          : parsed.data.text;
     if (!text) return status(409);
     const parent = rows.at(-1)?.request_id ?? null;
     await tx.execute(
@@ -126,6 +143,7 @@ export async function POST(req: Request) {
   if (job instanceof Response) return job;
   const { r, rows, text } = job;
 
+  let choices: string[] = [];
   const abort = new AbortController();
   const signal = AbortSignal.any([
     req.signal,
@@ -175,7 +193,7 @@ export async function POST(req: Request) {
         answer = null;
       }
       const done = await tx.execute(
-        sql`update chat_turns set status=${state},answer=${answer},
+        sql`update chat_turns set status=${state},choices=${JSON.stringify(state === "complete" ? choices : [])}::jsonb,answer=${answer},
  relation=${state === "complete" ? JSON.stringify(prepared!.data.relationship) : null}::jsonb,
  active_lore=${JSON.stringify(state === "complete" ? (prepared?.data.lore.map((e) => e.key) ?? []) : [])}::jsonb,usage=${JSON.stringify(usage)}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
       );
@@ -224,7 +242,15 @@ export async function POST(req: Request) {
                   });
                 },
               }).textStream
-            : mock(text, [...data.lore.map((e) => e.content), ...data.facts]);
+            : r.story
+              ? [
+                  "바람이 창문을 흔들었다.\n[대사|" +
+                    r.character_card.split("\n")[0] +
+                    "] 조금 더 이야기할까요?\n[독백|" +
+                    r.character_card.split("\n")[0] +
+                    "] 시간이 멈추면 좋을 텐데.\n[선택] 이야기를 계속한다.\n[선택] 창문을 연다.",
+                ]
+              : mock(text, [...data.lore.map((e) => e.content), ...data.facts]);
           let answer = "";
           for await (const chunk of chunks) {
             signal.throwIfAborted();
@@ -233,6 +259,7 @@ export async function POST(req: Request) {
           }
           signal.throwIfAborted();
           if (!answer.trim()) throw Error();
+          if (r.story) ({ answer, choices } = splitStory(answer));
           saved = await finish("complete", answer);
           if (!saved) throw Error();
           controller.close();

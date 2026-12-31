@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { Relation, Rule, Lore, Visuals } from "./character";
 export type Room = {
+  story: boolean;
   visuals: Visuals | null;
   character_id: string | null;
   character_version: number | null;
@@ -30,6 +31,7 @@ export const memory = z.object({
 });
 export type Segment = z.infer<typeof memory>;
 export type Step = Turn & {
+  choices: string[];
   levels: Record<number, Segment>;
   relation: Relation | null;
   active_lore: string[];
@@ -50,16 +52,16 @@ export async function room(tx: Tx, user: string, id?: string) {
       sql`insert into chats(owner_id,is_default) values(${user},true) on conflict do nothing`,
     );
   const [r] =
-    await tx.execute<Room>(sql`select id,title,visuals,head,character_id,character_version,lorebook,initial_relation,relation_rules,character_card,persona,pinned,is_default from chats
+    await tx.execute<Room>(sql`select id,title,story,visuals,head,character_id,character_version,lorebook,initial_relation,relation_rules,character_card,persona,pinned,is_default from chats
  where owner_id=${user} and ${id ? sql`id=${id}` : sql`is_default`} for update`);
   return r as Room | undefined;
 }
 // Only ancestors of the selected answer may contribute context.
 export async function path(tx: Tx, r: Room) {
   return tx.execute<Step>(sql`with recursive branch as (
- select request_id,parent_id,question,answer,id,relation,active_lore from chat_turns where chat_id=${r.id} and request_id=${r.head} and status='complete'
+ select request_id,parent_id,question,answer,choices,id,relation,active_lore from chat_turns where chat_id=${r.id} and request_id=${r.head} and status='complete'
  union all
- select t.request_id,t.parent_id,t.question,t.answer,t.id,t.relation,t.active_lore from chat_turns t join branch b on b.parent_id=t.request_id where t.chat_id=${r.id} and t.status='complete'
+ select t.request_id,t.parent_id,t.question,t.answer,t.choices,t.id,t.relation,t.active_lore from chat_turns t join branch b on b.parent_id=t.request_id where t.chat_id=${r.id} and t.status='complete'
  ) select b.*,coalesce((select jsonb_object_agg(m.level,m.result)
  from memory_segments m where m.chat_id=${r.id} and m.end_id=b.request_id and m.result is not null),'{}'::jsonb) as levels from branch b order by b.id`);
 }
