@@ -1,0 +1,56 @@
+import { sql } from "drizzle-orm";
+import { database } from "./history";
+import { z } from "zod";
+
+export type Room = {
+  id: string;
+  title: string;
+  character_card: string;
+  persona: string;
+  pinned: string;
+  head: string | null;
+  is_default: boolean;
+};
+export type Turn = {
+  request_id: string;
+  parent_id: string | null;
+  question: string;
+  answer: string;
+};
+export const memory = z.object({
+  summary: z.string().max(500),
+  facts: z.array(z.string().max(120)).max(12),
+});
+export type Segment = z.infer<typeof memory>;
+export type Step = Turn & { result: Segment | null };
+export type Tx = Parameters<
+  Parameters<ReturnType<typeof database>["transaction"]>[0]
+>[0];
+
+export async function lock(tx: Tx, user: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${user}))`);
+}
+export async function room(tx: Tx, user: string, id?: string) {
+  if (!id)
+    await tx.execute(
+      sql`insert into chats(owner_id,is_default) values(${user},true) on conflict do nothing`,
+    );
+  const [r] =
+    await tx.execute<Room>(sql`select id,title,head,character_card,persona,pinned,is_default from chats
+ where owner_id=${user} and ${id ? sql`id=${id}` : sql`is_default`} for update`);
+  return r as Room | undefined;
+}
+// Only ancestors of the selected answer may contribute context.
+export async function path(tx: Tx, r: Room) {
+  return tx.execute<Step>(sql`with recursive branch as (
+ select request_id,parent_id,question,answer,id from chat_turns where chat_id=${r.id} and request_id=${r.head} and status='complete'
+ union all
+ select t.request_id,t.parent_id,t.question,t.answer,t.id from chat_turns t join branch b on b.parent_id=t.request_id where t.chat_id=${r.id} and t.status='complete'
+ ) select b.*,m.result from branch b left join memory_segments m on m.chat_id=${r.id} and m.end_id=b.request_id order by b.id`);
+}
+export function messages(rows: Turn[]) {
+  return rows.flatMap((t) => [
+    { role: "user" as const, content: t.question },
+    { role: "assistant" as const, content: t.answer },
+  ]);
+}

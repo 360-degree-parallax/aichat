@@ -1,104 +1,185 @@
-import { owner, history, database } from "../../../lib/history";
+import { after } from "next/server";
+import { owner, database } from "../../../lib/history";
+import { path, room, lock, messages } from "../../../lib/rooms";
+import { context, extract, enqueue, live } from "../../../lib/context";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { streamText } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
-
 export const runtime = "nodejs";
-const live = () => process.env.CHAT_MODE === "claude";
-const input = z.object({
-  requestId: z.string().uuid(),
-  text: z.string().trim().min(1).max(1500),
-});
-const system =
-  "너는 심야 기차역의 역무원 윤슬이다. 한국어 존댓말로 짧고 따뜻하게 답한다. 승객의 행동을 대신 결정하지 않는다.";
+const status = (code: number) => new Response(null, { status: code });
+const input = z
+  .object({
+    requestId: z.uuid(),
+    chatId: z.uuid().optional(),
+    expectedHead: z.uuid().nullable().optional(),
+    text: z
+      .string()
+      .trim()
+      .min(1)
+      .max(1500)
+      .refine((t) => !t.includes("\0"))
+      .optional(),
+    regenerate: z.literal(true).optional(),
+  })
+  .strict()
+  .refine((v) => Boolean(v.text) !== Boolean(v.regenerate));
 export async function GET(req: Request) {
-  const id = await owner(req);
-  if (!id) return new Response(null, { status: 401 });
-  return Response.json(
-    { messages: await history(id), mode: live() ? "Claude" : "로컬 모의 응답" },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  const user = await owner(req);
+  if (!user) return status(401);
+  const id = new URL(req.url).searchParams.get("chatId");
+  if (id !== null && !z.uuid().safeParse(id).success) return status(400);
+  return database().transaction(async (tx) => {
+    const r = await room(tx, user, id ?? undefined);
+    if (!r) return status(404);
+    const rows = await path(tx, r);
+    const turns = await tx.execute(
+      sql`select request_id,parent_id from chat_turns where chat_id=${r.id} and owner_id=${user} and status='complete' order by id`,
+    );
+    return Response.json(
+      {
+        room: r,
+        turns,
+        messages: messages(rows.slice(-12)),
+        memory: rows.flatMap((t) =>
+          t.result ? [{ end: t.request_id, ...t.result }] : [],
+        ),
+        mode: live() ? "Claude" : "로컬 모의 응답",
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  });
 }
-async function* mock(text: string) {
-  for (const chunk of [
-    "“" + text.slice(0, 40) + "” … ",
-    "잘 들었어요. ",
-    "막차가 오기 전까지 조금 더 이야기할까요?",
-  ]) {
-    await new Promise((r) => setTimeout(r, 100));
-    yield chunk;
-  }
+async function* mock(text: string, facts: string[]) {
+  yield "“" + text.slice(0, 40) + "” … ";
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  yield facts.length
+    ? "기억해요. " + facts[0]
+    : "막차가 오기 전까지 조금 더 이야기할까요?";
 }
 export async function POST(req: Request) {
-  const id = await owner(req);
-  if (!id) return new Response(null, { status: 401 });
-  const data = input.safeParse(await req.json().catch(() => null));
-  if (!data.success) return new Response(null, { status: 400 });
-  const { text, requestId } = data.data;
-  const model = process.env.ANTHROPIC_MODEL;
+  const user = await owner(req);
+  if (!user) return status(401);
+  const parsed = input.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return status(400);
+  const { requestId, chatId, expectedHead, regenerate } = parsed.data;
+  const model = live() ? process.env.ANTHROPIC_MODEL : "mock";
   const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (live() && (!model || !apiKey)) return new Response(null, { status: 503 });
+  if (!model || (live() && !apiKey)) return status(503);
   const db = database();
-  const rows = await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${id}))`);
-    return tx.execute(sql`insert into demo_turns(owner_id,request_id,question)
- select ${id},${requestId},${text} where
- (select count(*) from demo_turns where owner_id=${id} and created_at>now()-interval '24 hours')<100
- and not exists(select 1 from demo_turns where owner_id=${id} and status='pending' and created_at>now()-interval '2 minutes')
- on conflict do nothing returning id`);
+  const job = await db.transaction(async (tx) => {
+    await lock(tx, user);
+    const r = await room(tx, user, chatId);
+    if (!r) return status(404);
+    if (expectedHead !== undefined && expectedHead !== r.head)
+      return status(409);
+    const rows = await path(tx, r);
+    const text = regenerate ? rows.pop()?.question : parsed.data.text;
+    if (!text) return status(409);
+    const parent = rows.at(-1)?.request_id ?? null;
+    await tx.execute(
+      sql`update chat_turns set status='aborted' where chat_id=${r.id} and status='pending' and created_at<=now()-interval '2 minutes'`,
+    );
+    if (
+      (
+        await tx.execute(
+          sql`select 1 from chat_turns where chat_id=${r.id} and status='pending'`,
+        )
+      ).length
+    )
+      return status(409);
+    const accepted =
+      await tx.execute(sql`insert into generation_logs(owner_id,request_id,model,status)
+ select ${user},${requestId},${model},'pending' where
+ (select count(*) from generation_logs where owner_id=${user} and created_at>now()-interval '24 hours')<100
+ on conflict do nothing returning request_id`);
+    if (!accepted.length) return status(429);
+    await tx.execute(
+      sql`insert into chat_turns(owner_id,chat_id,request_id,parent_id,question,model) values(${user},${r.id},${requestId},${parent},${text},${model})`,
+    );
+    return { r, rows, text };
   });
-  if (!rows.length) return new Response(null, { status: 429 });
+  if (job instanceof Response) return job;
+  const { r, rows, text } = job;
+  const { system, messages: prompt, data } = context(r, rows, text);
   const abort = new AbortController();
   const signal = AbortSignal.any([
     req.signal,
     abort.signal,
     AbortSignal.timeout(90000),
   ]);
-  const finish = (status: string, answer: string | null) =>
-    db.execute(
-      sql`update demo_turns set status=${status},answer=${answer} where owner_id=${id} and request_id=${requestId}`,
-    );
-  const body = new ReadableStream({
-    async start(controller) {
-      try {
-        const chunks = live()
-          ? streamText({
-              model: createAnthropic({ apiKey })(model!),
-              system,
-              messages: [
-                ...(await history(id)),
-                { role: "user", content: text },
-              ],
-              maxOutputTokens: 512,
-              maxRetries: 0,
-              abortSignal: signal,
-              onError: () => {},
-            }).textStream
-          : mock(text);
-        let answer = "";
-        for await (const chunk of chunks) {
+  let usage: unknown = {};
+  async function finish(state: string, answer: string | null) {
+    return db.transaction(async (tx) => {
+      const current = await room(tx, user, r.id);
+      const done = await tx.execute(
+        sql`update chat_turns set status=${state},answer=${answer},usage=${JSON.stringify(usage)}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
+      );
+      if (!current || !done.length) state = "aborted";
+      await tx.execute(
+        sql`update generation_logs set status=${state},usage=${JSON.stringify(usage)}::jsonb where owner_id=${user} and request_id=${requestId}`,
+      );
+      if (state !== "complete") return false;
+      await tx.execute(
+        sql`update chats set head=${requestId} where id=${r.id} and owner_id=${user}`,
+      );
+      await enqueue(tx, r.id, rows);
+      return true;
+    });
+  }
+  let saved = false;
+  after(async () => {
+    if (saved) await extract(r.id, rows);
+  });
+  const stream = new ReadableStream({
+    start(controller) {
+      void (async () => {
+        try {
+          const chunks = live()
+            ? streamText({
+                model: createAnthropic({ apiKey })(model),
+                system,
+                messages: prompt,
+                maxOutputTokens: 512,
+                maxRetries: 0,
+                abortSignal: signal,
+                onError: () => {},
+                onFinish: (event) => {
+                  usage = event.usage;
+                },
+              }).textStream
+            : mock(text, data.facts);
+          let answer = "";
+          for await (const chunk of chunks) {
+            signal.throwIfAborted();
+            answer += chunk;
+            controller.enqueue(new TextEncoder().encode(chunk));
+          }
           signal.throwIfAborted();
-          answer += chunk;
-          controller.enqueue(new TextEncoder().encode(chunk));
+          if (!answer.trim()) throw Error();
+          saved = await finish("complete", answer);
+          if (!saved) throw Error();
+          controller.close();
+        } catch {
+          try {
+            if (!saved)
+              await finish(signal.aborted ? "aborted" : "failed", null);
+          } finally {
+            controller.error(Error("Generation failed"));
+          }
         }
-        signal.throwIfAborted();
-        if (!answer.trim()) throw Error();
-        await finish("complete", answer);
-        controller.close();
-      } catch {
-        await finish(signal.aborted ? "aborted" : "failed", null);
-        controller.error(Error("Generation failed"));
-      }
+      })().catch(() => controller.error(Error("Persistence failed")));
     },
     cancel() {
       abort.abort();
     },
   });
-  return new Response(body, {
+  return new Response(stream, {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "no-store",
+      "X-Chat-Id": r.id,
+      "X-Turn-Id": requestId,
     },
   });
 }
