@@ -1,17 +1,21 @@
 "use client";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useImage } from "../../../lib/browser";
 import {
   colors,
+  moments,
   rest,
+  strengths,
   type Color,
   type Ease,
   type Effect,
+  type Moment,
   type Motion,
   type Spot,
 } from "../../../lib/cue";
 import { Moving, placed, shake } from "../../motion";
-import { Picture } from "../../talk";
+import { moment } from "../../moment";
+import { Layers, Letters, Picture } from "../../talk";
 import { Button, Dialog, NumberInput, Select, Switch } from "../ui";
 import { useEditor } from "./editor";
 
@@ -126,6 +130,7 @@ function Frame({
         {url &&
           (children ?? (
             <div
+              data-picture
               className="absolute inset-0"
               style={{ transform: placed(spot) }}
             >
@@ -338,12 +343,14 @@ export function FramingDialog({
   );
 }
 export const effectNames = {
+  set: "장면 세트",
   shake: "흔들기",
   flash: "번쩍임",
   dark: "암전",
   move: "그림 이동",
 };
 export const fresh: Record<Effect["kind"], Effect> = {
+  set: { kind: "set", name: "폭발", strength: "보통" },
   shake: { kind: "shake", power: 5, speed: 6, seconds: 0.5 },
   flash: { kind: "flash", color: "흰색", seconds: 0.4 },
   dark: { kind: "dark", seconds: 1.2 },
@@ -387,8 +394,20 @@ export function EffectDialog({
       onChange={(v) => set({ [key]: level(v ?? min, min, max) })}
     />
   );
-  const test = () => {
-    if (value.kind === "shake") shake(box.current!, value);
+  const stop = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => stop.current?.(), []);
+  const test = (e = value) => {
+    stop.current?.();
+    stop.current = undefined;
+    if (e.kind === "set")
+      stop.current = moment(box.current!, e, {
+        k: 1,
+        calm: matchMedia("(prefers-reduced-motion: reduce)").matches,
+        volume: 70,
+        buzz: false,
+      });
+    else if (value.kind === "set") return;
+    else if (value.kind === "shake") shake(box.current!, value);
     else if (value.kind === "move") setRun(run + 1);
     else {
       veil.current!.style.background =
@@ -403,10 +422,13 @@ export function EffectDialog({
   };
   return (
     <Dialog title={effectNames[value.kind]} onClose={onClose}>
-      {id && (
-        <div ref={box} className="relative">
+      {(id || value.kind === "set") && (
+        <div
+          ref={box}
+          className="relative mx-auto w-full max-w-[280px] overflow-hidden rounded-xl"
+        >
           <Frame
-            id={id}
+            id={id ?? ""}
             face={face}
             spot={value.kind === "move" ? value.to : spot}
             onSpot={value.kind === "move" ? (to) => set({ to }) : undefined}
@@ -419,15 +441,70 @@ export function EffectDialog({
           </Frame>
           <div
             ref={veil}
+            data-fx="veil"
             aria-hidden
-            className="pointer-events-none absolute inset-0 mx-auto max-w-[280px] rounded-xl opacity-0"
+            className="pointer-events-none absolute inset-0 z-10 opacity-0"
           />
+          {value.kind === "set" && (
+            <>
+              <Layers />
+              <p
+                data-line
+                className="absolute inset-x-4 bottom-4 font-serif text-[15px] font-semibold text-white [text-shadow:0_1px_6px_#000]"
+              >
+                <Letters text="이 줄의 글은 이렇게 나와요." />
+              </p>
+            </>
+          )}
         </div>
       )}
       {value.kind === "move" && (
         <Spots spot={value.to} onChange={(to) => set({ to })} />
       )}
-      <div className="flex gap-2">
+      {value.kind === "set" && (
+        <>
+          <div className="grid grid-cols-2 gap-1.5">
+            {Object.entries(moments).map(([name, note]) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={value.name === name}
+                onClick={() => {
+                  const next = { ...value, name: name as Moment["name"] };
+                  onChange(next);
+                  test(next);
+                }}
+                className="rounded-xl border border-[#E4E4E7] px-3 py-2 text-left hover:bg-[#F4F4F5] aria-pressed:border-[#C42C6B] aria-pressed:bg-[linear-gradient(100deg,rgb(220_57_125/.3),rgb(155_59_214/.3))]"
+              >
+                <b className="block">{name}</b>
+                <span className="text-[13px] text-[#71717A]">{note}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex gap-1.5">
+            {Object.keys(strengths).map((s) => (
+              <Button
+                key={s}
+                small
+                className="flex-1"
+                look={value.strength === s ? "soft" : "plain"}
+                aria-pressed={value.strength === s}
+                onClick={() => {
+                  const next = {
+                    ...value,
+                    strength: s as Moment["strength"],
+                  };
+                  onChange(next);
+                  test(next);
+                }}
+              >
+                {s}
+              </Button>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="flex gap-2 empty:hidden">
         {value.kind === "shake" && number("power", "세기 1~9", 1, 9)}
         {value.kind === "shake" && number("speed", "속도 1~9", 1, 9)}
         {value.kind === "flash" && (
@@ -438,12 +515,13 @@ export function EffectDialog({
             options={Object.keys(colors).map((c) => [c, c])}
           />
         )}
-        {number(
-          "seconds",
-          "시간(초)",
-          value.kind === "move" ? 0 : value.kind === "dark" ? 0.2 : 0.1,
-          value.kind === "move" ? 30 : value.kind === "shake" ? 10 : 5,
-        )}
+        {value.kind !== "set" &&
+          number(
+            "seconds",
+            "시간(초)",
+            value.kind === "move" ? 0 : value.kind === "dark" ? 0.2 : 0.1,
+            value.kind === "move" ? 30 : value.kind === "shake" ? 10 : 5,
+          )}
         {value.kind === "move" && (
           <Select
             label="빠르기"
@@ -458,7 +536,11 @@ export function EffectDialog({
           빼기
         </Button>
         <div className="flex gap-2">
-          <Button icon="play" disabled={!id} onClick={test}>
+          <Button
+            icon="play"
+            disabled={!id && value.kind !== "set"}
+            onClick={() => test()}
+          >
             해 보기
           </Button>
           <Button look="main" onClick={onClose}>

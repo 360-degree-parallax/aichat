@@ -196,7 +196,7 @@ export function State({
         <button
           type="button"
           onClick={retry}
-          className="h-11 rounded-full border border-[#E4E4E7] px-5 font-semibold text-[#18181B]"
+          className="h-11 rounded-full border border-white/30 px-5 font-semibold text-white"
         >
           다시 시도
         </button>

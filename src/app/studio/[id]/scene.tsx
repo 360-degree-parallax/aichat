@@ -20,7 +20,7 @@ import {
   type DecorationSet,
 } from "@codemirror/view";
 import { assetUrl } from "../../../lib/browser";
-import { builtin, command, effect, silence } from "../../../lib/cue";
+import { builtin, command, effect, moments, silence } from "../../../lib/cue";
 import { feeling, line, lookOf, tag } from "../../../lib/script";
 import type { Full } from "../../../lib/upgrade";
 import { effectNames, fresh } from "./framing";
@@ -250,11 +250,14 @@ function suggest(d: Full) {
               s === silence ? "음악 끄기" : s,
               whole("{music::" + s + "}"),
             );
+      for (const name of Object.keys(moments))
+        if (match("연출 장면 세트" + name))
+          add("장면 세트", 6, name, whole("{fx::세트 " + name + " 보통}"));
       for (const [k, name] of Object.entries(effectNames))
-        if (match("연출" + name))
+        if (k !== "set" && match("연출" + name))
           add(
             "연출",
-            6,
+            7,
             name,
             whole("{fx::" + command(fresh[k as keyof typeof fresh]) + "}"),
           );

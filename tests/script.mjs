@@ -180,6 +180,7 @@ test("commands survive being written again and stay within their limits", () => 
     "흔들기 5 6 0.5",
     "번쩍임 빨강 0.4",
     "암전 1.2",
+    "세트 저주 발작 강하게",
     "이동 10 -5 130 2 천천히끝",
   ])
     assert.equal(command(effect(text)), text);
@@ -201,4 +202,14 @@ test("commands survive being written again and stay within their limits", () => 
   assert.ok(
     !motion.safeParse({ ...fine, to: { ...spot, zoom: 9000 } }).success,
   );
+});
+test("a scene set is read by its name, and an unknown one is refused", () => {
+  assert.deepEqual(effect("세트 폭발"), {
+    kind: "set",
+    name: "폭발",
+    strength: "보통",
+  });
+  assert.equal(effect("세트 저주 발작").name, "저주 발작");
+  for (const text of ["세트", "세트 없는것", "세트 constructor", "세트 강하게"])
+    assert.equal(effect(text), null);
 });

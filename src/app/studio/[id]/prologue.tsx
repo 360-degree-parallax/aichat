@@ -148,10 +148,20 @@ function Write({
     change((d) => void (d.starts[i].choices = list.length ? list : undefined));
   const frameOf = (text: string) =>
     Math.max(0, stage(blocks(text), look, null).length - 1);
+  // A scene set is seen on the line it belongs to, which comes after it.
+  const ahead =
+    spot && opened?.kind === "set"
+      ? (/^(?:\s*\{(?:bg|media|fx|music)::[^}]*\})*\s*[^\n]*/.exec(
+          source.slice(spot.to),
+        )?.[0] ?? "")
+      : "";
   // The page as the reader sees it just before the opened command runs.
   const leaf = spot
     ? split(
-        stage(blocks(spot.upto), look, null).map((f) => ({ ...f, turn: -1 })),
+        stage(blocks(spot.upto + ahead), look, null).map((f) => ({
+          ...f,
+          turn: -1,
+        })),
       ).at(-1)
     : undefined;
   const edit = (e: Effect | null) => {

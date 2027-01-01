@@ -1,5 +1,6 @@
 import { scene } from "./character";
 import type { Settings } from "./context";
+import { moments } from "./cue";
 import { shown, type Room, type Step } from "./rooms";
 import { blocks, isCue, stage, type Block } from "./script";
 
@@ -30,7 +31,9 @@ export function script(s: Settings) {
         " 뿐이다."
       : "",
     s.effects
-      ? "충격이 크거나 놀라는 순간이면 그 줄 앞에 한 줄로 [연출|흔들기] 또는 [연출|번쩍임]을 한 번까지 쓸 수 있다."
+      ? "충격이 크거나 놀라는 순간이면 그 줄 앞에 한 줄로 [연출|흔들기] 또는 [연출|번쩍임]을 쓸 수 있다. 감정이 가장 크게 움직이는 순간이면 그 대신 [연출|세트 이름]을 쓸 수 있고 이름은 " +
+        Object.keys(moments).join(", ") +
+        " 뿐이다. 연출은 답 하나에 한 번까지만 쓰고 바로 앞 답에서 쓴 세트는 다시 쓰지 않는다."
       : "",
     s.minimal
       ? "사용자가 맡은 주인공의 대사, 행동, 생각을 대신 쓰지 않는다."
