@@ -31,6 +31,13 @@
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.150",
     "@ai-sdk/google-vertex": "^4.0.250",
+    "@fontsource-variable/noto-sans-kr": "^6.0.2",
+    "@fontsource-variable/noto-serif-kr": "^6.0.2",
+    "@fontsource/diphylleia": "^6.0.1",
+    "@fontsource/east-sea-dokdo": "^6.0.1",
+    "@fontsource/hahmlet": "^6.0.1",
+    "@fontsource/song-myung": "^6.0.1",
+    "@fontsource/yeon-sung": "^6.0.1",
     "@supabase/supabase-js": "^2.121.0",
     "@tailwindcss/postcss": "^4.3.5",
     "ai": "^6.0.356",

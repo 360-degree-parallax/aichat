@@ -1,8 +1,8 @@
 .policy21 {
-  min-height: 100dvh;
-  background: #fff;
-  color: #272333;
-  padding: 0 20px 70px;
+  min-height: var(--tall);
+  background: #0a080e;
+  color: #fff;
+  padding: 0 20px 110px;
   font:
     15px/1.75 system-ui,
     sans-serif;
@@ -21,7 +21,7 @@
   margin: 12px 0;
 }
 .policy21 header {
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid rgb(255 255 255 / 0.18);
   min-height: 70px;
   margin-top: 0;
 }
@@ -35,7 +35,9 @@
   text-decoration: underline;
 }
 .policy21 h1 {
-  font: 700 28px system-ui;
+  font:
+    700 28px "Noto Serif KR Variable",
+    serif;
   margin: 28px 0 16px;
 }
 .policy21 h2 {
@@ -45,12 +47,12 @@
 }
 .policy21 p {
   margin: 12px 0;
-  color: #57505d;
+  color: #cfc8d4;
   white-space: pre-wrap;
 }
 .policy21 section {
   border-radius: 16px;
-  border: 1px solid #eee6ec;
+  border: 1px solid rgb(255 255 255 / 0.18);
   margin: 22px 0;
   padding: 18px;
 }
@@ -59,11 +61,11 @@
 }
 .policy21 .entry {
   padding: 15px 0;
-  border-top: 1px solid #eee;
+  border-top: 1px solid rgb(255 255 255 / 0.18);
 }
 .policy21 :is(input, button) {
   accent-color: #dc397d;
-  border: 1px solid #dad4dd;
+  border: 1px solid rgb(255 255 255 / 0.18);
   padding: 9px 13px;
   border-radius: 10px;
   max-width: 100%;
@@ -87,6 +89,6 @@
   position: sticky;
   top: 0;
   padding: 14px;
-  background: #fff3f8;
-  color: #962454;
+  background: #2c1120;
+  color: #ffdbe7;
 }

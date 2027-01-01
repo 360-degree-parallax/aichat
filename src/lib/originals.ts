@@ -20,6 +20,14 @@ export function catalog(author: ReturnType<typeof sql>) {
     ? sql`${author}=${id.data} and exists(select 1 from admin_access a where a.id=${id.data} and a.control)`
     : sql`false`;
 }
+// Who may open the studio. Readers never see a way in.
+export async function writes(user: string) {
+  if (!originals()) return true;
+  const rows = await database().execute(
+    sql`select 1 from admin_access where id=${user} and control and ${catalog(sql`id`)}`,
+  );
+  return rows.length > 0;
+}
 export async function writer(req: Request, force = false) {
   if (!force && !originals()) return owner(req);
   const user = await owner(req, true);

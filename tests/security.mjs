@@ -57,7 +57,10 @@ test("security check and API boundary suppress sensitive input", async (t) => {
 });
 test("atomic account throttle and retention holds", async (t) => {
   const config = JSON.parse(
-    execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8" }),
+    execFileSync("supabase", ["status", "-o", "json"], {
+      encoding: "utf8",
+      shell: process.platform === "win32",
+    }),
   );
   process.env.DATABASE_URL = config.DB_URL;
   process.env.API_USER_RPM = "3";

@@ -1,0 +1,417 @@
+"use client";
+import { toneNames, tones } from "../../../lib/tone";
+import { useState } from "react";
+import { explain, Failure } from "../../../lib/browser";
+import {
+  Area,
+  Button,
+  Chip,
+  Dialog,
+  Files,
+  Head,
+  Icon,
+  Input,
+  Label,
+  Pic,
+  Shown,
+  Switch,
+  useToast,
+  Words,
+  Count,
+} from "../ui";
+import { useEditor, type Edition } from "./editor";
+import { Main } from "./parts";
+const genres = ["현대", "로맨스", "판타지", "스릴러", "오피스", "학원"];
+function Preview() {
+  const { d } = useEditor();
+  return (
+    <aside
+      aria-label="상세 페이지 미리보기"
+      className="st-scroll shrink-0 overflow-y-auto border-l border-[#E4E4E7] bg-[#F8F8FA] max-lg:hidden lg:w-[320px] xl:w-[380px]"
+    >
+      <div className="flex h-12 items-center border-b border-[#E4E4E7] bg-white px-4 text-[15px] font-bold">
+        상세 페이지 미리보기
+      </div>
+      <div className="flex flex-col gap-3 px-6 py-6 xl:px-10">
+        <Pic
+          id={d.cover}
+          alt=""
+          className="aspect-[3/4] w-full rounded-[18px]"
+        />
+        <div className="text-[20px] font-bold">{d.title || "제목"}</div>
+        {d.intro && (
+          <p className="whitespace-pre-wrap leading-[1.6] text-[#3F3F46]">
+            {d.intro}
+          </p>
+        )}
+        {d.tags.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {d.tags.map((t) => (
+              <Chip key={t} tone="white">
+                {t}
+              </Chip>
+            ))}
+          </div>
+        )}
+        <div
+          aria-hidden
+          className="flex h-12 items-center justify-center rounded-[10px] bg-[#C42C6B] text-[15px] font-semibold text-white"
+        >
+          플레이
+        </div>
+      </div>
+    </aside>
+  );
+}
+export function Publish() {
+  const { d, change, upload } = useEditor();
+  const [own, setOwn] = useState(!!d.genre && !genres.includes(d.genre));
+  return (
+    <>
+      <Main>
+        <Head title="발행 설정" note="홈과 상세 페이지에 보이는 내용이에요." />
+        <div className="flex gap-5 max-sm:flex-col">
+          <div className="flex flex-col gap-2">
+            <Label text="썸네일 3:4" required />
+            <Files
+              label={d.cover ? "썸네일 바꾸기" : "썸네일 넣기"}
+              className="aspect-[3/4] w-[182px] overflow-hidden rounded-[14px]"
+              onFiles={async ([file]) => {
+                const id = await upload(file, "cover", d.title || "썸네일");
+                if (id) change((d) => void (d.cover = id));
+              }}
+            >
+              <Pic id={d.cover} alt="썸네일" className="h-full w-full" />
+              <span className="absolute bottom-2 right-2 rounded-lg bg-[#18181B]/80 px-2.5 py-1 text-[12px] font-semibold text-white">
+                {d.cover ? "바꾸기" : "이미지 넣기"}
+              </span>
+            </Files>
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-4">
+            <Input
+              label="제목"
+              required
+              max={80}
+              value={d.title}
+              onChange={(v) => change((d) => void (d.title = v))}
+            />
+            <Area
+              label="소개글"
+              max={400}
+              rows={3}
+              value={d.intro}
+              onChange={(v) => change((d) => void (d.intro = v))}
+            />
+          </div>
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label text="장르" />
+          <div className="flex flex-wrap gap-2">
+            {[...genres, "직접 쓰기"].map((g) => {
+              const on = g === "직접 쓰기" ? own : !own && d.genre === g;
+              return (
+                <button
+                  key={g}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    setOwn(g === "직접 쓰기");
+                    change(
+                      (d) => void (d.genre = g === "직접 쓰기" || on ? "" : g),
+                    );
+                  }}
+                  className={
+                    "h-9 rounded-full px-4 font-semibold " +
+                    (on
+                      ? "bg-[#18181B] text-white"
+                      : "border border-[#E4E4E7] hover:bg-[#F8F8FA]")
+                  }
+                >
+                  {g}
+                </button>
+              );
+            })}
+          </div>
+          {own && (
+            <Input
+              label="장르 이름"
+              max={30}
+              value={d.genre}
+              onChange={(v) => change((d) => void (d.genre = v))}
+            />
+          )}
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label text="작품 색" />
+          <div className="flex flex-wrap gap-2">
+            {toneNames.map((t) => (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={d.tone === t}
+                onClick={() =>
+                  change((d) => void (d.tone = d.tone === t ? undefined : t))
+                }
+                className={
+                  "flex h-9 items-center gap-2 rounded-full px-4 font-semibold " +
+                  (d.tone === t
+                    ? "bg-[#18181B] text-white"
+                    : "border border-[#E4E4E7] hover:bg-[#F8F8FA]")
+                }
+              >
+                <span
+                  className="h-3.5 w-3.5 rounded-full"
+                  style={{ background: tones[t].key }}
+                />
+                {tones[t].name}
+              </button>
+            ))}
+          </div>
+        </div>
+        <Words
+          label="특징"
+          length={30}
+          values={d.tags}
+          onChange={(v) => change((d) => void (d.tags = v))}
+        />
+        <Switch
+          label="LUCID에서만 공개해요"
+          note="켜면 표지에 독점 표시가 붙어요. 다른 곳에도 올린 작품이면 꺼 주세요."
+          on={!!d.exclusive}
+          onChange={(on) => change((d) => void (d.exclusive = on))}
+        />
+      </Main>
+      <Preview />
+    </>
+  );
+}
+const date = (s: string) =>
+  new Date(s).toLocaleDateString("ko-KR", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+export function Versions() {
+  const { d, work, notices, act, reload, flush, go } = useEditor();
+  const toast = useToast();
+  const [summary, setSummary] = useState("");
+  const [rights, setRights] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState<Edition | "withdraw" | null>(null);
+  const next = "v" + (work.editions.length + 1);
+  const blocked = notices.some((n) => n.blocking);
+  const run = async (job: () => Promise<void>, done: string) => {
+    setBusy(true);
+    try {
+      await job();
+      toast(done);
+      setAsk(null);
+    } catch (e) {
+      toast(
+        e instanceof Failure && e.status === 422
+          ? "아직 채울 곳이 있어요. 위의 목록을 확인해 주세요."
+          : e instanceof Failure && e.status === 403
+            ? "운영 정책으로 멈춘 에피소드라 발행할 수 없어요."
+            : explain(e),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Main>
+        <Head
+          title="버전 관리"
+          note="수정할 곳을 보고 발행해요. 발행한 버전도 여기에 모여요."
+        >
+          <Button
+            icon="undo"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                await flush();
+                await reload();
+              }, "다시 확인했어요.")
+            }
+          >
+            다시 검사
+          </Button>
+          <Button
+            look="main"
+            disabled={busy || blocked || !summary.trim() || !rights}
+            onClick={() =>
+              run(async () => {
+                await act({
+                  action: "publish",
+                  summary: summary.trim(),
+                  rightsConfirmed: true,
+                });
+                setSummary("");
+                setRights(false);
+              }, next + "를 발행했어요.")
+            }
+          >
+            {next} 발행하기
+          </Button>
+        </Head>
+        <section className="flex flex-col gap-3 rounded-[14px] border border-[#E4E4E7] p-4">
+          <h2 className="text-[16px] font-bold">
+            {blocked ? "발행하려면 채울 곳이 있어요" : "지금 발행할 수 있어요"}
+          </h2>
+          {!blocked && (
+            <div className="flex items-center gap-3">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#18181B] text-white">
+                <Icon name="check" size={14} />
+              </span>
+              <div>
+                <div className="font-semibold">발행에 필요한 항목</div>
+                <div className="text-[13px] text-[#71717A]">
+                  발행 설정 · 세계관 · 캐릭터 {d.cast.length}명 · 프롤로그{" "}
+                  {d.starts.length}개
+                </div>
+              </div>
+            </div>
+          )}
+          {notices.map((n) => (
+            <div key={n.title} className="flex items-center gap-3">
+              <span
+                className={
+                  "flex h-6 w-6 shrink-0 items-center justify-center rounded-full " +
+                  (n.blocking
+                    ? "bg-[#C42C6B] text-white"
+                    : "bg-[#FCE7F0] text-[#9D1F54]")
+                }
+              >
+                <Icon name="info" size={14} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold">
+                  {n.title}
+                  {n.blocking && (
+                    <span className="ml-2 text-[12px] text-[#C42C6B]">
+                      꼭 필요해요
+                    </span>
+                  )}
+                </div>
+                <div className="text-[13px] text-[#71717A]">{n.hint}</div>
+              </div>
+              <Button small onClick={() => go(n.screen)}>
+                고치러 가기
+              </Button>
+            </div>
+          ))}
+        </section>
+        <div className="flex flex-col gap-2">
+          <Label text={next + " 업데이트 노트"} required>
+            <Count n={summary.length} max={300} />
+          </Label>
+          <textarea
+            aria-label={next + " 업데이트 노트"}
+            rows={2}
+            maxLength={300}
+            className="w-full rounded-xl border border-[#E4E4E7] px-3.5 py-3 leading-[1.65]"
+            placeholder="예: 지하 주차장 프롤로그를 더했어요."
+            value={summary}
+            onChange={(e) => setSummary(e.target.value)}
+          />
+          <div className="self-start">
+            <Shown />
+          </div>
+        </div>
+        <label className="flex cursor-pointer items-center gap-2.5 self-start">
+          <input
+            type="checkbox"
+            className="h-5 w-5 accent-[#C42C6B]"
+            checked={rights}
+            onChange={(e) => setRights(e.target.checked)}
+          />
+          올린 글과 그림을 쓸 권리가 있어요.
+        </label>
+        <section className="flex flex-col">
+          <div className="flex flex-wrap justify-between gap-2 border-b border-[#E4E4E7] pb-2">
+            <h2 className="font-bold">버전 목록</h2>
+            <span className="text-[13px] text-[#71717A]">
+              플레이 중인 주인공은 시작한 버전으로 이어서 해요
+            </span>
+          </div>
+          {!work.editions.length && (
+            <p className="py-8 text-center text-[#71717A]">
+              아직 발행한 버전이 없어요.
+            </p>
+          )}
+          {work.editions.map((e, i) => {
+            const open = e.version === work.published;
+            return (
+              <div
+                key={e.version}
+                className="flex items-center gap-3 border-b border-[#E4E4E7] py-3"
+              >
+                <span className="w-9 shrink-0 font-bold">
+                  v{work.editions.length - i}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold">{e.summary}</div>
+                  <div className="text-[12px] text-[#71717A]">
+                    {date(e.created_at)}
+                  </div>
+                </div>
+                {open ? (
+                  <>
+                    <Chip tone="pink">전체 공개</Chip>
+                    <Button small onClick={() => setAsk("withdraw")}>
+                      나만 보기로 전환
+                    </Button>
+                  </>
+                ) : (
+                  <Button small icon="undo" onClick={() => setAsk(e)}>
+                    이 버전으로
+                  </Button>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      </Main>
+      <Preview />
+      {ask && (
+        <Dialog
+          title={
+            ask === "withdraw"
+              ? "나만 보기로 전환할까요?"
+              : "이 버전을 공개할까요?"
+          }
+          onClose={() => setAsk(null)}
+        >
+          <p>
+            {ask === "withdraw"
+              ? "새로 플레이를 시작할 수 없게 돼요. 이미 플레이 중인 주인공은 이어서 할 수 있어요."
+              : "새로 시작하는 주인공은 ‘" +
+                ask.summary +
+                "’ 버전으로 플레이해요. 지금 쓰고 있는 내용은 그대로 남아요."}
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button onClick={() => setAsk(null)}>취소</Button>
+            <Button
+              look="main"
+              disabled={busy}
+              onClick={() =>
+                ask === "withdraw"
+                  ? run(
+                      () => act({ action: "withdraw" }),
+                      "나만 보기로 바꿨어요.",
+                    )
+                  : run(
+                      () => act({ action: "rollback", edition: ask.version }),
+                      "공개 버전을 바꿨어요.",
+                    )
+              }
+            >
+              {ask === "withdraw" ? "전환" : "공개"}
+            </Button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}

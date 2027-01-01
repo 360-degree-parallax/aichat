@@ -1,14 +1,10 @@
 import { modes, type Tier } from "./plot";
 import { z } from "zod";
+import { models as claude } from "./models";
+import { vertexIds, vertexPricing } from "./vertex";
 import { cover, plan } from "./hierarchy";
 import type { Step } from "./rooms";
 
-const claude = z.enum([
-  "claude-sonnet-5-5",
-  "claude-haiku-5-5",
-  "claude-opus-5-5",
-]);
-import { vertexIds, vertexPricing } from "./vertex";
 export const models = z
   .enum([...claude.options, ...vertexIds])
   .refine((id) => claude.safeParse(id).success || !!vertexPricing(id));

@@ -1,3 +1,4 @@
+import { upload } from "./fixtures/image.mjs";
 import { registerHooks } from "node:module";
 
 // Node 24 strips TypeScript but requires explicit extensions outside Next.
@@ -166,7 +167,10 @@ test("directed edition, private simulation, conditional ending and rewind", asyn
   const author = await login(),
     reader = await login();
   const cfg = JSON.parse(
-    execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8" }),
+    execFileSync("supabase", ["status", "-o", "json"], {
+      encoding: "utf8",
+      shell: process.platform === "win32",
+    }),
   );
   const db = postgres(cfg.DB_URL);
   const who = await createClient(cfg.API_URL, cfg.ANON_KEY).auth.getUser(
@@ -198,6 +202,7 @@ test("directed edition, private simulation, conditional ending and rewind", asyn
   };
   const draft = {
     title: "야간 열차",
+    cover: await upload(author),
     world: "비공개 세계",
     starts: [{ title: "역", scene: "밤" }],
     cast: [

@@ -1,31 +1,29 @@
 "use client";
-import { createClient } from "@supabase/supabase-js";
+import { Phone } from "../phone";
+import "@fontsource/song-myung";
+import Link from "next/link";
 import { useEffect, useState } from "react";
-let instance: ReturnType<typeof createClient> | undefined;
-function auth() {
-  instance ??= createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-  );
-  return instance.auth;
-}
+import { auth } from "../../lib/browser";
+type Who = "loading" | "out" | "guest" | "in";
 export default function Login() {
+  const [who, setWho] = useState<Who>("loading");
+  const [mine, setMine] = useState("");
   const [email, setEmail] = useState("");
-  const [message, setMessage] = useState("");
-  const [state, setState] = useState("확인 중");
+  const [mail, setMail] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(
+    null,
+  );
   useEffect(() => {
-    const { data } = auth().onAuthStateChange((_, s) =>
-      setState(
-        !s
-          ? "로그아웃"
-          : s.user.is_anonymous
-            ? "게스트"
-            : (s.user.email ?? "로그인됨"),
-      ),
-    );
+    const { data } = auth().onAuthStateChange((_, s) => {
+      setWho(!s ? "out" : s.user.is_anonymous ? "guest" : "in");
+      setMine(s?.user.email ?? "");
+    });
     return () => data.subscription.unsubscribe();
   }, []);
   async function login(provider?: "google" | "kakao") {
+    setBusy(true);
+    setNote(null);
     const url = location.origin + "/";
     const { error } = provider
       ? await auth().signInWithOAuth({ provider, options: { redirectTo: url } })
@@ -33,63 +31,156 @@ export default function Login() {
           email,
           options: { emailRedirectTo: url },
         });
-    setMessage(
+    setBusy(false);
+    setNote(
       error
-        ? "로그인 요청에 실패했습니다. 설정과 입력을 확인해 주세요."
-        : provider
-          ? "로그인 페이지로 이동합니다."
-          : "메일에서 로그인 링크를 열어 주세요.",
+        ? { text: "로그인하지 못했어요. 잠시 뒤 다시 해 주세요.", bad: true }
+        : {
+            text: provider
+              ? "로그인 페이지로 이동해요."
+              : "메일을 보냈어요. 메일 속 링크를 열면 로그인돼요.",
+          },
     );
   }
+  const wide =
+    "flex h-14 w-full items-center justify-center rounded-full text-[16px] font-bold disabled:opacity-50 ";
   return (
-    <main className="mx-auto max-w-md space-y-6 px-6 py-16">
-      <a href="/">← 대화로 돌아가기</a>
-      <h1 className="text-2xl font-semibold">LUCID 계정</h1>
-      <p>{state}</p>
-      <p>
-        만 19세 이상 이용 가능 · <a href="/terms">이용약관</a> ·{" "}
-        <a href="/privacy">개인정보 처리방침</a> ·{" "}
-        <a href="/safety">이용 확인</a>
-      </p>
-      {state === "게스트" && (
-        <p>
-          다른 계정으로 로그인하거나 로그아웃하면 현재 게스트 기록에 다시
-          접근하지 못할 수 있습니다. 기록은 자동으로 이전되지 않습니다.
-        </p>
-      )}
-      <form
-        className="grid gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void login();
-        }}
-      >
-        <label htmlFor="email">이메일</label>
-        <input
-          id="email"
-          className="rounded border p-3"
-          type="email"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        <button className="rounded bg-[#C42C6B] p-3 text-white">
-          로그인 링크 받기
-        </button>
-      </form>
-      <div className="flex justify-between">
-        <button onClick={() => login("google")}>Google 로그인</button>
-        <button onClick={() => login("kakao")}>카카오 로그인</button>
-      </div>
-      <button
-        onClick={async () => {
-          const { error } = await auth().signOut({ scope: "local" });
-          setMessage(error ? "로그아웃 실패" : "로그아웃했습니다.");
-        }}
-      >
-        로그아웃
-      </button>
-      <p role="status">{message}</p>
-    </main>
+    <Phone>
+      {" "}
+      <main className="relative min-h-(--tall) overflow-hidden bg-[#08060b] text-white">
+        <div
+          aria-hidden
+          className="absolute -inset-x-24 -top-16 grid rotate-[-9deg] grid-cols-4 gap-3"
+        >
+          {Array.from({ length: 24 }, (_, i) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              key={i}
+              src={"/posters?n=" + (i % 12)}
+              alt=""
+              className={
+                "aspect-3/4 w-full rounded-xl bg-white/5 object-cover " +
+                (i % 2 ? "translate-y-10" : "")
+              }
+            />
+          ))}
+        </div>
+        <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(8,6,11,.55),rgba(8,6,11,.5)_25%,rgba(8,6,11,.9)_58%,#08060b_80%)]" />
+        <div className="relative mx-auto flex min-h-(--tall) max-w-[420px] flex-col px-6 pb-7 pt-5">
+          <Link href="/" className="self-center text-[22px] font-extrabold">
+            LUCID
+          </Link>
+          <div className="mt-auto text-center">
+            <h1 className="mood-title text-[46px]!">
+              {who === "in" ? "다시 만났네요" : "오늘 밤, 누구를 만날까요"}
+            </h1>
+            <p className="mood-line mt-3">
+              {who === "in"
+                ? mine
+                : "로그인하면 나눈 이야기가 사라지지 않아요."}
+            </p>
+            {who === "guest" && (
+              <p className="mt-2 text-balance text-[13px] leading-[1.6] text-[#FFDBE7]">
+                게스트로 나눈 대화는 옮겨지지 않고, 다시 볼 수 없을 수도 있어요.
+              </p>
+            )}
+          </div>
+          <div className="mt-8 flex flex-col gap-2.5">
+            {who === "in" ? (
+              <>
+                <Link href="/" className={wide + "bg-white text-[#18181B]"}>
+                  이야기 보러 가기
+                </Link>
+                <button
+                  type="button"
+                  className="h-12 text-[14px] font-semibold"
+                  onClick={async () => {
+                    const { error } = await auth().signOut({ scope: "local" });
+                    // A full load also drops everything kept from this account.
+                    if (error)
+                      setNote({ text: "로그아웃하지 못했어요.", bad: true });
+                    else location.href = "/login";
+                  }}
+                >
+                  로그아웃
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className={wide + "bg-[#FEE500] text-[#191600]"}
+                  onClick={() => void login("kakao")}
+                >
+                  카카오로 계속하기
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className={wide + "bg-white text-[#18181B]"}
+                  onClick={() => void login("google")}
+                >
+                  Google로 계속하기
+                </button>
+                {mail ? (
+                  <form
+                    className="flex gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void login();
+                    }}
+                  >
+                    <input
+                      aria-label="이메일"
+                      placeholder="이메일 주소"
+                      type="email"
+                      autoComplete="email"
+                      autoFocus
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="h-14 min-w-0 flex-1 rounded-full border border-white/50 bg-black/40 px-5 text-[16px] placeholder:text-white/70"
+                    />
+                    <button
+                      disabled={busy}
+                      className="h-14 shrink-0 rounded-full bg-white px-5 font-bold text-[#18181B] disabled:opacity-50"
+                    >
+                      링크 받기
+                    </button>
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    className="h-12 text-[14px] font-semibold underline underline-offset-4"
+                    onClick={() => setMail(true)}
+                  >
+                    이메일로 계속하기
+                  </button>
+                )}
+              </>
+            )}
+            {note && (
+              <p
+                role={note.bad ? "alert" : "status"}
+                className="text-center text-[14px] font-semibold text-[#FFDBE7]"
+              >
+                {note.text}
+              </p>
+            )}
+          </div>
+          <p className="mt-5 text-center text-[12px] text-white/75">
+            만 19세부터 쓸 수 있어요 ·{" "}
+            <Link className="underline" href="/terms">
+              이용약관
+            </Link>{" "}
+            ·{" "}
+            <Link className="underline" href="/privacy">
+              개인정보 처리방침
+            </Link>
+          </p>
+        </div>
+      </main>
+    </Phone>
   );
 }

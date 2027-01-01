@@ -1,4 +1,5 @@
 import { creative, prose, usage } from "./budget";
+import { meets, type Condition, type Values } from "./stats";
 import { z } from "zod";
 const text = (limit: number) =>
   z
@@ -66,7 +67,7 @@ const visuals = z.strictObject({
 });
 export type Visuals = z.infer<typeof visuals>;
 export function scene(
-  v: Visuals | null,
+  v: Pick<Visuals, "portrait" | "background" | "expressions" | "scenes"> | null,
   mood: string,
   rows: { question: string }[],
 ) {
@@ -134,11 +135,15 @@ export function advance(
     mood: rule.mood ?? prev.mood,
   };
 }
-export function activate(
-  entries: Lore,
+// The word that called an entry, for the author's test panel.
+export const trigger = (words: string[], lines: string[]) =>
+  words.find((w) => lines.some((line) => matches(line, [w]))) ?? null;
+export function activate<T extends Lore[number]>(
+  entries: (T & { conditions?: Condition[] })[],
   state: Relation,
   input: string,
   rows: { question: string; answer: string }[] = [],
+  values: Values = {},
 ) {
   const history = rows
     .slice(-5)
@@ -149,7 +154,8 @@ export function activate(
       if (
         !e.enabled ||
         e.minAffinity > state.affinity ||
-        e.minTrust > state.trust
+        e.minTrust > state.trust ||
+        !meets(e.conditions, values)
       )
         return false;
       if (matches(input, e.exclude ?? [])) return false;
