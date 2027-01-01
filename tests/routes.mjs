@@ -14,6 +14,7 @@ const routes = {
   creator: "GET",
   chats: "GET POST PATCH DELETE",
   library: "GET",
+  realms: "GET POST PATCH DELETE PUT",
   lorebook: "POST",
   memories: "POST",
   relationships: "GET PATCH",

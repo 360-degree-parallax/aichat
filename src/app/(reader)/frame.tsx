@@ -20,6 +20,8 @@ export type Play = {
   tone?: string | null;
   nickname: string | null;
   open: boolean | null;
+  // How many places the world of this work has. None until an author opens one.
+  worlds: number;
   turns: number;
   round: number;
   played_at: string;
@@ -30,12 +32,11 @@ export type Play = {
     background: string | null;
   } | null;
 };
-// From home a work opens on its prologue, or where the reader left off.
-export const enter = (id: string, sessions: Play[] = []) => {
-  const mine = sessions.find((s) => s.work_id === id);
-  return mine ? "/play/" + mine.id : "/start/" + id + "?now=1";
+export type Library = {
+  sessions: Play[];
+  met: number;
+  following: string[];
 };
-export type Library = { sessions: Play[]; met: number; following: string[] };
 type Notice = {
   id: string;
   kind: string;

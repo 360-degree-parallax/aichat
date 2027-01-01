@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" />
+  <style>
+    html,
+    body,
+    iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      border: 0;
+    }
+  </style>
+  <script>
+    // An author's page sits one frame further in, so this frame's rules also
+    // stop it from leaving for another address.
+    const host = parent;
+    let inner;
+    addEventListener("message", (e) => {
+      if (e.source === host && e.data && e.data.type === "open") {
+        if (inner) inner.remove();
+        inner = document.createElement("iframe");
+        inner.setAttribute("sandbox", "allow-scripts");
+        inner.title = "월드";
+        inner.srcdoc =
+          '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body><div id="root"></div><script>addEventListener("message",function f(e){if(e.source!==parent)return;removeEventListener("message",f);window.__start=e.data;var s=document.createElement("script");s.textContent=e.data.runtime;document.head.append(s)})<\/script>';
+        inner.onload = () => {
+          inner.onload = null;
+          inner.contentWindow.postMessage(e.data, "*");
+        };
+        document.body.append(inner);
+      } else if (e.source === host) {
+        if (inner) inner.contentWindow.postMessage(e.data, "*");
+      } else if (inner && e.source === inner.contentWindow)
+        host.postMessage(e.data, "*");
+    });
+    host.postMessage({ type: "waiting" }, "*");
+  </script>
+  <body></body>
+</html>

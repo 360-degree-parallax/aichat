@@ -32,6 +32,10 @@ export type Work = {
   bookmarked: boolean;
   following: boolean;
   comments: number;
+  // The newest edition and when the first one came out.
+  summary: string;
+  created_at: string;
+  first_at: string;
   rating: number | null;
   tone?: string | null;
   lead: { name: string; line: string; portrait: string | null };

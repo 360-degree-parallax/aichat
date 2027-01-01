@@ -79,7 +79,12 @@ async function sendTurn(token: string, chatId: string, head: string | null,
 | PATCH /works | id, version, action과 작업별 필드 | id, version, published |
 | DELETE /works | id, version | 204. 먼저 withdraw 필요 |
 | POST /works/play | id, version, preview?, start?, personaId 또는 name?, summaryEvery? | 201 방 id, opening |
-| GET /library | 없음 | sessions, met(만난 인물 수), following. sessions의 id는 chatId이고 round는 회차, turns는 턴 수, last는 마지막 대사와 그림 |
+| GET /realms | workId 또는 chatId | workId는 작가용 pages 초안. chatId는 독자용 turns, pages, story, images. 100턴 전에는 pages가 비어 있음 |
+| POST /realms | workId, sheet(name, note, color, icon, source) | 201 초안과 built(code 또는 line, error) |
+| PATCH /realms | id, version, action=save와 sheet, release와 checked=true, close | 초안. save는 built 포함. release는 운영자 전용, 코드 오류면 422 |
+| PUT /realms | chatId, id, data | 204. 그 대화에만 남는 기록, 64KB까지 |
+| DELETE /realms | id, version | 204. 독자 기록도 삭제 |
+| GET /library | 없음 | sessions, met(만난 인물 수), following. sessions의 id는 chatId이고 round는 회차, turns는 턴 수, last는 마지막 대사와 그림, worlds는 열린 월드 페이지 수 |
 
 save는 draft 전체, publish는 summary와 rightsConfirmed=true, rollback은 edition을 보낸다. withdraw에는 추가 필드가 없다. preview=true는 작가의 초안 version, 일반 입장은 공개 카드의 version을 쓴다. start는 0부터 시작한다. secretPrompt는 모델에 전송되며 생성문에 반영될 수 있다. world와 인물 설명은 공개 카드와 GET /chat 응답에 포함되지 않는다. 작품으로 연 방의 room.character_card는 주인공 이름만 담고, room에 lorebook과 relation_rules가 없다. 작가의 미리보기 방도 같다. prologue와 선택한 시작 장면은 독자에게 보인다. world도 모델에 전송되므로 생성문에 내용이 반영될 수 있다. chats 테이블은 Supabase 클라이언트로 직접 읽을 수 없다.
 

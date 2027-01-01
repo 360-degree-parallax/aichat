@@ -9,9 +9,10 @@ import { light } from "../mood";
 import { Title } from "../title";
 import { toneOf } from "../../lib/tone";
 import { Card, narrow, Only, ranked, Shelf, State, type Work } from "./cards";
-import { Bell, byWork, enter, useReader } from "./frame";
+import { Bell, byWork, useReader } from "./frame";
 import { Faces } from "./faces";
 import { Issue } from "./issue";
+import { Updates } from "./updates";
 
 type List = { works: Work[] };
 export type Topics = {
@@ -104,6 +105,7 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
             <Bell />
           </div>
         </div>
+        <Updates className="mx-4 mb-1 w-[calc(100%-32px)]" />
         <nav
           aria-label="작품 모아 보기"
           className="st-strip flex gap-[18px] overflow-x-auto whitespace-nowrap px-4 text-[16px]"
@@ -188,7 +190,7 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
                     </div>
                   )}
                   <Link
-                    href={enter(w.id, library?.sessions)}
+                    href={"/works/" + w.id}
                     aria-label={w.title + " 읽기"}
                     className="absolute inset-0 rounded-[20px] outline-offset-[-4px]! focus-visible:outline-white!"
                   />
