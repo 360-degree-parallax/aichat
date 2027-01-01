@@ -108,7 +108,7 @@ test("incident webhook uses a fixed origin and contains no customer data", async
     "https://discord.com/api/webhooks/123/fixture";
   t.mock.method(globalThis, "fetch", async (_, opts) => {
     assert.equal(opts.redirect, "error");
-    assert.equal(JSON.parse(opts.body).content, "[LUCID] 경고 · vertex");
+    assert.equal(JSON.parse(opts.body).content, "[FEVER] 경고 · vertex");
     return new Response(null, { status: 204 });
   });
   assert.equal(await notify("vertex", true), true);

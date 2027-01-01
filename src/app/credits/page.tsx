@@ -1,4 +1,6 @@
 "use client";
+import { FeverBrand } from "../fever";
+import { Phone } from "../phone";
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import "./credits.css";
@@ -211,123 +213,128 @@ export default function Credits() {
   }
   const available = data?.clientKey && !busy && !retry;
   return (
-    <main className="credits20">
-      <div>
-        <header>
-          <a href="/">← 채팅</a>
-          <strong>LUCID</strong>
-          <a href="/login">계정</a>
-        </header>
-        <h1>크레딧 충전</h1>
-        <section className="balance">
-          사용 가능한 크레딧
-          <b>{balance === undefined ? "—" : fmt(balance) + " C"}</b>
-          {data?.mode === "test" && <em>테스트 결제</em>}
-        </section>
-        <div aria-live="polite">
-          {busy && <p>처리 중…</p>}
-          {msg && <p className="notice">{msg}</p>}
-          {error && <p role="alert">{error}</p>}
-        </div>
-        {!data && !busy && <a href="/login">로그인하기 →</a>}
-        {retry && (
-          <button disabled={busy} onClick={() => run(finish)}>
-            기존 결제 다시 확인
-          </button>
-        )}
-        {data && (
-          <>
-            <h2>충전 금액</h2>
-            <div className="packs">
-              {data.packages.map((n) => (
-                <button
-                  key={n}
-                  disabled={busy}
-                  aria-pressed={n === amount}
-                  onClick={() => choose(n)}
-                >
-                  <b>{fmt(n)} C</b>
-                  {fmt(n)}원
-                </button>
-              ))}
-            </div>
-            <p>1 C = 1원 · 부가세 포함 · 카드 결제</p>
-            <button
-              className="pay"
-              disabled={!available}
-              onClick={() => run(checkout)}
-            >
-              {data.clientKey
-                ? fmt(amount) + "원 결제하기"
-                : "현재 충전을 이용할 수 없어요"}
+    <Phone>
+      {" "}
+      <main className="credits20">
+        <div>
+          <header>
+            <a href="/">← 홈</a>
+            <strong>
+              <FeverBrand />
+            </strong>
+            <a href="/login">계정</a>
+          </header>
+          <h1>크레딧 충전</h1>
+          <section className="balance">
+            사용 가능한 크레딧
+            <b>{balance === undefined ? "—" : fmt(balance) + " C"}</b>
+            {data?.mode === "test" && <em>테스트 결제</em>}
+          </section>
+          <div aria-live="polite">
+            {busy && <p>처리 중…</p>}
+            {msg && <p className="notice">{msg}</p>}
+            {error && <p role="alert">{error}</p>}
+          </div>
+          {!data && !busy && <a href="/login">로그인하기 →</a>}
+          {retry && (
+            <button disabled={busy} onClick={() => run(finish)}>
+              기존 결제 다시 확인
             </button>
-            <h2>
-              충전 내역{" "}
-              <button disabled={busy} onClick={() => run(async () => {})}>
-                새로고침
-              </button>
-            </h2>
-            <p>
-              충전분부터 오래된 순으로 사용해요. 전혀 사용하지 않은 주문은 전액
-              환불을 신청할 수 있어요.
-            </p>
-            {!data.orders.length && <p>아직 주문 내역이 없어요.</p>}
-            {data.orders.map((o) => (
-              <section className="order" key={o.id}>
-                <div>
-                  <b>{fmt(o.amount)}원</b>
-                  <span>
-                    {o.review_at ? "운영자 확인 필요" : names[o.state]}
-                  </span>
-                </div>
-                <p>
-                  {new Date(o.created_at).toLocaleString("ko-KR")} ·{" "}
-                  {fmt(o.remaining)} C 남음
-                </p>
-                <small>{o.id}</small>
-                {!o.review_at &&
-                  o.state === "paid" &&
-                  o.remaining === o.amount && (
-                    <button disabled={busy} onClick={() => select(o)}>
-                      환불 신청
-                    </button>
-                  )}
-              </section>
-            ))}
-          </>
-        )}
-        {refund && (
-          <div className="shade">
-            <div role="dialog" aria-modal="true" aria-label="환불 확인">
-              <h2>{fmt(refund.amount)}원 전액 환불</h2>
-              <p>
-                신청 즉시 {fmt(refund.amount)} C 사용이 보류돼요. 승인되면 원래
-                결제 수단으로 환불돼요.
-              </p>
-              <button onClick={() => select(undefined)}>돌아가기</button>
+          )}
+          {data && (
+            <>
+              <h2>충전 금액</h2>
+              <div className="packs">
+                {data.packages.map((n) => (
+                  <button
+                    key={n}
+                    disabled={busy}
+                    aria-pressed={n === amount}
+                    onClick={() => choose(n)}
+                  >
+                    <b>{fmt(n)} C</b>
+                    {fmt(n)}원
+                  </button>
+                ))}
+              </div>
+              <p>1 C = 1원 · 부가세 포함 · 카드 결제</p>
               <button
                 className="pay"
-                onClick={() => {
-                  select(undefined);
-                  void run(async () => {
-                    const r = await call("payments", {
-                      action: "refund",
-                      orderId: refund.id,
-                    });
-                    say(
-                      r.state === "refunded"
-                        ? "환불이 완료됐어요. 카드사에 따라 반영 시점이 달라요."
-                        : "환불 내역을 확인해 주세요.",
-                    );
-                  });
-                }}
+                disabled={!available}
+                onClick={() => run(checkout)}
               >
-                환불 확정
+                {data.clientKey
+                  ? fmt(amount) + "원 결제하기"
+                  : "현재 충전을 이용할 수 없어요"}
               </button>
+              <h2>
+                충전 내역{" "}
+                <button disabled={busy} onClick={() => run(async () => {})}>
+                  새로고침
+                </button>
+              </h2>
+              <p>
+                충전분부터 오래된 순으로 사용해요. 전혀 사용하지 않은 주문은
+                전액 환불을 신청할 수 있어요.
+              </p>
+              {!data.orders.length && <p>아직 주문 내역이 없어요.</p>}
+              {data.orders.map((o) => (
+                <section className="order" key={o.id}>
+                  <div>
+                    <b>{fmt(o.amount)}원</b>
+                    <span>
+                      {o.review_at ? "운영자 확인 필요" : names[o.state]}
+                    </span>
+                  </div>
+                  <p>
+                    {new Date(o.created_at).toLocaleString("ko-KR")} ·{" "}
+                    {fmt(o.remaining)} C 남음
+                  </p>
+                  <small>{o.id}</small>
+                  {!o.review_at &&
+                    o.state === "paid" &&
+                    o.remaining === o.amount && (
+                      <button disabled={busy} onClick={() => select(o)}>
+                        환불 신청
+                      </button>
+                    )}
+                </section>
+              ))}
+            </>
+          )}
+          {refund && (
+            <div className="shade">
+              <div role="dialog" aria-modal="true" aria-label="환불 확인">
+                <h2>{fmt(refund.amount)}원 전액 환불</h2>
+                <p>
+                  신청 즉시 {fmt(refund.amount)} C 사용이 보류돼요. 승인되면
+                  원래 결제 수단으로 환불돼요.
+                </p>
+                <button onClick={() => select(undefined)}>돌아가기</button>
+                <button
+                  className="pay"
+                  onClick={() => {
+                    select(undefined);
+                    void run(async () => {
+                      const r = await call("payments", {
+                        action: "refund",
+                        orderId: refund.id,
+                      });
+                      say(
+                        r.state === "refunded"
+                          ? "환불이 완료됐어요. 카드사에 따라 반영 시점이 달라요."
+                          : "환불 내역을 확인해 주세요.",
+                      );
+                    });
+                  }}
+                >
+                  환불 확정
+                </button>
+              </div>
             </div>
-          </div>
-        )}
-      </div>
-    </main>
+          )}
+        </div>
+      </main>
+    </Phone>
   );
 }

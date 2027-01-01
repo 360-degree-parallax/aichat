@@ -1,5 +1,6 @@
 import { signals, type Calendar } from "./calendar";
 import { z } from "zod";
+import { spoken } from "./script";
 const line = (limit: number) =>
   z
     .string()
@@ -387,6 +388,8 @@ export function recallOwn(
     .map((x) => "과거 대화 인용 (사실 확인 전) " + x.text);
 }
 export function permittedSpeech(raw: string, scope: Scope) {
+  // A speaker named in the author's spelling is checked like any other.
+  raw = raw.replace(/^.*::.*$/gm, (line) => spoken(line) || line);
   if (scope.denied(raw)) return false;
   if (scope.people && scope.people.length > 1) {
     const heard = new Set<string>();

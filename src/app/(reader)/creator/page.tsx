@@ -1,6 +1,6 @@
 "use client";
-import { createClient } from "@supabase/supabase-js";
 import { useEffect, useState } from "react";
+import { request } from "../../../lib/browser";
 type Work = {
   id: string | null;
   title: string;
@@ -28,7 +28,6 @@ const metrics = {
 const format = (n: number) =>
   n.toLocaleString("ko-KR", { maximumFractionDigits: 1 });
 const ratio = (n: number, d: number) => (d ? format((100 * n) / d) + "%" : "—");
-let client: ReturnType<typeof createClient> | undefined;
 export default function Creator() {
   const [days, period] = useState(30),
     [id, choose] = useState(""),
@@ -41,20 +40,9 @@ export default function Creator() {
     set(undefined);
     fail("");
     async function load() {
-      client ??= createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      );
-      const token = (await client.auth.getSession()).data.session?.access_token;
-      if (!token) throw Error();
       const params = new URLSearchParams({ days: String(days) });
       if (id) params.set("workId", id);
-      const r = await fetch("/api/creator?" + params, {
-        headers: { Authorization: "Bearer " + token },
-        signal,
-        cache: "no-store",
-      });
-      if (!r.ok) throw Error();
+      const r = await request("creator?" + params, "GET", undefined, signal);
       const result = await r.json();
       if (!signal.aborted) set(result);
     }
@@ -68,16 +56,10 @@ export default function Creator() {
   const max = Math.max(1, ...(data?.daily.map((d) => d[metric]) ?? []));
   const panel = "rounded-2xl border border-zinc-200 p-5";
   return (
-    <main className="min-h-screen bg-white text-zinc-900 tabular-nums">
+    <div className="tabular-nums">
       <div className="mx-auto max-w-5xl space-y-6 px-5 py-8">
-        <nav className="flex justify-between text-sm">
-          <a className="font-bold tracking-widest text-[#DC397D]" href="/">
-            LUCID(루시드)
-          </a>
-          <a href="/login">계정</a>
-        </nav>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="font-sans text-3xl font-bold">작가 통계</h1>
+          <h1 className="text-[24px] font-bold">작가 통계</h1>
           <div className="flex gap-1 rounded-xl bg-zinc-100 p-1">
             {[7, 30, 90].map((n) => (
               <button
@@ -116,7 +98,7 @@ export default function Creator() {
                   </option>
                 ))}
             </select>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <dl className="grid grid-cols-2 gap-3">
               {Object.entries({
                 "완료 대화": format(work.turns) + "턴",
                 독자: format(work.readers) + "명",
@@ -182,7 +164,7 @@ export default function Creator() {
                 ))}
               </details>
             </section>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4">
               <section className={panel}>
                 <h2 className="mb-3 font-bold">독자별 대화 깊이</h2>
                 {Object.entries({
@@ -222,7 +204,7 @@ export default function Creator() {
                     key={w.id}
                     onClick={() => {
                       choose(w.id!);
-                      window.scrollTo(0, 0);
+                      document.querySelector(".phone-page")?.scrollTo(0, 0);
                     }}
                     className="flex w-full cursor-pointer flex-wrap justify-between gap-2 border-t border-zinc-100 py-3 text-left hover:text-[#C42C6B]"
                   >
@@ -244,6 +226,6 @@ export default function Creator() {
           </>
         )}
       </div>
-    </main>
+    </div>
   );
 }

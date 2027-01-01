@@ -3,7 +3,7 @@ import { gatePolicy } from "../../../lib/safety";
 import { personaText } from "../../../lib/persona";
 import { database, owner } from "../../../lib/history";
 import { defaultInterval } from "../../../lib/cadence";
-import { room, lock, summaryEvery } from "../../../lib/rooms";
+import { room, lock, shown, summaryEvery, type Room } from "../../../lib/rooms";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
 const field = (n: number) =>
@@ -43,10 +43,12 @@ async function handleGET(req: Request) {
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
-  const chats = await database().execute(
+  const chats = await database().execute<Pick<Room, "opening">>(
     sql`select id,summary_every,opening,story,title,head,is_default from chats where owner_id=${user} order by created_at desc`,
   );
-  return Response.json({ chats });
+  return Response.json({
+    chats: chats.map((c) => ({ ...c, opening: shown(c.opening) })),
+  });
 }
 async function handlePOST(req: Request) {
   const user = await owner(req);

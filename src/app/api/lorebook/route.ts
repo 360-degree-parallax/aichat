@@ -11,6 +11,7 @@ import {
   type Character,
 } from "../../../lib/character";
 import { fitLore } from "../../../lib/context";
+import { initial, slots } from "../../../lib/stats";
 import type { Draft } from "../../../lib/studio";
 const preview = z
   .strictObject({
@@ -52,7 +53,15 @@ async function handlePOST(req: Request) {
     "initial" in p
       ? advance(state ?? p.initial, p.rules, text)
       : (state ?? { affinity: 0, trust: 0, status: "초면", mood: "평온" });
-  const candidates = activate(p.lorebook ?? [], relationship, text, history);
+  // Conditions are checked against the start values the author set.
+  const values = "title" in p ? initial(slots(p.stats, p.cast)) : {};
+  const candidates = activate(
+    p.lorebook ?? [],
+    relationship,
+    text,
+    history,
+    values,
+  );
   const selected = await fitLore(candidates, req.signal, undefined, true);
   return Response.json({
     version: item.version,
@@ -60,8 +69,8 @@ async function handlePOST(req: Request) {
     entries: candidates.slice(0, selected.length),
     event:
       "events" in p
-        ? (activate(p.events ?? [], relationship, text, history)[0]?.key ??
-          null)
+        ? (activate(p.events ?? [], relationship, text, history, values)[0]
+            ?.key ?? null)
         : null,
   });
 }

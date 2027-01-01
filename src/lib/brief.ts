@@ -1,3 +1,4 @@
+import { spoken } from "./script";
 // Extractive selection only. The frozen source and manually authored lore stay separate.
 type Source = {
   world: string;
@@ -68,7 +69,7 @@ export function brief(
   collect("주인공", base.lead.description, 1000);
   collect("세계관", base.world, 1000);
   collect("문체", base.style, 500);
-  collect("서문", opening.prologue, 500);
+  collect("서문", spoken(opening.prologue), 500);
   collect("시작", opening.scenario.scene, 500);
   for (const example of base.examples) collect("예문", example, 0);
   const queries = [terms(text), terms(scene), terms(recent)];

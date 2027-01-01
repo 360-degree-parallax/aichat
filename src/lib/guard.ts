@@ -106,7 +106,7 @@ export async function reserve(
   tx: Tx,
   user: string,
   id: string,
-  stage: "chat" | "relationship" | "summary",
+  stage: "chat" | "relationship" | "summary" | "import",
   model: string,
   input: number,
   output: number,
@@ -151,7 +151,7 @@ export async function reserve(
 export async function authorize(
   user: string,
   id: string,
-  stage: "chat" | "relationship",
+  stage: "chat" | "relationship" | "import",
   model: string,
   input: number,
   output: number,

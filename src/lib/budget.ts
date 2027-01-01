@@ -17,6 +17,9 @@ type Base = {
   style: string;
   examples: string[];
 };
+// Sample lines of the lead travel with every turn, like the description.
+export const leadText = (c?: { description: string; examples?: string[] }) =>
+  (c?.description ?? "") + (c?.examples ?? []).join("");
 export function usage(base: Base, lead: string) {
   const used = [
     base.world ?? "",

@@ -15,3 +15,4 @@ backups/
 
 # Private authoring drafts
 .author-local/
+.vercel

@@ -1,4 +1,5 @@
 import { accept } from "./helpers/consent.mjs";
+import { upload } from "./fixtures/image.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -154,6 +155,7 @@ test("admin roles, conflict detection, activation and scheduled placement", asyn
       "POST",
       {
         title: "마을",
+        cover: await upload(a),
         intro: "눈",
         world: "눈",
         cast: [{ name: "윤", description: "약사" }],

@@ -23,13 +23,28 @@ import { models, defaultModel, quote } from "../../../lib/pricing";
 import { after } from "next/server";
 import { authorize, gate, network } from "../../../lib/guard";
 import { identity, verified, database } from "../../../lib/history";
-import { current, path, room, lock, messages } from "../../../lib/rooms";
+import {
+  current,
+  values,
+  tracked,
+  type Detail,
+  path,
+  room,
+  lock,
+  messages,
+  visible,
+} from "../../../lib/rooms";
 import { cover, runJob, enqueue } from "../../../lib/hierarchy";
 import { activePrompts } from "../../../lib/admin";
 import { stylePolicy, activeStyle } from "../../../lib/stylePolicy";
-import { judge } from "../../../lib/judge";
+import { judge, judgeStats } from "../../../lib/judge";
+import { bonds } from "../../../lib/bonds";
+import { affect, diff } from "../../../lib/stats";
+import { play } from "../../../lib/play";
+import { randomInt } from "node:crypto";
 import {
   context,
+  type Settings,
   BudgetExceeded,
   outputLimit,
   live,
@@ -73,9 +88,9 @@ async function handleGET(req: Request) {
   if (deniedByPolicy) return deniedByPolicy;
   const trial = live() && !verified(profile);
   const params = new URL(req.url).searchParams;
-  const selected = models.safeParse(
-    params.get("model") ?? (trial ? "claude-haiku-5-5" : defaultModel()),
-  );
+  const selected = models
+    .optional()
+    .safeParse(params.get("model") ?? (trial ? "claude-haiku-5-5" : undefined));
   if (!selected.success) return status(400);
   const mode = z
     .enum(["vn", "novel"])
@@ -87,11 +102,12 @@ async function handleGET(req: Request) {
     const r = await room(tx, user, id ?? undefined);
     if (!r) return status(404);
     const rows = await path(tx, r);
+    const model = selected.data ?? preferred(r);
     let progress;
     let relationRows = rows;
     if (r.opening?.tier) {
       const [frozen] = await tx.execute(
-        sql`select prompt::jsonb->'plot' as plan from chat_secrets where chat_id=${r.id}`,
+        sql`select prompt::jsonb->'plot' as plan,settings from chat_secrets where chat_id=${r.id}`,
       );
       const scene = direct(
         frozen.plan as Plot,
@@ -100,6 +116,8 @@ async function handleGET(req: Request) {
         "",
         undefined,
         r.id,
+        undefined,
+        tracked(r, frozen.settings as Partial<Settings>),
       );
       if (scene.scope)
         relationRows = dialogue(rows, {
@@ -116,7 +134,7 @@ async function handleGET(req: Request) {
     }
     const pricing = quote(
       rows,
-      selected.data,
+      model,
       live(),
       r.summary_every,
       r.opening?.tier,
@@ -137,14 +155,15 @@ async function handleGET(req: Request) {
         regeneratePrice: rows.length
           ? quote(
               rows.slice(0, -1),
-              selected.data,
+              model,
               live(),
               r.summary_every,
               r.opening?.tier,
             ).turnPrice
           : null,
-        room: r,
+        room: visible(r),
         ...(r.story ? { reader: readStory(r, rows, mode.data) } : {}),
+        ...(r.opening ? { play: await play(tx, r, rows) } : {}),
         scene: scene(r.visuals, current(r, relationRows).mood, rows),
         relationship: current(r, relationRows),
         activeLore: rows.at(-1)?.active_lore ?? [],
@@ -163,6 +182,9 @@ async function handleGET(req: Request) {
     );
   });
 }
+// The author picks the first model. A reader may still choose another one.
+const preferred = (r: { opening: { model?: string } | null }) =>
+  models.safeParse(r.opening?.model).data ?? defaultModel();
 async function* mock(text: string, facts: string[]) {
   yield "“" + text.slice(0, 40) + "” … ";
   await new Promise((resolve) => setTimeout(resolve, 40));
@@ -182,8 +204,7 @@ async function handlePOST(req: Request) {
   const { requestId, chatId, expectedHead, regenerate } = parsed.data;
   const requested =
     parsed.data.model ??
-    (live() && !verified(profile) ? "claude-haiku-5-5" : defaultModel());
-
+    (live() && !verified(profile) ? "claude-haiku-5-5" : undefined);
   if (live() && parsed.data.expectedPrice === undefined) return status(400);
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (live() && !apiKey) return status(503);
@@ -215,7 +236,7 @@ async function handlePOST(req: Request) {
     const [secret] =
       r.opening || r.character_id
         ? await tx.execute<import("../../../lib/context").PrivateContext>(
-            sql`select prompt,lorebook,events,cast_data from chat_secrets where chat_id=${r.id}`,
+            sql`select prompt,lorebook,events,cast_data,settings from chat_secrets where chat_id=${r.id}`,
           )
         : [];
     const tier = r.opening?.tier;
@@ -256,10 +277,14 @@ async function handlePOST(req: Request) {
         previousAction,
         r.id,
         undefined,
+        tracked(r, secret.settings as Partial<Settings>),
         activeStyle(curated.genre),
       );
       if (scenePlan.ended)
         return Response.json({ error: "ended" }, { status: 409 });
+      // A command that cannot be done costs nothing and leaves no turn.
+      if (!regenerate && scenePlan.action?.status === "blocked")
+        return Response.json({ error: "blocked" }, { status: 409 });
       if (scenePlan.scope) {
         const actor = secret.cast_data.find(
           (a) => a.name === scenePlan.current.speaker,
@@ -287,7 +312,7 @@ async function handlePOST(req: Request) {
             !verified(profile),
             !!vertexPricing("gemini-3.8-flash"),
           )
-        : requested;
+        : (requested ?? preferred(r));
     const model = live() ? selected : "mock";
     const parent = rows.at(-1)?.request_id ?? null;
     await tx.execute(
@@ -412,41 +437,82 @@ async function handlePOST(req: Request) {
     }
   }
   let prepared: Awaited<ReturnType<typeof context>> | undefined;
+  let stats = values(r, rows);
+  let detail: Detail | null = null;
   const valid = (answer: string) =>
     (!scenePlan?.scope || permittedSpeech(answer, scenePlan.scope)) &&
     acceptable(answer, rows.at(-1)?.answer, job.blocked) &&
     !copies(answer, job.library);
   try {
     const lead = job.secret?.cast_data[0];
+    const settings = job.secret?.settings?.stats
+      ? (job.secret.settings as Settings)
+      : null;
     const personal = dialogue(rows, scenePlan?.judgeScope);
     const privateInput = scenePlan?.judgeScope?.denied(text)
       ? "[비공개]"
       : text;
-    const decision = await judge(
-      lead ? { ...r, character_card: lead.name + "\n" + lead.description } : r,
-      personal,
-      privateInput,
-      signal,
-      async (m, n) => {
-        relationSlot = await permit("relationship", m, n, 512);
-      },
-      rules.relationship,
-      regenerate ? [] : scenePlan?.actions,
-      scenePlan?.judgeScope?.denied,
-      job.curated.pool.length ? scenePlan?.current.goal : undefined,
-    );
+    const sceneGoal = job.curated.pool.length
+      ? scenePlan?.current.goal
+      : undefined;
+    const actions = regenerate ? [] : (scenePlan?.actions ?? []);
+    const denied = scenePlan?.judgeScope?.denied;
+    const measured =
+      settings &&
+      lead &&
+      (!scenePlan || settings.stats.length || settings.emotions.length);
+    const decision = measured
+      ? await judgeStats(
+          r,
+          personal,
+          privateInput,
+          lead,
+          settings,
+          signal,
+          async (m, n) => {
+            relationSlot = await permit("relationship", m, n, 1024);
+          },
+          rules.relationship,
+          scenePlan && { actions, denied, sceneGoal },
+          values(r, rows),
+        )
+      : await judge(
+          lead
+            ? { ...r, character_card: lead.name + "\n" + lead.description }
+            : r,
+          personal,
+          privateInput,
+          signal,
+          async (m, n) => {
+            relationSlot = await permit("relationship", m, n, 512);
+          },
+          rules.relationship,
+          actions,
+          denied,
+          sceneGoal,
+        );
     await complete(
       relationSlot,
       decision.log.source === "fallback" ? "error" : "ok",
     );
     relationSlot = undefined;
+    const dice = settings?.dice
+      ? randomInt(settings.dice.min, settings.dice.max + 1)
+      : null;
+    if ("values" in decision) stats = decision.values;
     usage.judgment = decision.log;
-    if (job.frozenPlot?.quality?.maxStep !== undefined)
-      decision.relationship = paceRelation(
-        current(r, personal),
-        decision.relationship,
-        job.frozenPlot.quality.maxStep,
-      );
+    if (job.frozenPlot?.quality?.maxStep !== undefined) {
+      const felt = bonds(settings?.stats);
+      stats = felt.pace(values(r, rows), stats, job.frozenPlot.quality.maxStep);
+      decision.relationship =
+        lead && felt.has(lead.name)
+          ? felt.read(lead.name, decision.relationship, stats)
+          : paceRelation(
+              current(r, personal),
+              decision.relationship,
+              job.frozenPlot.quality.maxStep,
+            );
+    }
     if (
       scenePlan?.paceLocked &&
       !scenePlan.scriptedLove &&
@@ -474,6 +540,7 @@ async function handlePOST(req: Request) {
         actionId,
         r.id,
         decision.relationship,
+        tracked(r, settings),
         activeStyle(job.curated.genre),
       );
       if (actionId && scenePlan.action) usage.actionId = actionId;
@@ -570,8 +637,24 @@ async function handlePOST(req: Request) {
       scenePlan?.scope,
       slots,
       version,
+      { values: stats, dice },
     );
     if (scenePlan) usage.styleVersion = version;
+    if (settings) {
+      const before = values(r, rows);
+      const { event, lore } = prepared.data;
+      // An event stays in view for a few turns but moves the stats only once.
+      if (event && !rows.some((row) => row.detail?.event?.key === event.key))
+        stats = affect(settings.stats, stats, event.effects ?? []);
+      stats = affect(settings.stats, stats, scenePlan?.gains ?? []);
+      detail = {
+        mood: decision.relationship.mood,
+        lore: prepared.used(lore),
+        event: event ? prepared.used([event])[0] : null,
+        dice,
+        changes: diff(settings.stats, before, stats),
+      };
+    }
     usage.prompt = prepared.metrics;
     if (scenePlan) {
       // context drops examples from the tail before reducing other prompt blocks.
@@ -644,7 +727,8 @@ async function handlePOST(req: Request) {
       const done = await tx.execute(
         sql`update chat_turns set status=${state},choices=${JSON.stringify(state === "complete" ? choices : [])}::jsonb,answer=${answer},
  relation=${state === "complete" ? JSON.stringify(prepared!.data.relationship) : null}::jsonb,
- active_lore=${JSON.stringify(state === "complete" ? (r.opening ? [] : (prepared?.data.lore.map((e) => e.key) ?? [])) : [])}::jsonb,usage=${JSON.stringify(usage)}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
+ active_lore=${JSON.stringify(state === "complete" ? (r.opening ? [] : (prepared?.data.lore.map((e) => e.key) ?? [])) : [])}::jsonb,usage=${JSON.stringify(usage)}::jsonb,
+ stats=${state === "complete" && detail ? JSON.stringify(stats) : null}::jsonb,detail=${state === "complete" && detail ? JSON.stringify(detail) : null}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
       );
       if (!current || !done.length) state = "aborted";
       const settled = await settle(tx, user, requestId, state, usage);
@@ -663,6 +747,8 @@ async function handlePOST(req: Request) {
         choices,
         summary_every: r.summary_every,
         relation: prepared!.data.relationship,
+        stats: detail ? stats : null,
+        detail,
         action_id: usage.actionId as number | undefined,
         active_lore: r.opening ? [] : prepared!.data.lore.map((e) => e.key),
       });

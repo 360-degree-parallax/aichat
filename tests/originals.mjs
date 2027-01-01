@@ -1,3 +1,4 @@
+import { upload } from "./fixtures/image.mjs";
 import { registerHooks } from "node:module";
 
 // Node 24 strips TypeScript but requires explicit extensions outside Next.
@@ -35,6 +36,8 @@ async function login() {
 import postgres from "postgres";
 const { plot, direct, routeModel, acceptable } =
   await import("../src/lib/plot.ts");
+const { createWorld } = await import("../src/lib/world.ts");
+const { social } = await import("../src/lib/ensemble.ts");
 const story = {
   starts: ["platform"],
   bible: "짧은 문장",
@@ -166,7 +169,10 @@ test("directed edition, private simulation, conditional ending and rewind", asyn
   const author = await login(),
     reader = await login();
   const cfg = JSON.parse(
-    execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8" }),
+    execFileSync("supabase", ["status", "-o", "json"], {
+      encoding: "utf8",
+      shell: process.platform === "win32",
+    }),
   );
   const db = postgres(cfg.DB_URL);
   const who = await createClient(cfg.API_URL, cfg.ANON_KEY).auth.getUser(
@@ -198,13 +204,24 @@ test("directed edition, private simulation, conditional ending and rewind", asyn
   };
   const draft = {
     title: "야간 열차",
+    cover: await upload(author),
     world: "비공개 세계",
     starts: [{ title: "역", scene: "밤" }],
     cast: [
       { name: "윤", description: "승객" },
       { name: "진", description: "기관사" },
     ],
-    plot: { ...story, world: universe },
+    plot: {
+      ...story,
+      world: {
+        ...universe,
+        rules: [
+          ...universe.rules,
+          // Only open in the last scene, so it is refused before that.
+          { command: "내린다", intent: "내린다", scene: "ride" },
+        ],
+      },
+    },
   };
   await req("works", draft, reader, "POST", 403);
   if (process.env.ORIGINALS_ONLY === "true") {
@@ -244,6 +261,21 @@ test("directed edition, private simulation, conditional ending and rewind", asyn
   assert.equal(preview.world.place, "열차");
   assert.match(JSON.stringify(preview.world), /비밀코드/);
   assert.doesNotMatch(preview.prompt, /비밀코드|손님/);
+  const requestId = crypto.randomUUID();
+  const refused = await req(
+    "chat",
+    { chatId, text: "내린다", requestId },
+    reader,
+    "POST",
+    409,
+  );
+  assert.deepEqual(await refused.json(), { error: "blocked" });
+  for (const table of ["generation_logs", "chat_turns"])
+    assert.equal(
+      (await db`select 1 from ${db(table)} where request_id=${requestId}`)
+        .length,
+      0,
+    );
   const first = await send("탄다");
   assert.doesNotMatch(await first.text(), /열차가 섰다/);
   assert.match(await (await send("안녕")).text(), /대사\|진/);
@@ -1216,6 +1248,140 @@ test("timetable enforces attendance windows and switches tomorrow's template fro
   assert.equal(direct(p, 0, rows, "결석").world.timetable.title, "보충수업");
 });
 
+test("timetable spends the slot where the action leads, so an appointment there is kept", () => {
+  const make = (arriveFirst) =>
+    plot.parse({
+      ...saga,
+      world: {
+        ...saga.world,
+        places: ["야영지", "숲"],
+        actors: [{ id: "진", place: "숲" }],
+        calendar: {
+          epoch: "2028-03-03",
+          appointments: [
+            {
+              id: "만남",
+              day: 1,
+              minute: 510,
+              place: "숲",
+              actor: "진",
+              title: "숲 약속",
+            },
+          ],
+        },
+        timetable: {
+          arriveFirst,
+          slots: [
+            {
+              title: "아침",
+              minute: 480,
+              choices: [
+                { command: "숲으로", finish: true, gain: "진 호감" },
+                { command: "쉬기", finish: true },
+              ],
+            },
+            {
+              title: "밤",
+              minute: 1200,
+              choices: [{ command: "쉬기", finish: true }],
+            },
+          ],
+        },
+        rules: [
+          { command: "숲으로", moves: [{ who: "player", to: "숲" }] },
+          { command: "쉬기" },
+        ],
+        beats: [beat("졸업", "ending", { day: 100 })],
+      },
+    });
+  const at = (p, text) => direct(p, 0, [], text);
+  const met = at(make(true), "숲으로");
+  assert.equal(met.world.place, "숲");
+  assert.equal(met.world.calendar.appointments[0].status, "onTime");
+  assert.equal(met.action.gain, "진 호감");
+  assert.match(met.prompt, /진 호감/);
+  assert.match(met.prompt, /숲 약속","onTime","진"/);
+  assert.equal(
+    at(make(true), "쉬기").world.calendar.appointments[0].status,
+    "missed",
+  );
+  // Without it, the reader arrives when the slot is over.
+  assert.equal(
+    at(make(), "숲으로").world.calendar.appointments[0].status,
+    "missed",
+  );
+  assert.equal(at(make(true), "").world.timetable.choices[0].gain, "진 호감");
+});
+test("timetable marks what cannot be done now and lists the day", () => {
+  const blocked = (w) =>
+    w.timetable.choices.filter((c) => c.blocked).map((c) => c.command);
+  const morning = run40();
+  assert.deepEqual(blocked(morning.world), []);
+  assert.deepEqual(morning.world.timetable.slots, ["수업", "오후", "밤"]);
+  assert.equal(morning.world.timetable.index, 0);
+  // A move out of the slot's places, and an action longer than the slot.
+  const noon = run40(["출석", "훈련"]);
+  assert.deepEqual(blocked(noon.world), ["도주", "무리"]);
+  assert.equal(noon.world.timetable.index, 1);
+  assert.doesNotMatch(noon.prompt, /blocked/);
+});
+test("timetable asks whether a trade would work without making it", () => {
+  const make = (stock) =>
+    createWorld(
+      plot.parse({
+        ...saga,
+        world: {
+          ...w40,
+          inventory: { items: stock39.items, stock },
+          rules: w40.rules.map((r) =>
+            r.command === "출석"
+              ? { ...r, transaction: { op: "consume", item: "꽃" } }
+              : r,
+          ),
+        },
+      }).world,
+    );
+  const empty = make([]);
+  assert.equal(empty.view().timetable.choices[0].blocked, true);
+  assert.equal(empty.apply("camp", "출석").status, "blocked");
+  const held = make([{ owner: "player", item: "꽃" }]);
+  const before = held.view(true, "camp");
+  assert.equal(before.timetable.choices[0].blocked, undefined);
+  assert.deepEqual(held.view(true, "camp"), before);
+  assert.equal(held.view().inventory.items[0].count, 1);
+  assert.equal(held.apply("camp", "출석").status, "applied");
+});
+test("calendar lists anniversaries of the next six days by day number", () => {
+  const p = plot.parse({
+    ...saga,
+    world: {
+      ...w40,
+      calendar: {
+        epoch: "2028-03-03",
+        anniversaries: ["03-03", "03-05", "03-09", "03-10"].map((date) => ({
+          id: date,
+          date,
+          title: date,
+        })),
+      },
+    },
+  });
+  const r = direct(p, 0, [], "");
+  assert.deepEqual(r.world.calendar.anniversaries, ["03-03"]);
+  assert.deepEqual(r.world.calendar.soon, [
+    { title: "03-05", day: 3 },
+    { title: "03-09", day: 7 },
+  ]);
+  assert.doesNotMatch(r.prompt, /03-05|03-09/);
+});
+test("asking whether a love command is open writes nothing", () => {
+  const love = social([
+    { command: "고백", kind: "confess", who: "윤", affinity: 0, trust: 0 },
+  ]);
+  assert.equal(love.allowed("고백", ["윤"]), true);
+  assert.deepEqual(love.audit(), []);
+});
+
 const train41 = {
   kind: "train",
   stat: "검술",
@@ -1620,6 +1786,8 @@ test("combat freezes timetable and offers only affordable moves without spending
   assert.ok(!r.world.challenge.moves.some((a) => a.command === "불꽃"));
   assert.ok(r.world.challenge.moves.some((a) => a.command === "도주"));
   assert.doesNotMatch(r.prompt, /설득/);
+  // The day's plans all wait while the fight lasts.
+  assert.ok(r.world.timetable.choices.every((c) => c.blocked));
   const win = run42(["도전", "불꽃"], "공격", undefined, p);
   assert.equal(win.world.timetable.left, 1);
   assert.equal(win.world.challenge.reward.xp, 100);

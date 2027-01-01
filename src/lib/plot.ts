@@ -12,6 +12,8 @@ import { mindGate, minds, ledger, validMinds, guard } from "./minds";
 import { narrative } from "./narrative";
 import { world, validWorld, createWorld } from "./world";
 import { sample } from "./references";
+import { allowed, bonds as tally, type Tracked } from "./bonds";
+import { condition, type Effect, type Values } from "./stats";
 import { z } from "zod";
 import type { Relation } from "./character";
 const line = (max: number) =>
@@ -32,6 +34,7 @@ export const modes = {
 };
 const link = z.strictObject({
   to: key,
+  stats: z.array(condition).max(5).optional(),
   requiresAction: key.optional(),
   requiresLove: loveGate,
   requiresMind: mindGate.optional(),
@@ -166,6 +169,7 @@ type History = {
   action_id?: number | null;
   question: string;
   answer?: string;
+  stats?: Values | null;
   relation: (Pick<Relation, "affinity" | "trust"> & Partial<Relation>) | null;
 };
 export function direct(
@@ -176,8 +180,12 @@ export function direct(
   actionId?: number,
   seed = "preview",
   relation?: History["relation"],
+  tracked?: Tracked,
   version: import("./stylePolicy").ProseVersion = 65,
 ) {
+  // A turn is decided by the values the reader could see before it.
+  let values: Values = tracked?.initial ?? {};
+  const felt = tally(tracked?.slots);
   const scenes = new Map(p.scenes.map((s) => [s.id, s]));
   let current = scenes.get(p.starts[start])!,
     turn = 0,
@@ -225,6 +233,16 @@ export function direct(
     bySpeaker.set(current.speaker, rel);
     if (socialMode) moodAudience.set(current.speaker, roster(current));
   }
+  const feel = (who: string, rel: History["relation"]) =>
+    felt.has(who)
+      ? felt.read(who, rel ?? { affinity: 0, trust: 0 }, values)
+      : rel;
+  function measure() {
+    state?.score(values);
+    for (const who of felt.people)
+      bySpeaker.set(who, feel(who, bySpeaker.get(who) ?? null));
+  }
+  const gains: Effect[] = [];
   let index = 0;
   function onSchedule(
     on: Parameters<NonNullable<ReturnType<typeof ledger>>["run"]>[0],
@@ -250,8 +268,15 @@ export function direct(
       current.id,
       command,
       rel,
-      (id) => mind?.run({ beat: id }, index),
-      mind ? bySpeaker : undefined,
+      (id) => {
+        gains.push(...(p.world!.beats!.find((b) => b.id === id)!.gains ?? []));
+        mind?.run({ beat: id }, index);
+      },
+      mind
+        ? (who) => bySpeaker.get(who)
+        : felt.people.length
+          ? (who) => (felt.has(who) ? bySpeaker.get(who) : rel)
+          : undefined,
     );
   }
   type Action = ReturnType<ReturnType<typeof createWorld>["act"]>;
@@ -267,7 +292,8 @@ export function direct(
         cues.length ||
         arc?.finished() ||
         current.ending ||
-        current.next.length
+        // A scene that waits for an event holds until the event comes.
+        current.next.some((e) => !e.requiresBeat || arc?.has(e.requiresBeat))
       )
         break;
       const result = state?.act(current.id, command);
@@ -295,22 +321,26 @@ export function direct(
       known.set(m.who, facts);
     }
   };
+  measure();
   enter();
-  for (const row of rows) {
+  for (const [at, row] of rows.entries()) {
+    values = (at ? rows[at - 1].stats : undefined) ?? values;
+    measure();
     focus(row.question);
+    const rel = feel(current.speaker, row.relation);
     rotation++;
     if (socialMode) audiences.push(roster(current));
     index++;
     if (mind) {
       speakers.push(current.speaker);
-      remember(row.relation);
+      remember(rel);
     }
     const result = state?.act(current.id, row.question, row.action_id);
     if (result?.status === "blocked") continue;
     if (!result?.failed)
       contacts.set(current.speaker, (contacts.get(current.speaker) ?? 0) + 1);
     if (hold(result)) continue;
-    resolveAction(result, row.relation);
+    resolveAction(result, rel);
     if (state?.paused() || state?.fighting()) continue;
     if (current.ending || arc?.finished()) {
       ended = true;
@@ -321,16 +351,16 @@ export function direct(
     const next = current.next.find(
       (e) =>
         turn >= e.after &&
+        allowed(e.stats, values) &&
         (!e.requiresLove || love.allows(e.requiresLove)) &&
         (!e.requiresMind || mind?.allows(e.requiresMind)) &&
         (!e.requiresBeat || arc?.has(e.requiresBeat)) &&
         (!e.requiresAction || result?.command === e.requiresAction) &&
         Math.max(
           0,
-          (row.relation?.affinity ?? 0) +
-            (state?.giftAffinity(current.speaker) ?? 0),
+          (rel?.affinity ?? 0) + (state?.giftAffinity(current.speaker) ?? 0),
         ) >= e.affinity &&
-        (row.relation?.trust ?? 0) >= e.trust &&
+        (rel?.trust ?? 0) >= e.trust &&
         e.requires.every((k) => clues.has(k)) &&
         (!e.keywords.length ||
           e.keywords.some((k) => row.question.includes(k))),
@@ -341,6 +371,9 @@ export function direct(
       enter();
     }
   }
+  values = rows.at(-1)?.stats ?? values;
+  measure();
+  gains.length = 0;
   focus(text);
   const people = roster(current);
   const group = current.voices;
@@ -352,10 +385,13 @@ export function direct(
   if (text && !ended) index++;
   const action =
     text && !ended ? state?.act(current.id, text, actionId) : undefined;
+  if (relation !== undefined) relation = feel(current.speaker, relation);
   if (mind && text && !ended && relation !== undefined) remember(relation);
   if (relation === undefined)
-    relation =
-      (mind ? bySpeaker.get(current.speaker) : rows.at(-1)?.relation) ?? null;
+    relation = feel(
+      current.speaker,
+      (mind ? bySpeaker.get(current.speaker) : rows.at(-1)?.relation) ?? null,
+    );
   const resolution =
     text && !ended && action?.status !== "blocked" && !hold(action)
       ? resolveAction(action, relation)
@@ -448,7 +484,14 @@ export function direct(
       금지: p.avoid,
       목표: progress?.free || progress?.ending ? undefined : current.goal,
       "화자관계(상태,호감,신뢰)":
-        !group && bond ? [bond.status, bond.affinity, bond.trust] : undefined,
+        !group && (bond || felt.has(current.speaker))
+          ? [
+              bond?.status ?? relation?.status,
+              ...(felt.has(current.speaker)
+                ? [relation?.affinity, relation?.trust]
+                : [bond!.affinity, bond!.trust]),
+            ]
+          : undefined,
       시점: group
         ? "배역 중 화자가 먼저 답하고 다른 인물도 반응. 두 명 이상 각 줄 [대사|이름] 말. 유저 행동 대행·독백·비밀 추측 금지."
         : mind
@@ -548,10 +591,14 @@ export function direct(
         visible.calendar.period,
         ...visible.calendar.anniversaries,
       ],
-      "약속(일차,분,장소,제목,상태)": group
+      "약속(일차,분,장소,제목,상태,상대)": group
         ? undefined
         : visible?.calendar?.appointments
-            .filter((a) => a.actor === current.speaker)
+            .filter(
+              (a) =>
+                a.actor === current.speaker ||
+                visible!.actors.some((x) => x.id === a.actor),
+            )
             .sort(
               (a, b) =>
                 Math.abs(
@@ -562,7 +609,7 @@ export function direct(
                 ),
             )
             .slice(0, 3)
-            .map((a) => [a.day, a.minute, a.place, a.title, a.status]),
+            .map((a) => [a.day, a.minute, a.place, a.title, a.status, a.actor]),
       현장: visible?.actors.map((a) =>
         a.activity ? [a.id, a.activity] : a.id,
       ),
@@ -592,7 +639,11 @@ export function direct(
           : action?.failed
             ? "판정 실패. 성공 묘사✕"
             : action?.intent
-              ? { 실행: action.intent, 경과분: resolution?.minutes }
+              ? {
+                  실행: action.intent,
+                  경과분: resolution?.minutes,
+                  기대효과: action.gain,
+                }
               : actions.length
                 ? "미승인. 대화만, 성공 묘사✕"
                 : undefined,
@@ -644,6 +695,7 @@ export function direct(
     story: progress,
     firedBeats: p.world?.beats?.filter((b) => arc?.has(b.id)).map((b) => b.id),
     finalTurn,
+    gains,
     actions,
     action,
     world: visible,

@@ -1,5 +1,6 @@
+import { writes } from "../../../lib/originals";
 import { protectedRoute } from "../../../lib/security";
-import { gatePolicy } from "../../../lib/safety";
+import { gatePolicy, reader } from "../../../lib/safety";
 import { lockPair } from "../../../lib/rooms";
 import { lock } from "../../../lib/rooms";
 import { sql } from "drizzle-orm";
@@ -21,7 +22,7 @@ const action = z.discriminatedUnion("kind", [
     kind: z.literal("persona"),
     id: id.optional(),
     name: field(40).min(1),
-    description: field(2000).min(1),
+    description: field(2000).default(""),
   }),
   z.strictObject({ kind: z.literal("removePersona"), id }),
   z.strictObject({ kind: z.enum(["hideWork", "showWork"]), id }),
@@ -30,14 +31,12 @@ const action = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("read"), id }),
 ]);
 async function handleGET(req: Request) {
-  const user = await owner(req);
+  const target = new URL(req.url).searchParams.get("id");
+  const user = target === null ? await owner(req) : await reader(req);
   if (user instanceof Response) return user;
   if (!user) return status(401);
   const db = database();
-  const target = new URL(req.url).searchParams.get("id");
   if (target !== null) {
-    const deniedByPolicy = await gatePolicy(user);
-    if (deniedByPolicy) return deniedByPolicy;
     if (!id.safeParse(target).success) return status(400);
     const [profile] = await db.execute(
       sql`select id,nickname,bio from profiles where id=${target} and not blocked(id,${user})`,
@@ -51,14 +50,15 @@ async function handleGET(req: Request) {
     sql`select id,name,description from personas where owner_id=${user} order by name`,
   );
   const blocks = await db.execute(
-    sql`select target from blocks where owner_id=${user}`,
+    sql`select target,(select nickname from profiles where id=target) as nickname from blocks where owner_id=${user}`,
   );
   const notifications = await db.execute(
-    sql`select id,actor,kind,work_id,created_at,read_at from notifications where recipient=${user} and (actor is null or not blocked(actor,${user})) order by created_at desc limit 100`,
+    sql`select id,actor,(select nickname from profiles where id=actor) as nickname,kind,work_id,(select draft->>'title' from works where id=work_id and owner_id=${user}) as title,created_at,read_at from notifications where recipient=${user} and (actor is null or not blocked(actor,${user})) order by created_at desc limit 100`,
   );
   return Response.json({
     id: user,
     profile: profile ?? null,
+    studio: await writes(user),
     personas,
     blocks,
     hiddenWorks: await db.execute(

@@ -15,7 +15,7 @@ registerHooks({
   },
 });
 const { context, BudgetExceeded } = await import("../src/lib/context.ts");
-const { judge } = await import("../src/lib/judge.ts");
+const { judge, judgeStats } = await import("../src/lib/judge.ts");
 const { cover } = await import("../src/lib/hierarchy.ts");
 const relation = { affinity: 99, trust: 1, status: "초면", mood: "평온" };
 const room = {
@@ -36,9 +36,10 @@ test("Claude structured decision: clamp, reject invalid changes, honor author ru
     RELATION_MODE: "auto",
   });
   let delta = 3;
+  let reply;
   const stub = t.mock.method(globalThis, "fetch", async (_, options) => {
     const body = JSON.parse(options.body);
-    const input = {
+    const input = reply ?? {
       cues: ["emotion=안도", "purpose=접근", "purpose=위조"],
       actionId: 1,
       affinity: delta,
@@ -99,6 +100,49 @@ test("Claude structured decision: clamp, reject invalid changes, honor author ru
   );
   assert.equal(scripted.relationship.affinity, 97);
   assert.equal(stub.mock.callCount(), 2);
+
+  // A plotted work with its own stats settles both in one call.
+  const settings = {
+    emotions: ["안도"],
+    stats: [
+      { id: "hp", key: "hp", name: "체력", type: "number", min: 0, max: 100 },
+    ],
+  };
+  const settle = (denied) =>
+    judgeStats(
+      room,
+      [],
+      "문을 연다",
+      { name: "재하", description: "경호원" },
+      settings,
+      signal,
+      undefined,
+      "",
+      { actions: [{ id: 1, intent: "문 열기" }], denied, sceneGoal: "탐색" },
+      { hp: 50 },
+    );
+  reply = {
+    affinity: 2,
+    trust: 1,
+    status: null,
+    mood: "안도",
+    actionId: 1,
+    changes: [{ id: "hp", delta: -5, value: null }],
+    cues: ["purpose=탐색"],
+  };
+  const both = await settle();
+  assert.equal(both.log.source, "claude");
+  assert.equal(both.values.hp, 45);
+  assert.equal(both.relationship.trust, relation.trust + 1);
+  assert.equal(both.actionId, 1);
+  assert.deepEqual(both.cues, { purpose: ["탐색"] });
+  reply = { ...reply, actionId: 9 };
+  assert.equal((await settle()).actionId, undefined);
+  // A secret in the verdict changes nothing.
+  reply = { ...reply, mood: "범인" };
+  const kept = await settle((text) => text.includes("범인"));
+  assert.equal(kept.log.source, "protected");
+  assert.equal(kept.values.hp, 50);
 });
 test("count and trim whole turns, cache stable prefix only, reject oversized required content", async (t) => {
   Object.assign(process.env, {
@@ -319,6 +363,65 @@ test("B plan shared Unicode limits, legacy books and branch-relative activation"
   assert.deepEqual(active("꿈", rows), []);
   assert.deepEqual(active("열쇠", []), []);
   assert.deepEqual(active("지금", [...rows, rows[1]]), []);
+});
+test("finished thumbnails stand in for a cover, stay public and stop at ten", async () => {
+  const { draft, pictures, unready } = await import("../src/lib/studio.ts");
+  const ids = Array.from({ length: 11 }, () => crypto.randomUUID());
+  const d = draft.parse({ title: "별", posters: ids.slice(0, 10) });
+  assert.ok(!unready(d).includes("cover"));
+  assert.ok(unready(draft.parse({ title: "별" })).includes("cover"));
+  for (const id of ids.slice(0, 10)) assert.ok(pictures(d).open.includes(id));
+  assert.equal(draft.safeParse({ title: "별", posters: ids }).success, false);
+});
+test("everything a prologue shows or plays is open before there is an account", async () => {
+  const { draft, pictures, prologueOf } = await import("../src/lib/studio.ts");
+  const [face, angry, calm, place, song, far] = Array.from({ length: 6 }, () =>
+    crypto.randomUUID(),
+  );
+  const d = draft.parse({
+    title: "별",
+    cast: [
+      {
+        name: "윤",
+        visuals: {
+          portrait: face,
+          expressions: [
+            { mood: "분노", assetId: angry },
+            { mood: "기본", assetId: calm },
+          ],
+        },
+      },
+    ],
+    backgrounds: [
+      { name: "역", assetId: place, keywords: [], music: song },
+      { name: "집", assetId: far, keywords: [] },
+    ],
+    sounds: {
+      items: [
+        {
+          name: "밤",
+          assetId: song,
+          kind: "music",
+          use: "scene",
+          when: "",
+          volume: 50,
+        },
+      ],
+    },
+    starts: [
+      {
+        title: "처음",
+        scene: "",
+        prologue:
+          '하나\n둘\n셋\n넷\n다섯\n여섯\n일곱\n{bg::역}\n윤_분노::"{user}!"',
+      },
+    ],
+  });
+  const { open, all } = pictures(d);
+  for (const id of [face, angry, place, song]) assert.ok(open.includes(id));
+  // What only an answer could bring up stays closed.
+  for (const id of [far]) assert.ok(all.includes(id) && !open.includes(id));
+  assert.equal(prologueOf(d, 0).at(-1).text, "당신!");
 });
 test("B plan isolates the prompt prefix and selects only relevant lore, event and supporting roles", async (t) => {
   const { draft } = await import("../src/lib/studio.ts");

@@ -2,11 +2,13 @@ import { lucidStyle, style54, style57, style65 } from "./prose";
 import { compactNarration } from "./quality";
 import { recallOwn, type Scope } from "./minds";
 import { brief } from "./brief";
-import { direction } from "./story";
+import { spoken } from "./script";
+import { direction, script } from "./story";
+import { label, type Effect, type Slot, type Values } from "./stats";
 import { searchFacts } from "./recall";
-import { activate, type Lore, type Relation } from "./character";
+import { activate, trigger, type Lore, type Relation } from "./character";
 import { cover } from "./hierarchy";
-import { messages, type Room, type Step } from "./rooms";
+import { messages, type Detail, type Room, type Step } from "./rooms";
 
 export const live = () => process.env.CHAT_MODE === "claude";
 export class BudgetExceeded extends Error {}
@@ -66,10 +68,21 @@ async function count(
   };
 }
 
+// Play settings of a work, frozen when its room opens.
+export type Settings = {
+  stats: Slot[];
+  emotions: string[];
+  media: { name: string; when: string }[];
+  sounds?: { name: string; kind: "음악" | "효과음"; when: string }[];
+  effects?: boolean;
+  minimal: boolean;
+  dice: { min: number; max: number } | null;
+};
 export type PrivateContext = {
   prompt: string;
   lorebook: Lore;
-  events: Lore;
+  events: (Lore[number] & { effects?: Effect[] })[];
+  settings?: Settings | Record<string, never>;
   cast_data: { name: string; description: string }[];
 };
 export async function fitLore(
@@ -111,6 +124,7 @@ export async function context(
   scope?: Scope,
   slots?: Map<string, string>,
   version: import("./stylePolicy").ProseVersion = 65,
+  state: { values: Values; dice: number | null } = { values: {}, dice: null },
 ) {
   const selected = references.slice();
   const budget = limit(process.env.CHAT_INPUT_TOKENS, 40000, 100000);
@@ -169,13 +183,27 @@ export async function context(
     .slice(1)
     .filter((c) => history.some((line) => line.includes(c.name)))
     .slice(0, 3);
-  const event = activate(data?.events ?? [], relationship, text, rows)[0]
-    ?.content;
+  const settings = data?.settings?.stats
+    ? (data.settings as Settings)
+    : undefined;
+  const { values } = state;
+  // A speaker never sees a value that names something it must not know.
+  const stats = (settings?.stats ?? []).filter(
+    (s) => !scope?.denied(label(s) + " " + (values[s.id] ?? "")),
+  );
+  const event = activate(
+    data?.events ?? [],
+    relationship,
+    text,
+    rows,
+    values,
+  )[0];
   const entries = activate(
     room.opening && data ? data.lorebook : room.lorebook,
     relationship,
     text,
     rows,
+    values,
   );
   const lore = await fitLore(
     scope
@@ -186,12 +214,15 @@ export async function context(
   );
   const opening =
     !compact && cast.length && room.opening
-      ? { prologue: room.opening.prologue, scene: room.opening.scenario.scene }
+      ? {
+          prologue: room.opening.prologue && spoken(room.opening.prologue),
+          scene: room.opening.scenario.scene,
+        }
       : undefined;
   const fixed =
     (extra ? extra + "\n" : "") +
     instruction +
-    (room.story ? direction : "") +
+    (room.story ? (settings ? "\n#형식 " + script(settings) : direction) : "") +
     (sceneGuide
       ? version === 65
         ? style65
@@ -252,7 +283,15 @@ export async function context(
           lore: lore.length ? lore : undefined,
           facts: facts.length ? facts : undefined,
           supporting: supporting.length ? supporting : undefined,
-          event,
+          event: event?.content,
+          stats: stats.length
+            ? stats.map((s) => ({
+                name: label(s),
+                value: values[s.id] ?? null,
+                unit: s.unit || undefined,
+              }))
+            : undefined,
+          dice: state.dice ?? undefined,
           input: text,
         }),
       },
@@ -311,7 +350,24 @@ export async function context(
   return {
     system,
     messages: prompt,
-    data: { relationship, lore, facts },
+    data: { relationship, lore, facts, event },
+    used: (entries: { key: string }[]): Detail["lore"] =>
+      entries.map(({ key }) => {
+        const words =
+          [...(data?.lorebook ?? []), ...(data?.events ?? [])].find(
+            (e) => e.key === key,
+          )?.keywords ?? [];
+        return {
+          key,
+          word: trigger(words, [
+            text,
+            ...rows
+              .slice(-5)
+              .reverse()
+              .flatMap((r) => [r.question, r.answer]),
+          ]),
+        };
+      }),
     metrics: {
       ...measured,
       compact: compact?.stats(),
