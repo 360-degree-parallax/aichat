@@ -1,3 +1,4 @@
+import { writer } from "../../../lib/originals";
 import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
 import { lock, type Tx } from "../../../lib/rooms";
@@ -32,7 +33,7 @@ import {
 } from "../../../lib/character";
 const status = (n: number) => new Response(null, { status: n });
 async function handleGET(req: Request) {
-  const user = await owner(req);
+  const user = req.method === "GET" ? await owner(req) : await writer(req);
   if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
@@ -51,7 +52,7 @@ async function handleGET(req: Request) {
   return Response.json({ characters });
 }
 async function handlePOST(req: Request) {
-  const user = await owner(req);
+  const user = req.method === "GET" ? await owner(req) : await writer(req);
   if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
@@ -78,7 +79,7 @@ const update = identity.extend({
     .refine((v) => Object.keys(v).length > 0),
 });
 async function modify(req: Request) {
-  const user = await owner(req);
+  const user = req.method === "GET" ? await owner(req) : await writer(req);
   if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);

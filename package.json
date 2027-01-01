@@ -21,7 +21,10 @@
     "backup:health": "node scripts/backup.mjs health",
     "integrity:check": "node scripts/backup.mjs check",
     "load:test": "node scripts/load.mjs",
-    "monitor": "node --env-file-if-exists=.env.local scripts/monitor.mjs"
+    "monitor": "node --env-file-if-exists=.env.local scripts/monitor.mjs",
+    "e2e:local": "node scripts/e2e.mjs",
+    "e2e:staging": "node scripts/staging.mjs",
+    "start:container": "next start --hostname 0.0.0.0"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.150",

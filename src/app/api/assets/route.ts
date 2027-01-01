@@ -1,3 +1,4 @@
+import { writer } from "../../../lib/originals";
 import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
 import sharp from "sharp";
@@ -22,7 +23,7 @@ const upload = labels.extend({
 });
 const identity = z.strictObject({ id: z.uuid().toLowerCase() });
 async function handleGET(req: Request) {
-  const user = await owner(req);
+  const user = req.method === "GET" ? await owner(req) : await writer(req);
   if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
@@ -90,7 +91,7 @@ async function convert(req: Request) {
   };
 }
 async function handlePOST(req: Request) {
-  const user = await owner(req);
+  const user = req.method === "GET" ? await owner(req) : await writer(req);
   if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
@@ -109,7 +110,7 @@ async function handlePOST(req: Request) {
   return Response.json(item, { status: 201 });
 }
 async function handlePATCH(req: Request) {
-  const user = await owner(req);
+  const user = req.method === "GET" ? await owner(req) : await writer(req);
   if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
@@ -125,7 +126,7 @@ async function handlePATCH(req: Request) {
   return item ? Response.json(item) : status(404);
 }
 async function handleDELETE(req: Request) {
-  const user = await owner(req);
+  const user = req.method === "GET" ? await owner(req) : await writer(req);
   if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);

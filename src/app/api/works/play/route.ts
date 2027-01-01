@@ -1,3 +1,5 @@
+import { writer, catalog } from "../../../../lib/originals";
+import { tiers } from "../../../../lib/plot";
 import { protectedRoute } from "../../../../lib/security";
 import { gatePolicy } from "../../../../lib/safety";
 import { summaryEvery } from "../../../../lib/rooms";
@@ -18,6 +20,7 @@ import { lookOf, named } from "../../../../lib/script";
 import { shown } from "../../../../lib/rooms";
 import { initial, slots } from "../../../../lib/stats";
 const input = identity.extend({
+  tier: tiers.optional(),
   summaryEvery: summaryEvery.default(defaultInterval),
   personaId: z.uuid().optional(),
   // A name for this story only, used without saving a persona.
@@ -35,13 +38,18 @@ async function handlePOST(req: Request) {
   if (!parsed.success) return status(400);
   const { id, version, preview, start, personaId, name } = parsed.data;
   if (personaId && name) return status(400);
+  if (preview) {
+    const allowed = await writer(req);
+    if (allowed instanceof Response) return allowed;
+    if (!allowed) return status(401);
+  }
   const persona = personaId ? await personaText(user, personaId) : (name ?? "");
   if (persona === null) return status(404);
   return database().transaction(async (tx) => {
     const [work] = await tx.execute<{ version: number; content: Draft }>(
       preview
         ? sql`select version,draft as content from works where owner_id=${user} and id=${id} for share`
-        : sql`select e.version,e.content from works w join editions e on w.id=e.work_id and w.published=e.version where w.id=${id} and not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id) for share of w`,
+        : sql`select e.version,e.content from works w join editions e on w.id=e.work_id and w.published=e.version where w.id=${id} and ${catalog(sql`w.owner_id`)} and not w.suspended and not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id) for share of w`,
     );
     if (!work) return status(404);
     if (work.version !== version) return status(409);
@@ -56,7 +64,9 @@ async function handlePOST(req: Request) {
     if (!scenario) return status(400);
     const player = persona.split("\n")[0].trim() || "당신";
     const fill = (text: string) => named(text ?? "", player);
+    if (!d.plot && parsed.data.tier) return status(400);
     const opening = {
+      ...(d.plot ? { tier: parsed.data.tier ?? "standard" } : {}),
       workId: id,
       version,
       preview,
@@ -99,11 +109,11 @@ async function handlePOST(req: Request) {
         scene: opening.scenario.scene,
       });
     const [chat] = await tx.execute(
-      sql`insert into chats(owner_id,summary_every,persona,title,story,character_card,opening,visuals,initial_stats,media) values(${user},${parsed.data.summaryEvery},${persona},${d.title},true,${card},${JSON.stringify(opening)}::jsonb,${JSON.stringify(lookOf(d))}::jsonb,${JSON.stringify(initial(tracked))}::jsonb,${JSON.stringify(pictures(d).all)}::jsonb) returning id`,
+      sql`insert into chats(owner_id,summary_every,persona,title,story,character_card,opening,visuals,initial_stats,media) values(${user},${parsed.data.summaryEvery},${persona},${d.title},true,${d.plot ? d.cast[0].name : card},${JSON.stringify(opening)}::jsonb,${JSON.stringify(lookOf(d))}::jsonb,${JSON.stringify(initial(tracked))}::jsonb,${JSON.stringify(pictures(d).all)}::jsonb) returning id`,
     );
 
     await tx.execute(
-      sql`insert into chat_secrets(chat_id,prompt,lorebook,events,cast_data,settings) values(${chat.id},${JSON.stringify({ secretPrompt: fill(d.secretPrompt), style: fill(d.style), examples: d.examples, world: fill(d.world), lead: cast[0] })},${conditional(d.lorebook)}::jsonb,${conditional(d.events)}::jsonb,${JSON.stringify(cast)}::jsonb,${JSON.stringify(d.stats || d.ai || d.emotions?.length ? settings : {})}::jsonb)`,
+      sql`insert into chat_secrets(chat_id,prompt,lorebook,events,cast_data,settings) values(${chat.id},${JSON.stringify({ plot: d.plot, secretPrompt: fill(d.secretPrompt), style: fill(d.style), examples: d.examples, world: fill(d.world), lead: cast[0] })},${conditional(d.lorebook)}::jsonb,${conditional(d.events)}::jsonb,${JSON.stringify(cast)}::jsonb,${JSON.stringify(d.stats || d.ai || d.emotions?.length ? settings : {})}::jsonb)`,
     );
     return Response.json({ ...chat, opening: shown(opening) }, { status: 201 });
   });

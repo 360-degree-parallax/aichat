@@ -1,3 +1,5 @@
+import { modes } from "./plot";
+import { catalog } from "./originals";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { database } from "./history";
@@ -58,13 +60,16 @@ export async function discover(user: string, params: URLSearchParams) {
   const { shelf, offset, rookie } = d;
   // Growth always compares two weeks.
   const span = spans[sort === "played" ? d.period : "week"];
-  const rows = await database().execute<{ total: number }>(sql`with taste as (
+  const rows = await database().execute<{
+    total: number;
+    directed: boolean;
+  }>(sql`with taste as (
  select distinct w.id,t as tag from works w join editions e on e.work_id=w.id and e.version=w.published
  cross join lateral jsonb_array_elements_text(coalesce(e.content->'tags','[]')) t
  where ${sort === "foryou"} and (w.id in (select work_id from marks where reader=${user})
  or w.id::text in (select lower(opening->>'workId') from chats where owner_id=${user} and opening->>'preview'='false'))
  ),cards as (
- select w.id,(select nickname from profiles where id=w.owner_id) as nickname,w.owner_id as author,w.owner_id=${user} as mine,e.version,e.summary,e.created_at,e.content->>'title' as title,e.content->>'intro' as intro,
+ select w.id,e.content ? 'plot' as directed,(select nickname from profiles where id=w.owner_id) as nickname,w.owner_id as author,w.owner_id=${user} as mine,e.version,e.summary,e.created_at,e.content->>'title' as title,e.content->>'intro' as intro,
  e.content->>'cover' as cover,coalesce(e.content->'direction'->>'view','vn') as view,e.assets as images,e.places,
  coalesce((e.content->>'exclusive')::boolean,false) as exclusive,
  coalesce(e.content->>'genre','') as genre,coalesce(e.content->'tags','[]') as tags,
@@ -86,7 +91,7 @@ export async function discover(user: string, params: URLSearchParams) {
  count(*) filter(where t.created_at>=now()-interval '14 days' and t.created_at<now()-interval '7 days')::int as before
  from chats c join chat_turns t on t.chat_id=c.id and t.status='complete'
  where lower(c.opening->>'workId')=w.id::text and c.opening->>'preview'='false') p
- where not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id)
+ where ${catalog(sql`w.owner_id`)} and not w.suspended and not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id)
  ) select *,count(*) over()::int as total from cards where true
  ${id ? sql`and id=${id}` : sql``}
  ${
@@ -108,7 +113,10 @@ export async function discover(user: string, params: URLSearchParams) {
  ${sort === "rising" ? sql`and playing>before` : sql``}
  ${sort === "foryou" ? sql`and fit>0 and not mine` : sql``}
  order by ${orders[sort]} created_at desc,id limit 30 offset ${offset}`);
-  const works = rows.map(({ total: _, ...w }) => w);
+  const works = rows.map(({ total: _, ...w }) => ({
+    ...w,
+    tiers: w.directed ? modes : undefined,
+  }));
   return Response.json({ works, total: rows[0]?.total ?? 0 });
 }
 // Writers with something to read. Without a name to look for, one writer's page.
@@ -122,7 +130,7 @@ export async function writers(user: string, params: URLSearchParams) {
   if (!parsed.success) return status(400);
   const d = parsed.data;
   const db = database();
-  const live = sql`not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id) and w.published is not null`;
+  const live = sql`${catalog(sql`w.owner_id`)} and not w.suspended and not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id) and w.published is not null`;
   if ("q" in d)
     return Response.json({
       writers:
@@ -146,7 +154,7 @@ export async function writers(user: string, params: URLSearchParams) {
 // What a work's page shows before anyone plays. Settings for the AI stay out.
 export async function introduce(user: string, id: string) {
   const [row] = await database().execute<{ version: number; content: Draft }>(
-    sql`select e.version,e.content from works w join editions e on e.work_id=w.id and e.version=w.published where w.id=${id} and not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id)`,
+    sql`select e.version,e.content from works w join editions e on e.work_id=w.id and e.version=w.published where w.id=${id} and ${catalog(sql`w.owner_id`)} and not w.suspended and not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id)`,
   );
   if (!row) return status(404);
   const { cast, media, cover } = row.content;
@@ -170,7 +178,7 @@ export async function introduce(user: string, id: string) {
 // Ways into the catalog, counted over what is published right now.
 export async function topics(user: string, q = "") {
   const live = sql`from works w join editions e on e.work_id=w.id and e.version=w.published`;
-  const open = sql`not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id)`;
+  const open = sql`${catalog(sql`w.owner_id`)} and not w.suspended and not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id)`;
   const db = database();
   const places = await db.execute(
     sql`select p->>'name' as name,min(p->>'asset') as asset,count(distinct w.id)::int as n ${live} cross join lateral jsonb_array_elements(e.places) p where ${open} group by 1 order by n desc,name limit 8`,

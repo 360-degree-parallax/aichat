@@ -1,3 +1,4 @@
+import { writer } from "../../../lib/originals";
 import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
 import { usage, leadText } from "../../../lib/budget";
@@ -20,7 +21,10 @@ import {
 } from "../../../lib/studio";
 
 async function handleGET(req: Request) {
-  const user = await owner(req);
+  const user =
+    new URL(req.url).searchParams.get("scope") === "public"
+      ? await owner(req)
+      : await writer(req);
   if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
@@ -54,13 +58,18 @@ async function handleGET(req: Request) {
 }
 
 async function handlePOST(req: Request) {
-  const user = await owner(req);
+  const user = await writer(req);
   if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
   const data = draft.safeParse(await req.json().catch(() => null));
   if (!data.success) return status(400);
+  if (data.data.plot) {
+    const grant = await writer(req, true);
+    if (grant instanceof Response) return grant;
+    if (!grant) return status(401);
+  }
   return database().transaction(async (tx) => {
     await lock(tx, user);
     if (!(await owned(tx, user, data.data))) return status(400);
@@ -97,7 +106,7 @@ const action = z.union([
   }),
 ]);
 async function modify(req: Request) {
-  const user = await owner(req);
+  const user = await writer(req);
   if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
@@ -110,6 +119,11 @@ async function modify(req: Request) {
   ).safeParse(body);
   if (!parsed.success) return status(400);
   const data = parsed.data;
+  if (data.action === "save" && data.draft.plot) {
+    const grant = await writer(req, true);
+    if (grant instanceof Response) return grant;
+    if (!grant) return status(401);
+  }
   const { id, version } = data;
   return database().transaction(async (tx) => {
     await lock(tx, user);

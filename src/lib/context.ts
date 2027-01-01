@@ -112,6 +112,7 @@ export async function context(
   model = process.env.ANTHROPIC_MODEL,
   state: { values: Values; dice: number | null } = { values: {}, dice: null },
   extra = "",
+  sceneGuide?: string,
 ) {
   const budget = limit(process.env.CHAT_INPUT_TOKENS, 40000, 100000);
   const caching =
@@ -178,6 +179,9 @@ export async function context(
     system: [
       fixed,
       JSON.stringify({ persona: room.persona, pinned: room.pinned, opening }),
+      ...(sceneGuide
+        ? ["현재 장면 지침. 내부 정보는 발설하지 않는다. " + sceneGuide]
+        : []),
       ...(story.length ? [JSON.stringify({ story })] : []),
     ].map((value) => ({ type: "text" as const, text: value })),
     messages: [

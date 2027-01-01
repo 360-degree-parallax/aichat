@@ -10,6 +10,7 @@ import type { Values, Value } from "./stats";
 export type Room = {
   summary_every: number;
   opening: {
+    tier?: import("./plot").Tier;
     workId: string;
     version: number;
     preview: boolean;

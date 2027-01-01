@@ -1,3 +1,4 @@
+import { writer } from "../../../lib/originals";
 import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
 import { z } from "zod";
@@ -30,7 +31,7 @@ const preview = z
   })
   .refine((v) => !!v.characterId !== !!v.workId);
 async function handlePOST(req: Request) {
-  const user = await owner(req);
+  const user = await writer(req);
   if (user instanceof Response) return user;
   if (!user) return new Response(null, { status: 401 });
   const deniedByPolicy = await gatePolicy(user);

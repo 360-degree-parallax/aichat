@@ -1,3 +1,4 @@
+import { plot } from "./plot";
 import { creative, prose, usage, lengthOf, leadText } from "./budget";
 import { entry } from "./character";
 import { models } from "./models";
@@ -68,6 +69,7 @@ export const draft = z
       .transform((tags) => [...new Set(tags)]),
     cover: asset.optional(),
     exclusive: z.boolean().optional(),
+    plot: plot.optional(),
     ...creative,
     lorebook: z.array(item).max(50).default([]),
     events: z.array(event).max(50).default([]),
@@ -145,6 +147,18 @@ const repeated = (names: string[]) =>
   names.length;
 export function problems(d: Draft) {
   const errors: string[] = [];
+  const names = new Set(d.cast.map((c) => c.name));
+  if (
+    d.plot &&
+    (d.plot.starts.length !== d.starts.length ||
+      d.plot.scenes.some(
+        (s) =>
+          !names.has(s.speaker) ||
+          s.bonds.some((b) => !names.has(b.who)) ||
+          s.memories.some((m) => !names.has(m.who)),
+      ))
+  )
+    errors.push("plot");
   if (
     !d.world &&
     !leadText(d.cast[0]) &&

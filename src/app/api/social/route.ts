@@ -1,3 +1,4 @@
+import { catalog } from "../../../lib/originals";
 import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
 import { lockPair } from "../../../lib/rooms";
@@ -51,7 +52,7 @@ async function handleGET(req: Request) {
   }[sort];
   const feedback = await database()
     .execute(sql`select f.id,f.reader as author,(select nickname from profiles where id=f.reader) as nickname,f.body,f.rating,f.created_at,f.reader=${user} as mine,f.reader=w.owner_id as writer
- from feedback f join works w on w.id=f.work_id where not blocked(f.reader,${user}) and not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id) and w.published is not null and w.id=${workId}
+ from feedback f join works w on w.id=f.work_id where not blocked(f.reader,${user}) and ${catalog(sql`w.owner_id`)} and not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id) and w.published is not null and w.id=${workId}
  order by ${order} f.created_at desc,f.id limit 30 offset ${offset}`);
   return Response.json({ feedback });
 }
@@ -70,7 +71,7 @@ async function handlePOST(req: Request) {
       if (d.author.toLowerCase() === user) return status(400);
       await lockPair(tx, user, d.author);
       const [author] = await tx.execute(
-        sql`select id from works where owner_id=${d.author} and not blocked(owner_id,${user}) and not work_hidden(${user},id) and published is not null limit 1 for share`,
+        sql`select id from works where owner_id=${d.author} and ${catalog(sql`owner_id`)} and not blocked(owner_id,${user}) and not work_hidden(${user},id) and published is not null limit 1 for share`,
       );
       if (!author) return status(404);
       await tx.execute(
@@ -80,7 +81,7 @@ async function handlePOST(req: Request) {
     }
     const id = d.workId;
     const [item] = await tx.execute(
-      sql`select owner_id,published from works where not blocked(owner_id,${user}) and not work_hidden(${user},id) and id=${id} and published is not null for share`,
+      sql`select owner_id,published from works where ${catalog(sql`owner_id`)} and not blocked(owner_id,${user}) and not work_hidden(${user},id) and id=${id} and published is not null for share`,
     );
     if (!item) return status(404);
     if (item.owner_id === user && (d.kind === "like" || d.kind === "review"))
