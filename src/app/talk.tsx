@@ -53,10 +53,23 @@ export type Chat = {
   // Rooms with a written plot choose the model by themselves.
   tier?: string;
   progress?: {
+    receipt?: string;
+    offer?: { title: string; phase: string; feature: string };
+    revision?: number;
     ended: boolean;
     story?: { ending?: string };
     world?: Agenda & {
-      challenge?: { active?: string; moves?: { command: string }[] };
+      challenge?: {
+        fighters?: {
+          id: string;
+          level: number;
+          current: number;
+          next: number | null;
+        }[];
+        gains?: { id: string; xp: number; levels: number }[];
+        active?: string;
+        moves?: { command: string }[];
+      };
     };
   };
   prices: { id: string; name: string; price: number }[];
@@ -270,6 +283,7 @@ export function useTalk<S = undefined>({
     text?: string;
     choice?: number;
     regenerate?: true;
+    free?: true;
   }) {
     if (busy) return;
     const controller = new AbortController();
@@ -289,6 +303,29 @@ export function useTalk<S = undefined>({
         now = made.chat;
         setRoom({ id, source: made.source });
         setChat(now);
+      }
+      const revision = now!.progress?.revision ?? 0;
+      const exact = input.text?.trim();
+      if (
+        input.free ||
+        (exact &&
+          now!.room.head &&
+          now!.progress?.world?.freeCommands?.includes(exact))
+      ) {
+        input = { free: true, text: exact };
+        sent = true;
+        await call("chat", "POST", {
+          ...input,
+          chatId: id,
+          requestId: crypto.randomUUID(),
+          expectedHead: now!.room.head,
+          expectedPrice: 0,
+          revision,
+        });
+        setChat(await read(id, model));
+        if (exact === text.trim()) setText("");
+        onSaved?.();
+        return;
       }
       const expected = input.regenerate
         ? now!.regeneratePrice!
@@ -327,6 +364,7 @@ export function useTalk<S = undefined>({
           requestId: crypto.randomUUID(),
           expectedHead: now!.room.head,
           expectedPrice: fresh,
+          revision,
           ...(now!.tier ? {} : { model: now!.model }),
         },
         controller.signal,
@@ -357,7 +395,7 @@ export function useTalk<S = undefined>({
       setLive(null);
       setAt(Infinity);
       if (id && sent) {
-        if (input.text) setText(input.text);
+        if (input.text && !input.free) setText(input.text);
         // The stream may have been saved even if the connection dropped.
         const next = await read(id, model).catch(() => null);
         if (next && abort.current === controller) setChat(next);
@@ -421,7 +459,46 @@ export function today(
   chat: (Pick<Chat, "progress"> & { reader: { turns: unknown[] } }) | null,
 ) {
   const now = chat?.progress?.world;
-  if (!now?.timetable) return {};
+  if (!now) return {};
+  const fighters = now.challenge?.fighters?.map((f) => {
+    const gain = now.challenge?.gains?.find((g) => g.id === f.id);
+    return (
+      (f.id === "player" ? "나" : f.id) +
+      " · Lv." +
+      f.level +
+      " · " +
+      (f.next ? "EXP " + f.current + "/" + f.next : "MAX") +
+      (gain?.xp
+        ? " (+" + gain.xp + (gain.levels ? ", 레벨 상승" : "") + ")"
+        : "")
+    );
+  });
+  const receipt = chat?.progress?.receipt;
+  const offer = chat?.progress?.ended ? undefined : chat?.progress?.offer;
+  const hud = now.dispatch;
+  const bars =
+    now.bars ??
+    (hud?.scoreName && hud.fundsName
+      ? [
+          { name: "잔여일", unit: "일", value: hud.remaining },
+          { name: hud.scoreName, unit: "점", value: hud.score },
+          { name: hud.fundsName, unit: "G", value: hud.funds },
+        ]
+      : []);
+  if (!now.timetable)
+    return {
+      fighters,
+      passing: now.challenge?.active
+        ? now.challenge.moves?.map((m) => m.command)
+        : undefined,
+      bars,
+      receipt,
+      offer,
+      standalone:
+        chat?.reader.turns.length && !chat.progress?.ended
+          ? now.freeCommands
+          : undefined,
+    };
   const weekday = now.calendar && "월화수목금토일"[now.calendar.weekday - 1];
   const day =
     "DAY " +
@@ -429,11 +506,18 @@ export function today(
     (weekday ? " (" + weekday + ")" : "") +
     " · " +
     now.timetable.title;
-  if (!chat!.reader.turns.length || chat!.progress!.ended) return { day };
+
+  if (!chat!.reader.turns.length || chat!.progress!.ended)
+    return { day, bars, fighters, receipt };
   // A fight stops the clock, so only its own moves are offered.
   return now.challenge?.active
-    ? { day, passing: now.challenge.moves?.map((m) => m.command) }
-    : { day, agenda: now };
+    ? {
+        day,
+        bars,
+        fighters,
+        passing: now.challenge.moves?.map((m) => m.command),
+      }
+    : { day, bars, fighters, receipt, offer, agenda: now };
 }
 export type Common = {
   frames: Shown[];
@@ -447,10 +531,15 @@ export type Common = {
   meters: Meter[];
   choices: string[];
   // The plans of a story that runs by the day.
+  bars?: Agenda["bars"];
+  standalone?: string[];
   agenda?: Agenda;
   // Moves of a fight, while the day waits.
+  fighters?: string[];
+  receipt?: string;
+  offer?: { title: string; phase: string; feature: string };
   passing?: string[];
-  onPass?: (command: string) => void;
+  onPass?: (command: string, free?: true) => void;
   gains: Gain[];
   // The studio preview stays silent until it is really played.
   quiet?: boolean;
@@ -1359,7 +1448,27 @@ export function Book(p: Common) {
           </button>
         </div>
         <Gauges
-          meters={p.meters}
+          meters={
+            p.bars?.length
+              ? [
+                  ...p.bars.map((b, i): Meter => ({
+                    ...b,
+                    id: "game-" + i,
+                    who: null,
+                    type: "number",
+                    min: null,
+                    max: null,
+                    visible: true,
+                    pinned: i,
+                    lead: false,
+                  })),
+                  ...p.meters.map((m) => ({
+                    ...m,
+                    pinned: m.pinned < 0 ? -1 : m.pinned + 3,
+                  })),
+                ]
+              : p.meters
+          }
           speaker={leaf?.lines.findLast((f) => f.portrait)?.speaker}
           gains={p.gains}
           open={open}
@@ -1527,6 +1636,55 @@ export function Book(p: Common) {
                         {(own === leaf.turn || !p.choices.length) && (
                           <Composer {...p} dark />
                         )}
+                        {p.receipt && (
+                          <p
+                            role="status"
+                            className="rounded-lg bg-black/70 p-2 text-center text-sm text-white"
+                          >
+                            {p.receipt}
+                          </p>
+                        )}
+                        {p.offer && (
+                          <div className="rounded-lg bg-black/50 p-2 text-center text-sm text-white">
+                            <p>
+                              {p.offer.feature} · {p.offer.title}
+                            </p>
+                            {(p.offer.phase === "제안"
+                              ? ["제안 수락", "제안 거절"]
+                              : ["진행 포기"]
+                            ).map((s) => (
+                              <button
+                                type="button"
+                                key={s}
+                                disabled={p.busy}
+                                className="min-h-10 px-3"
+                                onClick={() => p.onPass?.(s)}
+                              >
+                                {s}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {!!p.fighters?.length && (
+                          <div
+                            className="max-h-24 overflow-auto rounded-lg bg-black/50 px-3 py-2 text-center text-sm text-white"
+                            aria-live="polite"
+                          >
+                            {p.fighters.map((f) => (
+                              <p key={f}>{f}</p>
+                            ))}
+                          </div>
+                        )}
+                        {p.standalone?.map((c) => (
+                          <button
+                            key={c}
+                            disabled={p.busy}
+                            className="mood-choice"
+                            onClick={() => p.onPass?.(c, true)}
+                          >
+                            {c} · 무료
+                          </button>
+                        ))}
                         {p.agenda && (
                           <div className="px-2">
                             <button
@@ -1577,8 +1735,9 @@ export function Book(p: Common) {
               over={story}
               busy={p.busy}
               onPick={(command) => {
-                fold();
-                p.onPass?.(command);
+                const free = p.agenda?.freeCommands?.includes(command);
+                if (!free) fold();
+                p.onPass?.(command, free ? true : undefined);
               }}
               onWeek={(from) => unfold("week", from)}
               onClose={fold}
@@ -1634,6 +1793,7 @@ export function Book(p: Common) {
         )}
         {!p.busy && (end || panel) && p.price > 0 && !p.finish && (
           <span className="absolute right-7 text-[12px] opacity-80">
+            {panel && "AI 응답 "}
             {p.price}크레딧
           </span>
         )}

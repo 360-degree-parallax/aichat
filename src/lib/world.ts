@@ -18,6 +18,10 @@ import {
 import { calendar, schedule, validCalendar } from "./calendar";
 import { allowed } from "./bonds";
 import { condition, effect, type Values } from "./stats";
+import { modules, indicators, validModules, automate } from "./modules";
+import { dispatch, dispatcher } from "./dispatch";
+import { autonomy, features } from "./autonomy";
+import { roll } from "./narrative";
 import { z } from "zod";
 
 const name = z
@@ -42,6 +46,17 @@ const change = z.union([
   z.strictObject({ id: name, add: number }),
 ]);
 const rule = z.strictObject({
+  freeAction: z.boolean().optional(),
+  openingChoice: z.int().min(0).max(2).optional(),
+  alias: z.string().trim().min(1).max(200).optional(),
+  fromDay: z.int().min(1).optional(),
+  toDay: z.int().min(1).optional(),
+  once: z.boolean().optional(),
+  daily: z.boolean().optional(),
+  minimum: z
+    .array(z.strictObject({ id: name, value: number }))
+    .max(8)
+    .optional(),
   // Affection and other stats of the work, by id.
   stats: z.array(condition).max(5).optional(),
   challenge,
@@ -95,6 +110,50 @@ const beat = z.strictObject({
   changes: rule.shape.changes,
 });
 export const world = z.strictObject({
+  autonomy: autonomy.optional(),
+  npcTurnMinutes: z.int().min(0).max(1440).optional(),
+  npcGoals: z
+    .array(
+      z.strictObject({
+        actor: name,
+        goal: name,
+        activity: name,
+        place: name,
+        minute: z.int().min(0).max(1439).default(540),
+        priority: z.int().min(0).max(100).default(0),
+        workDays: z.int().min(1).max(365).default(1),
+        repeatDays: z.int().min(0).max(365).default(0),
+        afterFeature: z.enum(features).optional(),
+        waitDays: z.int().min(0).max(365).default(0),
+        when: rule.shape.when,
+        changes: rule.shape.changes,
+      }),
+    )
+    .max(128)
+    .optional(),
+  incidents: z
+    .strictObject({
+      chance: z.int().min(0).max(100).default(20),
+      cooldownDays: z.int().min(0).max(365).default(2),
+      pool: z
+        .array(
+          z.strictObject({
+            id: name,
+            at: name.optional(),
+            actor: name.optional(),
+            action: name.optional(),
+            fromDay: z.int().positive().default(1),
+            toDay: z.int().positive().optional(),
+            when: rule.shape.when,
+          }),
+        )
+        .min(1)
+        .max(64),
+    })
+    .optional(),
+  modules: modules.optional(),
+  indicators: indicators.optional(),
+  dispatch: dispatch.optional(),
   combat: combat.optional(),
   growth: growth.optional(),
   timetable: timetable.optional(),
@@ -135,6 +194,63 @@ export function validWorld(w: World, scenes: Set<string>) {
   const places = new Set(w.places);
   const actors = new Set(w.actors.map((a) => a.id));
   const vars = new Map(w.variables.map((v) => [v.id, v]));
+  const policies = w.autonomy ?? [];
+  const goals = w.npcGoals ?? [];
+  if (
+    new Set(goals.map((g) => JSON.stringify([g.actor, g.goal]))).size !==
+      goals.length ||
+    goals.some(
+      (g) =>
+        !actors.has(g.actor) ||
+        !places.has(g.place) ||
+        (g.afterFeature &&
+          !policies.some(
+            (p) => p.feature === g.afterFeature && p.mode !== "작가 지정",
+          )) ||
+        g.when.some(
+          (c) => !vars.has(c.id) || !valid(vars.get(c.id)!, c.equals),
+        ) ||
+        new Set(g.changes.map((c) => c.id)).size !== g.changes.length ||
+        g.changes.some(
+          (c) =>
+            !vars.has(c.id) ||
+            ("add" in c
+              ? typeof vars.get(c.id)!.initial !== "number"
+              : !valid(vars.get(c.id)!, c.set)),
+        ),
+    )
+  )
+    return false;
+  if (
+    new Set(policies.map((x) => x.feature)).size !== policies.length ||
+    policies.some(
+      (x) =>
+        (x.feature === "전투" && x.mode !== "작가 지정" && !w.combat) ||
+        (!!x.affinityDelta && !x.actor) ||
+        (x.rewardItem &&
+          !w.inventory?.items.some(
+            (i) => i.id === x.rewardItem && (!i.unique || x.rewardCount === 1),
+          )) ||
+        (x.followFeature &&
+          !policies.some(
+            (y) => y.feature === x.followFeature && y.mode === "AI 자율",
+          )) ||
+        (x.followTitle &&
+          (!x.followFeature ||
+            x.followFeature === "전투" ||
+            policies.some(
+              (y) => y.feature === x.followFeature && y.condition,
+            ))) ||
+        (x.at && !places.has(x.at)) ||
+        (x.actor && !w.actors.some((a) => a.id === x.actor && !a.hidden)) ||
+        x.fromDay > (x.toDay ?? Infinity) ||
+        x.when.some(
+          (g) => !vars.has(g.id) || !valid(vars.get(g.id)!, g.equals),
+        ),
+    )
+  )
+    return false;
+
   if (
     w.timetable &&
     (!w.calendar ||
@@ -151,6 +267,124 @@ export function validWorld(w: World, scenes: Set<string>) {
         places,
         new Set(w.rules.flatMap((r) => (r.command ? [r.command] : []))),
         (id, x) => vars.has(id) && valid(vars.get(id)!, x),
+      ))
+  )
+    return false;
+  if (
+    !validModules(
+      w.modules ?? [],
+      w.indicators ?? [],
+      vars,
+      places,
+      new Set(w.rules.flatMap((r) => (r.command ? [r.command] : []))),
+    )
+  )
+    return false;
+  if (
+    w.rules.some(
+      (r) =>
+        r.freeAction &&
+        (!r.command ||
+          r.challenge ||
+          r.openingChoice !== undefined ||
+          w.rules.some((x) => x.command === r.command && !x.freeAction)),
+    )
+  )
+    return false;
+  const pool = w.incidents?.pool ?? [];
+  if (
+    new Set(pool.map((x) => x.id)).size !== pool.length ||
+    pool.some(
+      (x) =>
+        (x.at && !places.has(x.at)) ||
+        (x.actor && !w.actors.some((a) => a.id === x.actor && !a.hidden)) ||
+        (x.action && !w.rules.some((r) => r.command === x.action)) ||
+        x.fromDay > (x.toDay ?? Infinity) ||
+        x.when.some(
+          (g) => !vars.has(g.id) || !valid(vars.get(g.id)!, g.equals),
+        ),
+    )
+  )
+    return false;
+  const book = w.dispatch;
+  const numeric = (id: string) => {
+    const v = vars.get(id);
+    return (
+      v &&
+      !v.hidden &&
+      typeof v.initial === "number" &&
+      ["player", "world"].includes(v.owner)
+    );
+  };
+  const links = w.rules.flatMap((r) =>
+    r.openingChoice === undefined ? [] : [r.openingChoice],
+  );
+  if (
+    new Set(links).size !== links.length ||
+    w.rules.some((r) => r.openingChoice !== undefined && !r.command)
+  )
+    return false;
+  if (
+    book?.freeReplies &&
+    w.rules.some((r) =>
+      [r.alias, r.command].some(
+        (s) =>
+          s &&
+          /^(수락|거절|나중에|약속 취소|다음 날로 변경|연락 허용|사적 연락 중지) · /.test(
+            s,
+          ),
+      ),
+    )
+  )
+    return false;
+  const aliases = w.rules.flatMap((r) => (r.alias ? [r.alias] : []));
+  if (
+    new Set(aliases).size !== aliases.length ||
+    w.rules.some(
+      (r) =>
+        (r.alias &&
+          (!r.command || w.rules.some((x) => x.command === r.alias))) ||
+        r.minimum?.some((g) => !numeric(g.id)) ||
+        (r.fromDay ?? 1) > (r.toDay ?? Infinity),
+    )
+  )
+    return false;
+  if (
+    book?.startMinute !== undefined &&
+    (!w.timetable ||
+      book.startMinute < w.minute ||
+      book.startMinute >=
+        ((w.timetable.overrides?.find(
+          (o) => (o.from ?? 1) <= w.day && (o.to ?? Infinity) >= w.day,
+        )?.slots ?? w.timetable.slots)[1]?.minute ?? 1440))
+  )
+    return false;
+  if (
+    book &&
+    (!w.timetable ||
+      (book.reviewEvery && !book.score) ||
+      (book.score &&
+        (!numeric(book.score) ||
+          !valid(vars.get(book.score)!, 0) ||
+          book.score === book.funds)) ||
+      (book.funds && !numeric(book.funds)) ||
+      (book.visitFrom ?? 480) >= (book.visitUntil ?? 1260) ||
+      book.pass < book.partial ||
+      new Set(book.contacts.map((c) => c.id)).size !== book.contacts.length ||
+      book.contacts.some(
+        (c) =>
+          !w.actors.some((a) => a.id === c.actor && !a.hidden) ||
+          c.day > (c.until ?? book.days) ||
+          (c.at && !places.has(c.at)) ||
+          (c.trigger && !w.rules.some((r) => r.command === c.trigger)) ||
+          c.minimumFlags.some(
+            (id) => typeof vars.get(id)?.initial !== "boolean",
+          ) ||
+          c.minimum.some((g) => !numeric(g.id)) ||
+          c.rewards.some((g) => !numeric(g.id)) ||
+          (c.meeting &&
+            (!places.has(c.meeting.place) ||
+              (c.meeting.trust && !numeric(c.meeting.trust)))),
       ))
   )
     return false;
@@ -271,30 +505,214 @@ export function createWorld(
   seed = "preview",
   canAct: (cmd: string) => boolean = () => true,
 ) {
+  if (w.autonomy?.some((x) => x.feature === "전투" && x.mode !== "작가 지정")) {
+    const rules = [...w.rules];
+    for (const [kind, label] of Object.entries({
+      attack: "공격",
+      guard: "방어",
+      flee: "도주",
+      surrender: "항복",
+    })) {
+      if (
+        rules.some(
+          (r) =>
+            r.challenge?.kind === kind &&
+            !r.scene &&
+            !r.at &&
+            !r.when.length &&
+            (!r.challenge ||
+              r.challenge.kind !== "attack" ||
+              (!r.challenge.target && !r.challenge.mana)) &&
+            !r.stats &&
+            !r.present &&
+            !r.once &&
+            !r.daily &&
+            !r.minimum &&
+            !r.fromDay &&
+            !r.toDay &&
+            !r.needs &&
+            !r.requiresGrowth,
+        )
+      )
+        continue;
+      let command = label,
+        n = 0;
+      while (rules.some((r) => r.command === command || r.alias === command))
+        command = label + " " + ++n;
+      rules.push(rule.parse({ command, challenge: { kind } }));
+    }
+    w = { ...w, rules };
+  }
   let free = w.free ?? false;
   let scores: Values = {};
-  let clock = (w.day - 1) * 1440 + w.minute;
+  let clock = (w.day - 1) * 1440 + (w.dispatch?.startMinute ?? w.minute);
   const locations = new Map(w.actors.map((a) => [a.id, a.place]));
   locations.set("player", w.start);
   const training = w.growth
     ? develop(w.growth, seed, w.day, w.calendar!.epoch)
     : undefined;
-  const bag = w.inventory ? possessions(w.inventory, locations) : undefined;
+  const stock =
+    w.inventory ??
+    (w.autonomy?.some(
+      (p) => p.mode !== "작가 지정" && (p.cash || p.affinityDelta),
+    )
+      ? {
+          currency: "골드",
+          items: [],
+          stock: [],
+          wallets: [],
+          prices: [],
+          tastes: [],
+        }
+      : undefined);
+  const bag = stock ? possessions(stock, locations) : undefined;
   const judge =
     w.combat || w.rules.some((r) => r.challenge)
       ? referee(w.combat, seed, locations, bag, training)
       : undefined;
   const defs = new Map(w.variables.map((v) => [v.id, v]));
   const values = new Map(w.variables.map((v) => [v.id, v.initial]));
+  const auto = automate(w.modules ?? [], values, update);
+  const mail = w.dispatch
+    ? dispatcher(w.dispatch, locations, values, update)
+    : undefined;
+  const used = new Map<World["rules"][number], number>();
+  const aliases = new Map(
+    w.rules.filter((r) => r.alias).map((r) => [r.alias, r.command!]),
+  );
   const scheduleDay = w.timetable
     ? dayPlanner(w.timetable, w.calendar!.epoch, w.day, values)
     : undefined;
+  const completed = new Map<string, number>();
+  const activities = new Map<string, string>();
+  const goals = (w.npcGoals ?? [])
+    .map((g, index) => ({ g, id: index + 1, progress: 0, next: w.day }))
+    .sort((a, b) => b.g.priority - a.g.priority);
+  const minutes = [...new Set(goals.map(({ g }) => g.minute))].sort(
+    (a, b) => a - b,
+  );
+  const worked = new Map<string, number>();
+  const plans = new Map<string, number>();
+  function candidatesForNPC() {
+    if (!goals.length || judge?.active() || free) return [];
+    const choices = new Map<string, typeof goals>();
+    for (const task of goals) {
+      const { g, next } = task;
+      const day = Math.floor(clock / 1440) + 1;
+      const due =
+        day + Number(g.minute <= clock % 1440 || worked.get(g.actor) === day);
+      const start = g.afterFeature ? completed.get(g.afterFeature) : w.day;
+      if (
+        plans.has(g.actor) ||
+        start === undefined ||
+        due < next ||
+        due < start + g.waitDays ||
+        !g.when.every((c) => values.get(c.id) === c.equals)
+      )
+        continue;
+      const key = JSON.stringify([g.actor, g.minute]);
+      const list = choices.get(key) ?? [];
+      if (!list.length || list[0].g.priority === g.priority) list.push(task);
+      choices.set(key, list);
+    }
+    return [...choices.values()]
+      .filter((list) => list.length > 1)
+      .flatMap((list) =>
+        list.map(({ id, g }) => ({
+          id,
+          actor: g.actor,
+          goal: g.goal,
+          place: g.place,
+          activity: g.activity,
+          minute: g.minute,
+        })),
+      )
+      .slice(0, 12);
+  }
+  function planNPC(input: unknown) {
+    const choices = candidatesForNPC(),
+      accepted: number[] = [];
+    if (Array.isArray(input))
+      for (const id of input.slice(0, 6)) {
+        const choice = choices.find((c) => c.id === id);
+        if (choice && !plans.has(choice.actor)) {
+          plans.set(choice.actor, id);
+          accepted.push(id);
+        }
+      }
+    return { choices, accepted: accepted.length ? accepted : undefined };
+  }
+  // Evaluate all actors against the same pre-tick state, then commit in priority order.
+  function tick(time: number, reserved: Set<string>) {
+    if (judge?.active()) return;
+    const day = Math.floor(time / 1440) + 1;
+    const picked = goals
+      .filter((t) => t.g.minute === time % 1440)
+      .sort(
+        (a, b) =>
+          b.g.priority - a.g.priority ||
+          Number(plans.get(b.g.actor) === b.id) -
+            Number(plans.get(a.g.actor) === a.id),
+      )
+      .filter(({ g, next }) => {
+        if (
+          g.minute !== time % 1440 ||
+          day < next ||
+          reserved.has(g.actor) ||
+          worked.get(g.actor) === day
+        )
+          return false;
+        const start = g.afterFeature ? completed.get(g.afterFeature) : w.day;
+        if (
+          start === undefined ||
+          day < start + g.waitDays ||
+          !g.when.every((c) => values.get(c.id) === c.equals)
+        )
+          return false;
+        worked.set(g.actor, day);
+        return true;
+      });
+    for (const task of picked) {
+      const { g } = task;
+      plans.delete(g.actor);
+      locations.set(g.actor, g.place);
+      (agenda?.activities ?? activities).set(g.actor, g.activity);
+      if (++task.progress >= g.workDays) {
+        update(g.changes);
+        task.progress = 0;
+        task.next = g.repeatDays ? day + g.repeatDays : Infinity;
+      }
+    }
+  }
+  let cursor = clock - 1;
   const agenda = w.calendar
-    ? schedule(w.calendar, clock, locations, values, emit)
+    ? schedule(
+        w.calendar,
+        clock,
+        locations,
+        values,
+        emit,
+        goals.length ? { minutes, tick } : undefined,
+      )
     : undefined;
+  const backgroundMinutes = minutes;
   function advance(minutes: number, arrive = () => {}) {
     if (agenda) agenda.advance(clock + minutes, arrive);
-    else arrive();
+    else {
+      if (goals.length) {
+        for (
+          let day = Math.floor((cursor + 1) / 1440);
+          day <= Math.floor((clock + minutes) / 1440);
+          day++
+        )
+          for (const m of backgroundMinutes) {
+            const t = day * 1440 + m;
+            if (t > cursor && t <= clock + minutes) tick(t, new Set());
+          }
+        cursor = clock + minutes;
+      }
+      arrive();
+    }
     clock += minutes;
     training?.advance(Math.floor(clock / 1440) + 1);
   }
@@ -306,6 +724,11 @@ export function createWorld(
   }
   function eligible(r: World["rules"][number], scene: string) {
     return (
+      (!r.once || !used.has(r)) &&
+      (!r.daily || used.get(r) !== Math.floor(clock / 1440) + 1) &&
+      (r.fromDay ?? 1) <= Math.floor(clock / 1440) + 1 &&
+      (r.toDay ?? Infinity) >= Math.floor(clock / 1440) + 1 &&
+      !r.minimum?.some((g) => Number(values.get(g.id)) < g.value) &&
       allowed(r.stats, scores) &&
       (!r.requiresGrowth || training?.allows(r.requiresGrowth)) &&
       (!r.needs || bag?.has(r.needs)) &&
@@ -314,7 +737,7 @@ export function createWorld(
         r.present.every(
           (id) => locations.get(id) === locations.get("player"),
         )) &&
-      (!r.intent ||
+      ((!r.intent && !mail) ||
         r.changes.every(
           (c) =>
             !("add" in c) ||
@@ -339,6 +762,7 @@ export function createWorld(
             clock,
             r.minutes,
             r.moves.find((m) => m.who === "player")?.to,
+            !!mail,
           )
         : undefined;
     if (!round && scheduleDay && r.command && !step) return;
@@ -350,10 +774,37 @@ export function createWorld(
     const now = scheduleDay!.view(clock);
     return {
       ...now,
-      choices: now.choices.map((c) => {
-        const r = groups.get(c.command)?.find((r) => eligible(r, scene));
-        return r && ready(r) ? c : { ...c, blocked: true as const };
-      }),
+      choices: now.choices
+        .filter(
+          (c) =>
+            !mail ||
+            groups
+              .get(c.command)
+              ?.some(
+                (r) =>
+                  (r.fromDay ?? 1) <= Math.floor(clock / 1440) + 1 &&
+                  (r.toDay ?? Infinity) >= Math.floor(clock / 1440) + 1 &&
+                  (!r.once || !used.has(r)),
+              ),
+        )
+        .map((c) => {
+          const r = groups.get(c.command)?.find((r) => eligible(r, scene));
+          const able = r && ready(r);
+          if (!able) return { ...c, blocked: true as const };
+          if (!mail || !able.step) return c;
+          const end = clock + able.step.minutes;
+          return {
+            ...c,
+            end,
+            expense: r?.changes.find(
+              (g) => g.id === w.dispatch!.funds && "add" in g && g.add < 0,
+            ),
+            conflict: mail.conflict(
+              end,
+              r?.moves.find((m) => m.who === "player")?.to,
+            ),
+          };
+        }),
     };
   }
   function moves(scene: string) {
@@ -373,9 +824,10 @@ export function createWorld(
     );
   }
   function candidates(scene: string, text: string) {
-    if (groups.has(text.trim())) return [];
+    if (groups.has(text.trim()) || aliases.has(text.trim())) return [];
     return w.rules.flatMap((r, i) =>
       r.intent &&
+      (!mail || (eligible(r, scene) && !!ready(r))) &&
       (!r.scene || r.scene === scene) &&
       roundAction(r.challenge) === !!judge?.active()
         ? [{ id: i + 1, intent: r.intent }]
@@ -385,9 +837,34 @@ export function createWorld(
   function act(scene: string, text: string, id?: number) {
     judge?.begin();
     training?.begin();
-    if (groups.has(text.trim())) return apply(scene, text);
-    if (!id && agenda && !free && !scheduleDay && !judge?.active())
-      advance(w.calendar!.turnMinutes);
+    const command = aliases.get(text.trim()) ?? text.trim();
+    if (groups.has(command)) return apply(scene, command);
+    if (
+      mail &&
+      /^(수락|거절|나중에|약속 취소|다음 날로 변경|연락 허용|사적 연락 중지) · /.test(
+        command,
+      )
+    ) {
+      if (judge?.active() || !mail.respond(command, clock))
+        return { status: "blocked" as const };
+      return {
+        status: "applied" as const,
+        command,
+        intent: command,
+        minutes: 0,
+        failed: false,
+        plan: undefined,
+        gain: undefined,
+      };
+    }
+    if (
+      !id &&
+      (agenda || goals.length) &&
+      !free &&
+      !scheduleDay &&
+      !judge?.active()
+    )
+      advance(w.calendar?.turnMinutes ?? w.npcTurnMinutes ?? 10);
     if (!Number.isInteger(id) || !id || id < 1 || id > w.rules.length) return;
     const selected = w.rules[id - 1];
     if (!selected.intent || (selected.scene && selected.scene !== scene))
@@ -414,6 +891,9 @@ export function createWorld(
     const able = ready(r);
     if (!able) return { status: "blocked" as const };
     const { step } = able;
+    const before = clock,
+      origin = locations.get("player")!;
+    used.set(r, Math.floor(clock / 1440) + 1);
     if (r.transaction) bag!.apply(r.transaction);
     if (r.challenge) judge!.run(r.challenge, r.command!);
     const failed = !!r.challenge && judge?.failed();
@@ -425,15 +905,30 @@ export function createWorld(
       for (const m of r.moves) {
         locations.set(m.who, m.to);
         agenda?.activities.delete(m.who);
+        activities.delete(m.who);
       }
     };
     const first = !!step && !!w.timetable!.arriveFirst;
     if (first) travel();
+    const earlier: string[] = [];
+    if (mail && agenda && !judge?.active())
+      for (const time of mail.checkpoints(clock, clock + minutes)) {
+        agenda.advance(time, () => {});
+        mail.tick(time, undefined, true);
+        earlier.push(...mail.notice());
+      }
     advance(minutes, () => {
       if (!first) travel();
       if (!failed) update(r.changes);
     });
     step?.commit();
+    if (r.command && !failed)
+      auto.run(before, clock, r.command, origin, locations.get("player")!);
+
+    if (r.command && !judge?.active() && mail) {
+      mail.tick(clock, failed ? undefined : r.command);
+      mail.append(earlier);
+    }
     return {
       plan: r.challenge ? undefined : step?.plan,
       gain: failed ? undefined : step?.gain,
@@ -477,6 +972,41 @@ export function createWorld(
       b.when.every((c) => values.get(c.id) === c.equals)
     );
   }
+  const encountered: string[] = [];
+  let lastDay = -Infinity,
+    draw = 0;
+  function incident(command: string) {
+    const config = w.incidents;
+    if (
+      !config ||
+      free ||
+      judge?.active() ||
+      judge?.view().result ||
+      auto.notices().length ||
+      mail?.stop()
+    )
+      return;
+    const day = Math.floor(clock / 1440) + 1,
+      place = locations.get("player");
+    if (day - lastDay <= config.cooldownDays) return;
+    const eligible = config.pool.filter(
+      (x) =>
+        !encountered.includes(x.id) &&
+        day >= x.fromDay &&
+        day <= (x.toDay ?? Infinity) &&
+        (!x.at || x.at === place) &&
+        (!x.actor || locations.get(x.actor) === place) &&
+        (!x.action || command === x.action) &&
+        x.when.every((g) => values.get(g.id) === g.equals),
+    );
+    if (!eligible.length || roll(seed, "incident", ++draw) >= config.chance)
+      return;
+    const chosen =
+      eligible[Math.floor((roll(seed, "pick", draw) * eligible.length) / 100)];
+    lastDay = day;
+    encountered.push(chosen.id);
+    return chosen.id;
+  }
   function view(privateView = false, scene = "") {
     const place = locations.get("player")!;
     const actors = w.actors
@@ -486,13 +1016,57 @@ export function createWorld(
       .map((a) => ({
         id: a.id,
         place: locations.get(a.id)!,
-        ...(agenda ? { activity: agenda.activities.get(a.id) } : {}),
+        ...(agenda || goals.length
+          ? { activity: (agenda?.activities ?? activities).get(a.id) }
+          : {}),
       }));
     const visible = new Set(["player", "world", ...actors.map((a) => a.id)]);
     const variables = w.variables
       .filter((v) => privateView || (!v.hidden && visible.has(v.owner)))
       .map((v) => ({ id: v.id, owner: v.owner, value: values.get(v.id)! }));
     return {
+      ...(w.incidents ? { incidents: [...encountered] } : {}),
+      ...(w.modules ? { events: [...auto.history] } : {}),
+      ...(w.indicators
+        ? {
+            bars: w.indicators.map((b) => ({
+              name: b.name,
+              unit: b.unit,
+              value:
+                b.source === "변수"
+                  ? Number(values.get(b.id!))
+                  : b.source === "일차"
+                    ? Math.floor(clock / 1440) + 1
+                    : Math.max(0, b.days! - Math.floor(clock / 1440)),
+            })),
+          }
+        : {}),
+      ...(w.rules.some((r) => r.freeAction) || w.dispatch?.freeReplies
+        ? {
+            freeCommands: [
+              ...new Set([
+                ...w.rules.flatMap((r) =>
+                  r.freeAction && r.command && eligible(r, scene) && ready(r)
+                    ? [r.command]
+                    : [],
+                ),
+                ...(mail && w.dispatch?.freeReplies && !judge?.active()
+                  ? mail.view(clock).commands
+                  : []),
+              ]),
+            ],
+          }
+        : {}),
+      ...(mail
+        ? {
+            dispatch: {
+              ...mail.view(clock),
+              ...(w.modules
+                ? { reviews: [...mail.view(clock).reviews, ...auto.history] }
+                : {}),
+            },
+          }
+        : {}),
       ...(judge ? { challenge: { ...judge.view(), moves: moves(scene) } } : {}),
       ...(training ? { growth: training.view(privateView) } : {}),
       ...(scheduleDay ? { timetable: timetableNow(scene) } : {}),
@@ -506,6 +1080,63 @@ export function createWorld(
     };
   }
   return {
+    planNPC,
+    situation: (acted: boolean) => {
+      const day = Math.floor(clock / 1440) + 1,
+        place = locations.get("player")!;
+      return {
+        day,
+        place,
+        localActivities: w.npcGoals?.length
+          ? w.actors
+              .flatMap((a) => {
+                const activity = (agenda?.activities ?? activities).get(a.id);
+                return !a.hidden && locations.get(a.id) === place && activity
+                  ? [{ actor: a.id, activity }]
+                  : [];
+              })
+              .slice(0, 8)
+          : undefined,
+        verdict: judge?.view().result,
+        settle: (p: z.infer<typeof autonomy>[number]) => {
+          if (!completed.has(p.feature)) completed.set(p.feature, day);
+          return bag?.settle(
+            p.cash,
+            p.rewardItem,
+            p.rewardCount,
+            p.actor,
+            p.affinityDelta,
+          );
+        },
+        busy: !!(
+          free ||
+          judge?.active() ||
+          judge?.view().result ||
+          (acted && (mail?.stop() || auto.notices().length))
+        ),
+        allowed: (p: z.infer<typeof autonomy>[number]) =>
+          day >= p.fromDay &&
+          day <= (p.toDay ?? Infinity) &&
+          (!p.at || place === p.at) &&
+          (!p.actor || locations.get(p.actor) === place) &&
+          p.when.every((g) => values.get(g.id) === g.equals) &&
+          (p.feature !== "전투" ||
+            (!!judge &&
+              locations.get(w.combat?.controller ?? "player") === place)),
+        fight: (
+          name: string,
+          p: z.infer<typeof autonomy>[number],
+          turn: number,
+        ) => judge?.generated(name, p.difficulty, p.xp, turn) ?? false,
+      };
+    },
+    incident,
+    interrupted: (command: string) => {
+      if (auto.notices().length) return true;
+      if (!mail) return false;
+      const duration = scheduleDay?.prepare(command, clock, 0)?.minutes ?? 0;
+      return mail.stop() || mail.approaching(clock, clock + duration);
+    },
     fighting: () => !!judge?.active(),
     giftAffinity: (actor?: string) => bag?.affinity(actor) ?? 0,
     init: () => advance(0),

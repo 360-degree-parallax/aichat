@@ -230,4 +230,15 @@ export function assemble(lines: string[], sections: Section[]) {
     unplaced: lost.join("\n"),
   };
 }
-export type Divided = ReturnType<typeof assemble>;
+export type Divided = ReturnType<typeof assemble> & { gameSource?: string };
+export function splitGame(lines: string[]): Divided | undefined {
+  if (!lines.some((s) => /^#*\s*게임 설계\s*[:：]\s*폐급\s*용사\s*$/.test(s)))
+    return;
+  const body = lines.filter(
+    (s) =>
+      !/^\s*[-*#]*\s*(게임 설계|장소|행동|약속|일과|연락|변수|계약|선택|전투)\s*[:：]/.test(
+        s,
+      ),
+  );
+  return { ...assemble(body, outline(body)), gameSource: lines.join("\n") };
+}

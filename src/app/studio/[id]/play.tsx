@@ -189,7 +189,7 @@ export function Play({
     title,
     sub,
     ...today(chat),
-    onPass: (text: string) => void send({ text }),
+    onPass: (text: string, free?: true) => void send({ text, free }),
     meters,
     choices,
     gains,

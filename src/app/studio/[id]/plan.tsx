@@ -1,4 +1,5 @@
 "use client";
+import { GameDesign } from "./game";
 import { useState } from "react";
 import { plot as schema, type Plot } from "../../../lib/plot";
 import type { Condition } from "../../../lib/stats";
@@ -30,6 +31,7 @@ export function Plan() {
   if (!p)
     return (
       <>
+        <GameDesign />
         <Empty
           title="기획서로 이야기의 뼈대를 세워요"
           note="하루 일과, 장, 사건, 결말을 적은 글을 넣으면 날짜와 상태값에 맞춰 움직이는 이야기가 돼요."
@@ -86,8 +88,7 @@ export function Plan() {
       <Head
         title="스토리 설계"
         note={
-          last +
-          "일 동안의 이야기예요. 고칠 때는 기획서를 고쳐서 다시 불러와 주세요."
+          last + "일 동안의 이야기예요. 게임 규칙 편집에서 직접 고칠 수 있어요."
         }
       >
         <Button
@@ -102,6 +103,7 @@ export function Plan() {
           기획서 불러오기
         </Button>
       </Head>
+      <GameDesign />
       {slots.length > 0 && (
         <section>
           <h2 className="mb-2.5 text-[15px] font-bold">하루 일과</h2>

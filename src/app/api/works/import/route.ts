@@ -4,7 +4,7 @@ import { generateObject } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { assemble, outline, section } from "../../../../lib/divide";
+import { assemble, outline, section, splitGame } from "../../../../lib/divide";
 import { live } from "../../../../lib/context";
 import { authorize, gate, network } from "../../../../lib/guard";
 import { database, identity, verified } from "../../../../lib/history";
@@ -31,6 +31,8 @@ async function handlePOST(req: Request) {
   const parsed = input.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
   const lines = parsed.data.text.split(/\r?\n/);
+  const game = splitGame(lines);
+  if (game) return Response.json({ source: "headings", ...game });
   if (!live())
     return Response.json({
       source: "headings",

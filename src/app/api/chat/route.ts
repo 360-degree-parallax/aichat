@@ -59,6 +59,8 @@ const input = z
   .object({
     model: models.optional(),
     expectedPrice: z.int().nonnegative().optional(),
+    free: z.literal(true).optional(),
+    revision: z.int().min(0).max(500).optional(),
     requestId: z.uuid(),
     chatId: z.uuid().optional(),
     expectedHead: z.uuid().nullable().optional(),
@@ -125,6 +127,9 @@ async function handleGET(req: Request) {
           personal: true,
         }) as typeof rows;
       progress = {
+        revision: rows.at(-1)?.free_actions?.length ?? 0,
+        receipt: scene.receipt,
+        offer: scene.offer,
         participants: scene.participants,
         romance: scene.romance,
         ended: scene.ended,
@@ -207,7 +212,7 @@ async function handlePOST(req: Request) {
     (live() && !verified(profile) ? "claude-haiku-5-5" : undefined);
   if (live() && parsed.data.expectedPrice === undefined) return status(400);
   const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (live() && !apiKey) return status(503);
+  if (!parsed.data.free && live() && !apiKey) return status(503);
   const db = database();
   const job = await db.transaction(async (tx) => {
     await lock(tx, user);
@@ -225,6 +230,20 @@ async function handlePOST(req: Request) {
       ).length
     )
       return status(403);
+    const revision = rows.at(-1)?.free_actions?.length ?? 0;
+    if ((parsed.data.revision ?? 0) !== revision) return status(409);
+    if (
+      parsed.data.free &&
+      (!r.opening?.tier ||
+        !r.head ||
+        expectedHead !== r.head ||
+        !parsed.data.text ||
+        parsed.data.expectedPrice !== 0 ||
+        revision >= 500)
+    )
+      return status(409);
+    const previousNPC = regenerate ? rows.at(-1)?.npcPicks : undefined;
+    const previousProposal = regenerate ? rows.at(-1)?.proposal : undefined;
     const previousAction = regenerate ? rows.at(-1)?.action_id : undefined;
     const text =
       parsed.data.choice !== undefined
@@ -262,6 +281,41 @@ async function handlePOST(req: Request) {
         genre?: string;
         examples?: string[];
       };
+      if (parsed.data.free) {
+        const initial = direct(
+          plot,
+          r.opening.start,
+          rows,
+          "",
+          undefined,
+          r.id,
+          undefined,
+          tracked(r, secret.settings as Partial<Settings>),
+        );
+        if (initial.ended || !initial.world?.freeCommands?.includes(text))
+          return status(409);
+        const tail = rows.at(-1)!;
+        const commands = [...(tail.free_actions ?? []), text];
+        const result = direct(
+          plot,
+          r.opening.start,
+          [...rows.slice(0, -1), { ...tail, free_actions: commands }],
+          "",
+          undefined,
+          r.id,
+          undefined,
+          tracked(r, secret.settings as Partial<Settings>),
+        );
+        if (!result.world || result.freeApplied !== commands.length)
+          return status(409);
+        if (req.signal.aborted) return status(409);
+        const done = await tx.execute(
+          sql`update chat_turns set usage=jsonb_set(usage,'{freeActions}',${JSON.stringify(commands)}::jsonb) where chat_id=${r.id} and owner_id=${user} and request_id=${r.head} and status='complete' and coalesce(jsonb_array_length(usage->'freeActions'),0)=${revision} and not exists(select 1 from chat_turns where chat_id=${r.id} and status='pending' and created_at>now()-interval '2 minutes') returning id`,
+        );
+        return done.length
+          ? Response.json({ credits: 0, revision: commands.length })
+          : status(409);
+      }
       curated = await stylePool(tx, r, rows, genre);
       samples = [...plot.samples, ...examples.map((text) => ({ text }))];
       library = [
@@ -394,6 +448,8 @@ async function handlePOST(req: Request) {
       frozenPlot,
       curated,
       previousAction,
+      previousNPC,
+      previousProposal,
       blocked,
       samples,
       library,
@@ -412,6 +468,7 @@ async function handlePOST(req: Request) {
   ]);
   const { version, rules } = await activePrompts();
   const usage: Record<string, unknown> = {
+    parentCount: rows.at(-1)?.free_actions?.length ?? 0,
     promptVersion: version,
     tier: r.opening?.tier,
 
@@ -455,6 +512,17 @@ async function handlePOST(req: Request) {
     const sceneGoal = job.curated.pool.length
       ? scenePlan?.current.goal
       : undefined;
+    const eventRequest =
+      !regenerate && scenePlan?.eventRequest
+        ? {
+            ...scenePlan.eventRequest,
+            setting: String(JSON.parse(job.secret!.prompt).world ?? "").slice(
+              0,
+              1400,
+            ),
+            goal: scenePlan.current.goal,
+          }
+        : undefined;
     const actions = regenerate ? [] : (scenePlan?.actions ?? []);
     const denied = scenePlan?.judgeScope?.denied;
     const measured =
@@ -473,7 +541,7 @@ async function handlePOST(req: Request) {
             relationSlot = await permit("relationship", m, n, 1024);
           },
           rules.relationship,
-          scenePlan && { actions, denied, sceneGoal },
+          scenePlan && { actions, denied, sceneGoal, eventRequest },
           values(r, rows),
         )
       : await judge(
@@ -490,6 +558,7 @@ async function handlePOST(req: Request) {
           actions,
           denied,
           sceneGoal,
+          eventRequest,
         );
     await complete(
       relationSlot,
@@ -530,7 +599,11 @@ async function handlePOST(req: Request) {
     if (
       job.frozenPlot &&
       r.opening &&
-      (scenePlan?.story || scenePlan?.scope?.people || actionId)
+      (job.frozenPlot.world?.npcGoals?.length ||
+        job.frozenPlot.world?.autonomy?.length ||
+        scenePlan?.story ||
+        scenePlan?.scope?.people ||
+        actionId)
     ) {
       scenePlan = direct(
         job.frozenPlot,
@@ -542,6 +615,16 @@ async function handlePOST(req: Request) {
         decision.relationship,
         tracked(r, settings),
         activeStyle(job.curated.genre),
+        regenerate
+          ? job.previousProposal
+          : "proposal" in decision
+            ? decision.proposal
+            : undefined,
+        regenerate
+          ? job.previousNPC
+          : "npcPicks" in decision
+            ? decision.npcPicks
+            : undefined,
       );
       if (actionId && scenePlan.action) usage.actionId = actionId;
       if (scenePlan.story?.free && job.secret) job.secret.events = [];
@@ -727,7 +810,7 @@ async function handlePOST(req: Request) {
       const done = await tx.execute(
         sql`update chat_turns set status=${state},choices=${JSON.stringify(state === "complete" ? choices : [])}::jsonb,answer=${answer},
  relation=${state === "complete" ? JSON.stringify(prepared!.data.relationship) : null}::jsonb,
- active_lore=${JSON.stringify(state === "complete" ? (r.opening ? [] : (prepared?.data.lore.map((e) => e.key) ?? [])) : [])}::jsonb,usage=${JSON.stringify(usage)}::jsonb,
+ active_lore=${JSON.stringify(state === "complete" ? (r.opening ? [] : (prepared?.data.lore.map((e) => e.key) ?? [])) : [])}::jsonb,usage=${JSON.stringify({ ...usage, npcPicks: state === "complete" ? scenePlan?.npcPicks : undefined, proposal: state === "complete" ? scenePlan?.proposal : undefined })}::jsonb,
  stats=${state === "complete" && detail ? JSON.stringify(stats) : null}::jsonb,detail=${state === "complete" && detail ? JSON.stringify(detail) : null}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
       );
       if (!current || !done.length) state = "aborted";
