@@ -386,7 +386,7 @@ textarea {
 }
 /* The day panel needs more of the screen than the choices do. */
 .mood-stage[data-day="true"] {
-  height: 46%;
+  height: 42.5%;
 }
 @media (max-height: 720px) {
   .mood-stage[data-day="true"] {
@@ -467,10 +467,10 @@ textarea {
   transition: translate 0.35s ease-out;
 }
 .mood-choice.tall {
-  padding-block: 15px;
+  padding-block: 12px;
 }
 .mood-choice.tall::before {
-  top: calc(15px + 0.775em - 3px);
+  top: calc(12px + 0.775em - 3px);
 }
 /* The one thing most readers will do next: lit like the hour it is now. */
 .mood-choice.mood-main {
