@@ -403,9 +403,62 @@ test("57 uses 54 rhythm across genres and preserves comparison modes", async () 
   }
   assert.equal(activeStyle("로맨스", "56"), 55);
   assert.equal(activeStyle("SF", "56"), 54);
-  assert.equal(activeStyle("SF", ""), 57);
+  assert.equal(activeStyle("SF", ""), 65);
   assert.match(style57, /v1\.1/);
   assert.match(style54, /v1\.0/);
   const h = Array(3).fill("가".repeat(73) + "\n“" + "나".repeat(25) + "”");
   assert.deepEqual(feedback(h), feedback(h, 54));
+});
+
+test("65 requires current situation or purpose plus corroboration for turn references", async () => {
+  const { activeStyle } = await import("../src/lib/stylePolicy.ts");
+  assert.equal(activeStyle("", "65"), 65);
+  const candidate = {
+    ...entry,
+    labels: labels.parse({
+      situation: ["수사"],
+      purpose: ["회피"],
+      technique: ["회상"],
+    }),
+  };
+  const rank = (cues) => rankLibrary([candidate], scene, r, "", "", cues)[0];
+  assert.equal(rank({ purpose: ["회피"] }).turnMatch, false);
+  assert.equal(
+    rank({ purpose: ["회피"], technique: ["회상"] }).turnMatch,
+    true,
+  );
+  assert.equal(
+    rank({ purpose: ["회피"], situation: ["수사"] }).turnMatch,
+    true,
+  );
+  assert.equal(rank({ situation: ["수사"] }).turnMatch, false);
+  assert.equal(rank({}), undefined);
+});
+test("65 keeps at most one extra turn reference last and shares the 1200 character cap", () => {
+  const a = "가".repeat(400),
+    b = "나".repeat(400),
+    c = "다".repeat(400),
+    d = "라".repeat(401);
+  const slots = new Map([
+    [a, "style"],
+    [b, "emotion"],
+    [c, "turn"],
+    [d, "turn"],
+  ]);
+  const select = (pool, blocked = []) =>
+    selectSamples(
+      pool.map((text) => ({ text })),
+      scene,
+      r,
+      "",
+      "",
+      blocked,
+      undefined,
+      undefined,
+      slots,
+    );
+  assert.deepEqual(select([d, c, b, a]), [a, b, c]);
+  assert.deepEqual(select([d, b, a]), [a, b]);
+  assert.deepEqual(select([d, c]), [d]);
+  assert.deepEqual(select([c, b, a], ["다"]), [a, b]);
 });

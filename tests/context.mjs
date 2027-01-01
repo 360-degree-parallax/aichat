@@ -512,11 +512,50 @@ test("directed FEVER style is fixed, output budget honors explicit limits", asyn
       );
     assert.match(
       (await build("장면")).system[0].content,
-      /FEVER 기본 문체 v1\.1[\s\S]+서술 70~80%/,
+      /FEVER 기본 문체 v1\.2[\s\S]+서술 70~80%[\s\S]+공개 설정[\s\S]+행동의 여지/,
     );
     assert.doesNotMatch((await build()).system[0].content, /FEVER 기본 문체/);
   } finally {
     if (prior === undefined) delete process.env.CHAT_OUTPUT_TOKENS;
     else process.env.CHAT_OUTPUT_TOKENS = prior;
+  }
+});
+
+test("65 keeps turn material out of the fixed prefix and removes its hint when absent", async () => {
+  const prior = process.env.CHAT_MODE;
+  process.env.CHAT_MODE = "mock";
+  try {
+    const build = (refs) =>
+      context(
+        room,
+        [],
+        "안녕",
+        relation,
+        signal,
+        undefined,
+        undefined,
+        "",
+        "장면",
+        undefined,
+        refs,
+        undefined,
+        new Map([["이번 장면 자료", "turn"]]),
+        65,
+      );
+    const full = await build(["문체 자료", "이번 장면 자료"]);
+    const plain = await build(["문체 자료"]);
+    assert.equal(full.system[0].content, plain.system[0].content);
+    assert.equal(full.metrics.referenceCount, 2);
+    assert.match(
+      full.system.map((b) => b.content).join(""),
+      /turn은 이번 턴에만.*"role":"turn"/,
+    );
+    assert.doesNotMatch(
+      JSON.stringify(plain.system),
+      /turn은 이번 턴에만|이번 장면 자료/,
+    );
+  } finally {
+    if (prior === undefined) delete process.env.CHAT_MODE;
+    else process.env.CHAT_MODE = prior;
   }
 });

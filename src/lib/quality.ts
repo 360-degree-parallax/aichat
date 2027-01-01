@@ -161,7 +161,7 @@ export function editor(
   history: Row[],
   phase?: z.infer<typeof tension>,
   locked: string[] = [],
-  version: import("./stylePolicy").ProseVersion = 57,
+  version: import("./stylePolicy").ProseVersion = 65,
 ) {
   const recent = history.slice(-6).map((r) => r.answer ?? "");
   const past = new Set(recent.flatMap(sentences));

@@ -461,7 +461,15 @@ export function rankLibrary(
         Object.values(weights).reduce((a, b) => a + b, 0) +
         (scope === "work" ? 0.2 : scope === "genre" ? 0.1 : 0);
       if (policy?.count === 1 && bonus < 15) return [];
-      return [{ ...entry.draft.sample, slot, bonus, weights }];
+      // Current purpose/situation needs independent support. History and genre alone never qualify.
+      const turnMatch =
+        slot === "style" &&
+        Boolean(
+          (current && purpose) ||
+          ((current || purpose) &&
+            (match("technique") || match("tone") || match("emotion"))),
+        );
+      return [{ ...entry.draft.sample, slot, bonus, weights, turnMatch }];
     })
     .sort((a, b) => b.bonus - a.bonus);
 }

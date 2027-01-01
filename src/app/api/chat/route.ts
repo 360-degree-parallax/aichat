@@ -532,7 +532,12 @@ async function handlePOST(req: Request) {
           policy,
         )
       : [];
-    const slots = new Map(eligible.map((x) => [x.text, x.slot]));
+    const slots = new Map(
+      eligible.map((x) => [
+        x.text,
+        version === 65 && x.turnMatch ? "turn" : x.slot,
+      ]),
+    );
     const candidates = [...job.samples, ...eligible];
     const references = scenePlan
       ? selectSamples(
@@ -761,7 +766,7 @@ async function handlePOST(req: Request) {
           // A rejected generation releases the hold without a second model call.
           if (scenePlan) {
             usage.prose = {
-              version: version === 57 ? "1.1" : "1.0",
+              version: version === 65 ? "1.2" : version === 57 ? "1.1" : "1.0",
               ...proseProfile(answer),
             };
             const reason = scenePlan.qualityCheck(answer);

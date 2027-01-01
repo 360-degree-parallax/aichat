@@ -116,13 +116,20 @@ export function selectSamples(
   for (const legacy of [scene.passage, scene.fallback])
     if (legacy) candidates.push({ text: legacy, score: 1 });
   const result: string[] = [];
-  const priority = (text: string) => Number(slots?.get(text) === "emotion");
+  const priority = (text: string) => {
+    const role = slots?.get(text);
+    return role === "turn" ? 2 : role === "emotion" ? 1 : 0;
+  };
+  const count =
+    policy?.count ??
+    (slots && Array.from(slots.values()).includes("turn") ? 3 : 2);
+  let used = 0;
   for (const item of candidates.sort(
     (a, b) => priority(a.text) - priority(b.text) || b.score - a.score,
   )) {
     if (slots && result.some((v) => priority(v) === priority(item.text)))
       continue;
-    if (result.length === (policy?.count ?? 2)) break;
+    if (result.length === count) break;
     const excerpt = Array.from(item.text).slice(0, 1000).join("");
     if (
       Array.from(excerpt).length > (policy?.max ?? 1200) ||
@@ -131,11 +138,9 @@ export function selectSamples(
       result.some((r) => duplicate(r, excerpt))
     )
       continue;
-    if (
-      result.length &&
-      Array.from(result[0]).length + Array.from(excerpt).length > 1200
-    )
-      continue;
+    const size = Array.from(excerpt).length;
+    if (used + size > 1200) continue;
+    used += size;
     result.push(excerpt);
   }
   return result;

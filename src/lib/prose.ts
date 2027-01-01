@@ -16,6 +16,14 @@ export const style57 = style54
     "감정 재해설·상투적 몸짓·매번 질문으로 끝내기 금지.",
     "행동으로 드러난 마음은 독자가 알아차리게 둔다. 비유는 화자가 평소 보고 만지는 것에서 빌린다. 인물은 저마다 귀에 들어온 말에 답해도 좋다. 평범한 턴은 하던 일이 이어지는 중에 멈춰도 좋다.",
   );
+export const style65 =
+  style57.replace("v1.1", "v1.2") +
+  `
+#독자와 인물
+공개 설정과 지금까지 드러난 사실만 독자와 공유된 지식으로 본다. 새 정보는 이해할 맥락과 함께 제시한다. 미공개 용어·규칙·과거를 안다고 가정하지 않는다. 유저의 능력·경험·과거 행동·숨은 재능을 임의로 확정하지 않는다.
+#턴 진행
+인물의 행동 원리와 현재 욕구, 장애물과 손익을 따른다. 매 턴 방금 유저가 한 말이나 행동, 그로 인한 변화, 이번 응답에서 실제로 벌어지는 일, 유저에게 남는 행동의 여지를 정한다. 설계 과정은 출력하지 않는다. 억지 사건·질문이나 무관한 세부 묘사로 분량을 채우지 않는다.`;
+
 const speech = /^\[(대사|독백)\|[^\]]+\]\s*/u;
 export function profile(answer: string) {
   const lines = answer
@@ -47,7 +55,7 @@ export function profile(answer: string) {
 }
 export function feedback(
   history: string[],
-  version: import("./stylePolicy").ProseVersion = 57,
+  version: import("./stylePolicy").ProseVersion = 65,
 ) {
   const last = history
     .slice(-10)
