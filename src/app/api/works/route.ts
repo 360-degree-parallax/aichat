@@ -1,13 +1,13 @@
 import { writer } from "../../../lib/originals";
 import { protectedRoute } from "../../../lib/security";
-import { gatePolicy } from "../../../lib/safety";
+import { gatePolicy, reader } from "../../../lib/safety";
 import { usage, leadText } from "../../../lib/budget";
 import { lock, type Tx } from "../../../lib/rooms";
 import { quote } from "../../../lib/pricing";
 import { discover } from "../../../lib/discover";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { owner, database } from "../../../lib/history";
+import { database } from "../../../lib/history";
 import {
   identity,
   draft,
@@ -21,19 +21,17 @@ import {
 } from "../../../lib/studio";
 
 async function handleGET(req: Request) {
-  const user =
-    new URL(req.url).searchParams.get("scope") === "public"
-      ? await owner(req)
-      : await writer(req);
+  const q = new URL(req.url).searchParams;
+  const open = q.get("scope") === "public";
+  const user = open ? await reader(req) : await writer(req);
   if (user instanceof Response) return user;
   if (!user) return status(401);
-  const deniedByPolicy = await gatePolicy(user);
+  const deniedByPolicy = open ? null : await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
-  const q = new URL(req.url).searchParams;
   const id = q.get("id");
   if (id !== null && !z.uuid().safeParse(id).success) return status(400);
   const db = database();
-  if (q.get("scope") === "public") return discover(user, q);
+  if (open) return discover(user, q);
   if (!id)
     return Response.json({
       works: await db.execute(

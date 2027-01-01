@@ -72,6 +72,7 @@ async function sendTurn(token: string, chatId: string, head: string | null,
 | GET /works | id? | 내 works 또는 draft, version, published, editions, problems 등 |
 | GET /works | scope=public, id?, author?, q?, genre?, tag?, place?, exclusive=1?, shelf?, sort?, offset? | 공개 works 최대 30건 |
 | GET /works/intro | id | version, cast, scenes(시작점별 첫 장면), gallery, locked(플레이해야 보이는 그림 수) |
+| GET /works/prologue | id, start | 계정 없이도 열림. title, scene, frames(프롤로그 전체), choices, stats(보이는 상태값의 첫 값), world |
 | GET /works/topics | 없음 | places, tags, genres. 공개 작품에 쓰인 배경, 태그, 장르와 작품 수 |
 | POST /works/import | text | 메모를 나눈 초안 필드. 저장은 하지 않음 |
 | POST /works | title 필수, 나머지는 [초안 스키마](src/lib/studio.ts) 참조 | 201 id, version, draft, published |

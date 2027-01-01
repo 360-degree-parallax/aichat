@@ -119,14 +119,24 @@ export function Join({ onDone }: { onDone: (result: Suspended) => void }) {
           </>
         }
         foot={
-          <button
-            type="button"
-            className={main}
-            disabled={!all || !account}
-            onClick={next}
-          >
-            다음
-          </button>
+          <>
+            <button
+              type="button"
+              className={main}
+              disabled={!all || !account}
+              onClick={next}
+            >
+              다음
+            </button>
+            {account === "guest" && (
+              <a
+                href="/login"
+                className="flex h-11 items-center justify-center text-[14px] text-white/80 underline underline-offset-4"
+              >
+                이미 가입했어요
+              </a>
+            )}
+          </>
         }
       >
         <button

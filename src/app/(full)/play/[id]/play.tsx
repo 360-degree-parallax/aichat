@@ -10,6 +10,7 @@ import {
 } from "react";
 import { call, explain } from "../../../../lib/browser";
 import { intervals } from "../../../../lib/cadence";
+import { keep, kept, type Answer } from "../../../../lib/resume";
 import { toneOf } from "../../../../lib/tone";
 import { light } from "../../../mood";
 import { State } from "../../../(reader)/cards";
@@ -66,6 +67,16 @@ export function Talk({ id }: { id: string }) {
     announce: announce ? announce === "on" : undefined,
   });
   const { chat, setChat, setRoom, setAt, busy, tell } = talk;
+  // The answer given before signing up goes out once, as soon as there is a room.
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const { send } = talk;
+  useEffect(() => {
+    if (!answer || !chat || busy) return;
+    const text = answer.text ?? chat.reader.choices[answer.choice ?? -1];
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAnswer(null);
+    if (text) void send({ text });
+  }, [answer, chat, busy, send]);
   // Changing the model only changes prices. The place in the story stays.
   const load = useCallback(async () => {
     setFailed(null);
@@ -83,6 +94,15 @@ export function Talk({ id }: { id: string }) {
                   .reduce((n, t) => n + t.frames.length, 0)
             : 0,
         );
+      if (!opened.current && location.search.includes("resume=1")) {
+        const given = kept(next.room.opening.workId);
+        keep(null);
+        history.replaceState(history.state, "", location.pathname);
+        if (given && !next.reader.turns.length) {
+          setAt(Infinity);
+          setAnswer(given);
+        }
+      }
       opened.current = true;
     } catch (e) {
       setFailed(e);

@@ -356,6 +356,56 @@ test("finished thumbnails stand in for a cover, stay public and stop at ten", as
   for (const id of ids.slice(0, 10)) assert.ok(pictures(d).open.includes(id));
   assert.equal(draft.safeParse({ title: "별", posters: ids }).success, false);
 });
+test("everything a prologue shows or plays is open before there is an account", async () => {
+  const { draft, pictures, prologueOf } = await import("../src/lib/studio.ts");
+  const [face, angry, calm, place, song, far] = Array.from({ length: 6 }, () =>
+    crypto.randomUUID(),
+  );
+  const d = draft.parse({
+    title: "별",
+    cast: [
+      {
+        name: "윤",
+        visuals: {
+          portrait: face,
+          expressions: [
+            { mood: "분노", assetId: angry },
+            { mood: "기본", assetId: calm },
+          ],
+        },
+      },
+    ],
+    backgrounds: [
+      { name: "역", assetId: place, keywords: [], music: song },
+      { name: "집", assetId: far, keywords: [] },
+    ],
+    sounds: {
+      items: [
+        {
+          name: "밤",
+          assetId: song,
+          kind: "music",
+          use: "scene",
+          when: "",
+          volume: 50,
+        },
+      ],
+    },
+    starts: [
+      {
+        title: "처음",
+        scene: "",
+        prologue:
+          '하나\n둘\n셋\n넷\n다섯\n여섯\n일곱\n{bg::역}\n윤_분노::"{user}!"',
+      },
+    ],
+  });
+  const { open, all } = pictures(d);
+  for (const id of [face, angry, place, song]) assert.ok(open.includes(id));
+  // What only an answer could bring up stays closed.
+  for (const id of [far]) assert.ok(all.includes(id) && !open.includes(id));
+  assert.equal(prologueOf(d, 0).at(-1).text, "당신!");
+});
 test("B plan isolates the prompt prefix and selects only relevant lore, event and supporting roles", async (t) => {
   const { draft } = await import("../src/lib/studio.ts");
   const d = draft.parse({

@@ -17,9 +17,12 @@ export class Failure extends Error {
     super("HTTP " + status);
   }
 }
-export function confirmPolicy() {
-  const next = location.pathname + location.search;
-  location.replace("/safety?next=" + encodeURIComponent(next));
+// With a place to go on to, turning back leads to where the reader was.
+export function confirmPolicy(to?: string) {
+  const next = to ?? location.pathname + location.search;
+  const url = "/safety?next=" + encodeURIComponent(next);
+  if (to) location.assign(url);
+  else location.replace(url);
 }
 export async function request(
   path: string,
@@ -28,13 +31,17 @@ export async function request(
   signal?: AbortSignal,
 ) {
   const token = (await auth().getSession()).data.session?.access_token;
-  if (!token) throw new Failure(401);
+  // Anyone may look around. Doing something takes an account.
+  if (!token && method !== "GET") {
+    confirmPolicy();
+    throw new Failure(401);
+  }
   const file = body instanceof Blob;
   const response = await fetch("/api/" + path, {
     method,
     signal,
     headers: {
-      Authorization: "Bearer " + token,
+      ...(token ? { Authorization: "Bearer " + token } : {}),
       ...(body === undefined
         ? {}
         : { "Content-Type": file ? body.type : "application/json" }),

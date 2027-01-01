@@ -1,6 +1,6 @@
 import { catalog } from "../../../lib/originals";
 import { protectedRoute } from "../../../lib/security";
-import { gatePolicy } from "../../../lib/safety";
+import { gatePolicy, reader } from "../../../lib/safety";
 import { lockPair } from "../../../lib/rooms";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
@@ -32,11 +32,8 @@ const remove = z.union([
 ]);
 
 async function handleGET(req: Request) {
-  const user = await owner(req);
+  const user = await reader(req);
   if (user instanceof Response) return user;
-  if (!user) return status(401);
-  const deniedByPolicy = await gatePolicy(user);
-  if (deniedByPolicy) return deniedByPolicy;
   const data = work
     .extend({
       offset: z.coerce.number().int().min(0).max(100000).default(0),

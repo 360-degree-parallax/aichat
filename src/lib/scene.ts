@@ -121,3 +121,13 @@ export function split(frames: Shown[]) {
   }
   return list;
 }
+// Where a full picture comes on, for reading without a stage. Each is seen
+// once, even when the script brings the same one back a few lines later.
+export function arrivals(list: Leaf[]) {
+  let last: string | null = null;
+  return list.map(({ turn, scene: { cg } }, i) => {
+    if (turn !== list[i - 1]?.turn) last = null;
+    if (!cg || cg === last) return null;
+    return (last = cg);
+  });
+}
