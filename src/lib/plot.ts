@@ -93,6 +93,8 @@ export const plot = z
           ids,
           new Set(p.world?.rules.map((r) => r.command)),
           new Set(p.world?.beats?.map((b) => b.id)),
+          undefined,
+          p.world?.calendar,
         )) &&
       (!p.world || validWorld(p.world, ids)) &&
       ids.size === p.scenes.length &&
@@ -148,7 +150,7 @@ export function direct(
     known = new Map<string, Set<string>>(),
     shared = new Set<string>();
   const bonds = new Map<string, (typeof current.bonds)[number]>();
-  const state = p.world ? createWorld(p.world) : undefined;
+  const state = p.world ? createWorld(p.world, onSchedule) : undefined;
   const arc =
     state &&
     (p.world.beats ||
@@ -160,6 +162,11 @@ export function direct(
   const speakers: string[] = [];
   const bySpeaker = new Map<string, History["relation"]>();
   let index = 0;
+  function onSchedule(
+    on: Parameters<NonNullable<ReturnType<typeof ledger>>["run"]>[0],
+  ) {
+    mind?.run(on, index);
+  }
   function advanceMind(command: string | undefined, rel: History["relation"]) {
     if (mind) bySpeaker.set(current.speaker, rel);
     if (command) mind?.run({ action: command }, index);
@@ -173,6 +180,7 @@ export function direct(
   }
   const enter = () => {
     mind?.run({ enter: current.id }, index);
+    if (!index) state?.init();
     state?.apply(current.id);
     for (const bond of current.bonds) bonds.set(bond.who, bond);
     for (const clue of current.plant) clues.add(clue);
@@ -220,11 +228,11 @@ export function direct(
   }
   const actions =
     state && !ended && text ? state.candidates(current.id, text) : [];
-  const action =
-    text && !ended ? state?.act(current.id, text, actionId) : undefined;
   // The judge must not see a secret unlocked by a speculative beat.
   const before = mind && text ? mind.project(current.speaker) : undefined;
   if (text && !ended) index++;
+  const action =
+    text && !ended ? state?.act(current.id, text, actionId) : undefined;
   if (relation === undefined)
     relation =
       (mind ? bySpeaker.get(current.speaker) : rows.at(-1)?.relation) ?? null;
@@ -292,7 +300,29 @@ export function direct(
             visible.place,
           ]
         : undefined,
-      현장: visible?.actors.map((a) => a.id),
+      달력: visible?.calendar && [
+        visible.calendar.date,
+        "월화수목금토일"[visible.calendar.weekday - 1],
+        visible.calendar.season,
+        visible.calendar.period,
+        ...visible.calendar.anniversaries,
+      ],
+      "약속(일차,분,장소,제목,상태)": visible?.calendar?.appointments
+        .filter((a) => a.actor === current.speaker)
+        .sort(
+          (a, b) =>
+            Math.abs(
+              (a.day - visible!.day) * 1440 + a.minute - visible!.minute,
+            ) -
+            Math.abs(
+              (b.day - visible!.day) * 1440 + b.minute - visible!.minute,
+            ),
+        )
+        .slice(0, 3)
+        .map((a) => [a.day, a.minute, a.place, a.title, a.status]),
+      현장: visible?.actors.map((a) =>
+        a.activity ? [a.id, a.activity] : a.id,
+      ),
       "확정값(소유자,항목,값)": visible?.variables.map((v) => [
         v.owner,
         v.id,

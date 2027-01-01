@@ -235,6 +235,19 @@ try {
         },
         world: {
           places: ["역"],
+          calendar: {
+            epoch: "2028-02-29",
+            appointments: [
+              {
+                id: "meet",
+                day: 1,
+                minute: 487,
+                actor: "윤슬",
+                place: "역",
+                title: "출발",
+              },
+            ],
+          },
           actors: [{ id: "윤슬", place: "역" }],
           beats: [
             {
@@ -361,6 +374,10 @@ try {
         await db`select relation->>'affinity' as score from chat_turns where chat_id=${chatId} order by id`;
       assert.equal(rel[0].score, rel[4].score);
       assert.equal(history.progress.world.minute, 487);
+      assert.equal(
+        history.progress.world.calendar.appointments[0].status,
+        "onTime",
+      );
       assert.equal(history.progress.story.ending, "둘의 여행");
       assert.equal(history.progress.story.quests[0].status, "complete");
       assert.equal(history.progress.story.routes[0].actor, "윤슬");

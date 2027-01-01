@@ -1,3 +1,4 @@
+import { signals, type Calendar } from "./calendar";
 import { z } from "zod";
 const line = (limit: number) =>
   z
@@ -55,6 +56,7 @@ const operation = z.discriminatedUnion("op", [
   }),
 ]);
 const trigger = z.union([
+  ...signals,
   z.strictObject({ enter: key }),
   z.strictObject({ action: key }),
   z.strictObject({ beat: key }),
@@ -96,17 +98,48 @@ export function validMinds(
   commands: Set<string>,
   beats: Set<string>,
   cast?: Set<string>,
+  cal?: Calendar,
 ) {
+  function validTrigger(
+    on: z.infer<typeof trigger>,
+    ops: Minds["rules"][number]["do"],
+  ) {
+    if ("enter" in on) return scenes.has(on.enter);
+    if ("action" in on) return commands.has(on.action);
+    if ("beat" in on) return beats.has(on.beat);
+    if ("anniversary" in on)
+      return cal?.anniversaries.some((a) => a.id === on.anniversary);
+    if ("appointment" in on) {
+      const actor = cal?.appointments.find(
+        (a) => a.id === on.appointment,
+      )?.actor;
+      return (
+        !!actor &&
+        ops.every((op) =>
+          op.op === "bond"
+            ? op.from === actor
+            : (op.op === "observe" || op.op === "believe") && op.who === actor,
+        )
+      );
+    }
+    const people = cal?.meetings.find((x) => x.id === on.meeting)?.participants;
+    return (
+      !!people &&
+      ops.every(
+        (op) =>
+          op.op !== "disclose" &&
+          ("who" in op
+            ? people.includes(op.who)
+            : people.includes(op.from) && people.includes(op.to)),
+      )
+    );
+  }
   const ids = new Set(m.facts.map((x) => x.id));
   return (
     ids.size === m.facts.length &&
     m.rules.every(
       ({ on, do: ops }) =>
-        ("enter" in on
-          ? scenes.has(on.enter)
-          : "action" in on
-            ? commands.has(on.action)
-            : beats.has(on.beat)) &&
+        validTrigger(on, ops) &&
         ops.every(
           (op) =>
             (!("fact" in op) || ids.has(op.fact)) &&

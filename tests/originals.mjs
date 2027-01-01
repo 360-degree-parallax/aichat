@@ -787,3 +787,141 @@ test("compact scene preserves false, zero, provenance and directed trust without
   assert.doesNotMatch(guide.prompt, /비밀코드|손님|\[\]/);
   assert.equal(guide.world.minute, 5);
 });
+
+const timetable = {
+  epoch: "2028-02-29",
+  turnMinutes: 5,
+  routines: [
+    {
+      who: "윤",
+      minute: 0,
+      weekdays: [3],
+      place: "열차",
+      activity: "야간근무",
+      when: { id: "탑승", equals: false },
+    },
+  ],
+  meetings: [
+    { id: "비밀회동", place: "열차", participants: ["진", "윤"], minute: 0 },
+  ],
+  anniversaries: [{ id: "spring", date: "03-01", title: "봄맞이" }],
+  appointments: [
+    {
+      id: "date",
+      actor: "진",
+      day: 2,
+      minute: 0,
+      grace: 5,
+      place: "열차",
+      title: "소풍",
+    },
+  ],
+};
+const world38 = {
+  ...universe,
+  actors: [...universe.actors, { id: "윤", place: "역" }],
+  calendar: timetable,
+  rules: [
+    ...[5, 10, 11, 10080].map((minutes) => ({
+      minutes,
+      command: String(minutes),
+      moves: [{ who: "player", to: "열차" }],
+    })),
+    { command: "취소", changes: [{ id: "탑승", set: true }] },
+    { command: "정지", pace: "free", minutes: 30 },
+    { command: "재개", pace: "story", minutes: 5 },
+  ],
+};
+const spec38 = {
+  ...story,
+  world: world38,
+  minds: {
+    facts: dossier.facts,
+    rules: [
+      { on: { enter: "platform" }, do: [witness37] },
+      { on: { meeting: "비밀회동" }, do: [bond37, tell37] },
+      {
+        on: { appointment: "date", outcome: "late" },
+        do: [{ ...bond37, trust: -10 }],
+      },
+    ],
+  },
+};
+test("calendar offscreen meeting, leap day and branch replay", () => {
+  const p = plot.parse(spec38);
+  const run = (text) => direct(p, 0, [], text);
+  const r = run("대화");
+  assert.equal(r.world.calendar.date, "2028-03-01");
+  assert.deepEqual(r.world.calendar.anniversaries, ["봄맞이"]);
+  assert.equal(r.world.calendar.season, "봄");
+  assert.equal(r.world.calendar.appointments[0].status, "waiting");
+  assert.equal(r.world.actors.length, 0);
+  assert.equal(r.world.calendar.meetings, undefined);
+  assert.equal(r.privateWorld.calendar.meetings.length, 1);
+  assert.doesNotMatch(r.prompt, /비밀회동|야간근무|소풍|금고의 열쇠/);
+  assert.equal(r.audit.knowledge.at(-1).kind, "reported");
+  assert.deepEqual(direct(p, 0, [row36("대화")], "").audit, r.audit);
+  assert.deepEqual(run("").audit.relations, []);
+  assert.deepEqual(direct(p, 0, [row36("취소")], "대화").audit.relations, []);
+});
+test("calendar arrival at deadline, time jumps and freeze", () => {
+  const p = plot.parse(spec38);
+  for (const [text, status] of [
+    ["5", "onTime"],
+    ["10", "late"],
+    ["11", "missed"],
+    ["10080", "missed"],
+  ]) {
+    const r = direct(p, 0, [], text);
+    assert.equal(r.world.calendar.appointments[0].status, status);
+    assert.equal(
+      r.audit.relations[0].trust,
+      text === "10080" ? 100 : status === "late" ? 40 : 50,
+    );
+    assert.equal(
+      r.world.actors.find((a) => a.id === "윤").activity,
+      "야간근무",
+    );
+  }
+  const rows = [row36("정지"), row36("대화")];
+  assert.equal(direct(p, 0, rows, "").world.minute, 1435);
+  assert.equal(direct(p, 0, rows, "재개").world.minute, 0);
+});
+test("calendar rejects phantom attendees, global disclosures and invalid dates", () => {
+  for (const op of [reveal37, { ...witness37, who: "손님" }])
+    assert.equal(
+      plot.safeParse({
+        ...spec38,
+        minds: {
+          facts: dossier.facts,
+          rules: [{ on: { meeting: "비밀회동" }, do: [op] }],
+        },
+      }).success,
+      false,
+    );
+  for (const patch of [
+    { epoch: "2027-02-29" },
+    { meetings: [{ ...timetable.meetings[0], participants: ["진", "진"] }] },
+  ])
+    assert.equal(
+      plot.safeParse({
+        ...spec38,
+        world: { ...world38, calendar: { ...timetable, ...patch } },
+      }).success,
+      false,
+    );
+});
+test("calendar restricts appointment memory and handles annual triggers once per date", () => {
+  const make = (on, op) => ({
+    ...spec38,
+    minds: { facts: dossier.facts, rules: [{ on, do: [op] }] },
+  });
+  assert.equal(
+    plot.safeParse(make({ appointment: "date", outcome: "late" }, tell37))
+      .success,
+    false,
+  );
+  const p = plot.parse(make({ anniversary: "spring" }, bond37));
+  assert.equal(direct(p, 0, [], "10080").audit.relations[0].trust, 50);
+  assert.equal(direct(p, 0, [], "정지").audit.relations.length, 0);
+});

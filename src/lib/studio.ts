@@ -64,6 +64,7 @@ export function problems(d: Draft) {
           new Set(d.plot.world?.rules.map((r) => r.command)),
           new Set(d.plot.world?.beats?.map((b) => b.id)),
           names,
+          d.plot.world?.calendar,
         )) ||
       d.plot.scenes.some(
         (s) =>

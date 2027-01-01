@@ -1,3 +1,4 @@
+import { calendar, schedule, validCalendar } from "./calendar";
 import { z } from "zod";
 
 const name = z
@@ -62,6 +63,7 @@ const beat = z.strictObject({
   changes: rule.shape.changes,
 });
 export const world = z.strictObject({
+  calendar: calendar.optional(),
   day: z.int().min(1).max(100000).default(1),
   minute: z.int().min(0).max(1439).default(480),
   free: z.boolean().optional(),
@@ -133,6 +135,15 @@ export function validWorld(w: World, scenes: Set<string>) {
   }
   const mobile = (id: string) => id === "player" || actors.has(id);
   return (
+    (!w.calendar ||
+      validCalendar(
+        w.calendar,
+        actors,
+        places,
+        new Set(w.actors.filter((a) => !a.hidden).map((a) => a.id)),
+        (id, x) => vars.has(id) && valid(vars.get(id)!, x),
+        (w.day - 1) * 1440 + w.minute,
+      )) &&
     places.size === w.places.length &&
     places.has(w.start) &&
     actors.size === w.actors.length &&
@@ -173,13 +184,24 @@ export function validWorld(w: World, scenes: Set<string>) {
 }
 
 // One fresh projection per selected branch. Never mutate the frozen work.
-export function createWorld(w: World) {
+export function createWorld(
+  w: World,
+  emit: Parameters<typeof schedule>[4] = () => {},
+) {
   let free = w.free ?? false;
   let clock = (w.day - 1) * 1440 + w.minute;
   const locations = new Map(w.actors.map((a) => [a.id, a.place]));
   locations.set("player", w.start);
   const defs = new Map(w.variables.map((v) => [v.id, v]));
   const values = new Map(w.variables.map((v) => [v.id, v.initial]));
+  const agenda = w.calendar
+    ? schedule(w.calendar, clock, locations, values, emit)
+    : undefined;
+  function advance(minutes: number, arrive = () => {}) {
+    if (agenda) agenda.advance(clock + minutes, arrive);
+    else arrive();
+    clock += minutes;
+  }
   const groups = new Map<string | undefined, World["rules"]>();
   for (const r of w.rules) {
     const rules = groups.get(r.command) ?? [];
@@ -196,6 +218,7 @@ export function createWorld(w: World) {
   }
   function act(scene: string, text: string, id?: number) {
     if (groups.has(text.trim())) return apply(scene, text);
+    if (!id && agenda && !free) advance(w.calendar!.turnMinutes);
     if (!Number.isInteger(id) || !id || id < 1 || id > w.rules.length) return;
     const selected = w.rules[id - 1];
     if (!selected.intent || (selected.scene && selected.scene !== scene))
@@ -232,15 +255,20 @@ export function createWorld(w: World) {
       return selected || rules.some((x) => x.intent)
         ? { status: "blocked" as const }
         : undefined;
-    clock += r.minutes;
-    for (const m of r.moves) locations.set(m.who, m.to);
     if (r.pace) free = r.pace === "free";
-    update(r.changes);
+    const minutes = agenda && free ? 0 : r.minutes;
+    advance(minutes, () => {
+      for (const m of r.moves) {
+        locations.set(m.who, m.to);
+        agenda?.activities.delete(m.who);
+      }
+      update(r.changes);
+    });
     return {
       status: "applied" as const,
       command: r.command,
       intent: r.intent,
-      minutes: r.minutes,
+      minutes,
     };
   }
   function update(changes: World["rules"][number]["changes"]) {
@@ -270,12 +298,17 @@ export function createWorld(w: World) {
       .filter(
         (a) => privateView || (!a.hidden && locations.get(a.id) === place),
       )
-      .map((a) => ({ id: a.id, place: locations.get(a.id)! }));
+      .map((a) => ({
+        id: a.id,
+        place: locations.get(a.id)!,
+        ...(agenda ? { activity: agenda.activities.get(a.id) } : {}),
+      }));
     const visible = new Set(["player", "world", ...actors.map((a) => a.id)]);
     const variables = w.variables
       .filter((v) => privateView || (!v.hidden && visible.has(v.owner)))
       .map((v) => ({ id: v.id, owner: v.owner, value: values.get(v.id)! }));
     return {
+      ...(agenda ? { calendar: agenda.view(privateView) } : {}),
       day: Math.floor(clock / 1440) + 1,
       minute: clock % 1440,
       place,
@@ -283,5 +316,14 @@ export function createWorld(w: World) {
       variables,
     };
   }
-  return { apply, act, candidates, view, matches, update, paused: () => free };
+  return {
+    init: () => advance(0),
+    apply,
+    act,
+    candidates,
+    view,
+    matches,
+    update,
+    paused: () => free,
+  };
 }
