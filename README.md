@@ -47,7 +47,7 @@ CHAT_MODE=claude에서 작가 규칙과 일치하면 해당 규칙만 적용한�
 
 채팅방별로 5·10·20턴 중 선택하며 기본은 10턴이다. 매 답변이 완료될 때 마지막 요약 구간 이후 쌓인 턴이 설정값 이상이면 해당 답변까지 L1을 생성한다. 연속된 하위 요약 세 개를 모아 L2, L3로 통합한다. 기본값을 유지하면 10·30·90턴 단위다. 각 턴에 당시 설정을 기록해 기존 8턴 기억과 분기별 경계를 유지한다. GET /api/chat의 memory 배열에는 선택된 구간의 level, fromTurn, toTurn이 포함된다. 세부 사실 검색은 모든 조상 L1을 대상으로 한다.
 
-Next.js after에서 요청당 단계별 최대 한 건씩 처리한다. 실패하면 같은 경로의 다음 생성에서 2분 후 재시도하며 총 3회로 제한한다. 상시 워커가 없으므로 대화를 멈추면 미처리 작업도 대기한다. 기존 긴 대화의 상위 단계는 이후 요청에 걸쳐 채운다. 모의 요약은 사용자 문장을 줄인 테스트용이다. Claude는 대화 원문 또는 하위 요약을 별도 요청으로 처리한다. ANTHROPIC_SUMMARY_MODEL과 ANTHROPIC_RELATION_MODEL을 비우면 ANTHROPIC_MODEL을 사용한다.
+기본적으로 Next.js after가 방별로 최대 세 작업을 시도하며 독립 워커와 같은 큐에서 처리한다. 모의 요약은 사용자 문장을 줄인 테스트용이다. Claude는 대화 원문 또는 하위 요약을 별도 요청으로 처리한다. ANTHROPIC_SUMMARY_MODEL과 ANTHROPIC_RELATION_MODEL을 비우면 ANTHROPIC_MODEL을 사용한다.
 
 ### 채팅 토큰과 캐시
 
@@ -274,3 +274,21 @@ secret = "env(KAKAO_CLIENT_SECRET)"
 2. 기본 AI_DAILY_KRW=50000, AI_MONTHLY_KRW=500000, AI_USD_KRW=1400이다. 일·월은 한국 시간의 달력 기준이다. 각 호출 직전 입력 추정량에 여유분과 최대 입력 단가 및 출력 상한을 적용해 별도 예약한다. 진행 중이거나 사용량이 누락된 호출은 예약액을 유지한다. 공급자 청구액과 차이가 생길 수 있으므로 공급자 쪽 한도와 대조한다.
 3. AI_USER_RPM=10, AI_IP_RPM=20, OPUS_MIN_HOURS=24가 기본이다. 실제 네트워크별 제한에는 TRUSTED_IP_HEADER와 서버 전용 IP_HASH_SECRET이 모두 필요하다. 외부에서 직접 원본 서버에 접근할 수 없고 프록시가 헤더를 단일 IP로 덮어쓰는 환경에서만 설정한다. 미설정·잘못된 IP는 한 그룹으로 제한한다. 원본 IP 대신 HMAC을 기록한다. 운영 전 이벤트 보관 기간과 삭제 작업을 정한다.
 4. 서비스 전체 예산의 50·80·95%를 예약으로 넘는 시점에 운영 이벤트를 기록한다. 외부 알림 전송은 연결하지 않았다. 관리자만 [운영 API](API.md#운영-제어)에서 확인할 수 있다. 사용자별 누적 비용은 서버 전용 account_ai_costs 뷰에서 조회한다.
+
+### 17차 장기기억 워커
+
+1. 웹과 워커를 갱신하기 전에 `20260117000000_worker.sql`까지 적용한다. 기존 로컬 Supabase는 `npx supabase migration up --local`로 갱신한다.
+2. Node 24에서 웹과 별개로 `npm run worker`를 상시 실행한다. 로컬에서는 Supabase 시작 후 두 번째 터미널에서 실행한다. `.env.local`을 읽으며 DATABASE_URL이 없으면 로컬 Supabase를 조회한다. 운영에서는 웹과 같은 DATABASE_URL, CHAT_MODE, 모델·단가·예산 설정과 Claude 키를 주입한다. mock 워커는 mock 턴만 처리한다.
+3. 워커가 동작하면 웹에 `MEMORY_INLINE=off`를 설정해 요약을 전부 분리할 수 있다. `npm run worker -- --once`는 실제 작업을 최대 하나 처리하고 종료한다. Claude 모드라면 비용이 발생할 수 있다.
+
+작업이 없으면 2초마다 조회한다. 실패 후 10초, 30초, 2분, 10분을 기다리고 총 5회 시도 후 격리한다. 하위 요약 대기는 15초, 예산 부족·중지는 1분, 비활성 분기는 5분 뒤 다시 확인하며 시도 횟수를 쓰지 않는다. 워커 종료 시 2분 임대가 끝나면 남은 횟수 내에서 다른 워커가 인계한다. 저장은 임대 소유자만 가능하다. 외부 호출 직후 장애가 나면 재호출 비용이 들 수 있으며 미확정 비용 예약은 유지한다.
+
+운영자는 원인을 해결한 뒤 해당 작업만 재등록한다. 아래 세 매개변수에 방 UUID, 마지막 턴 UUID, 단계 번호를 바인딩한다.
+
+```sql
+update memory_segments
+set attempts=0, lease=null, expires_at=null, last_error=null, next_attempt_at=now()
+where chat_id=$1 and end_id=$2 and level=$3 and result is null
+  and attempts>=5 and (lease is null or expires_at<=now())
+returning end_id;
+```

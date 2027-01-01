@@ -7,7 +7,7 @@ import { after } from "next/server";
 import { authorize, gate, network } from "../../../lib/guard";
 import { identity, verified, database } from "../../../lib/history";
 import { current, path, room, lock, messages } from "../../../lib/rooms";
-import { cover, extract, enqueue } from "../../../lib/hierarchy";
+import { cover, runJob, enqueue } from "../../../lib/hierarchy";
 import { judge } from "../../../lib/judge";
 import {
   context,
@@ -317,7 +317,11 @@ export async function POST(req: Request) {
   let saved = false;
   after(async () => {
     if (!saved) return;
-    await extract(r.id, rows, user);
+    if (process.env.MEMORY_INLINE !== "off") {
+      for (let i = 0; i < 3; i++) {
+        if ((await runJob(r.id)) === "idle") break;
+      }
+    }
     try {
       await indexFacts(r.id, rows);
     } catch {

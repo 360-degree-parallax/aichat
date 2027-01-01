@@ -28,6 +28,9 @@ async function operations(req: Request) {
       await event(tx, user, input.data.paused ? "pause" : "resume");
       return status(204);
     }
+    const [memoryQueue] = await tx.execute(
+      sql`select count(*) filter(where lease is not null and expires_at>now())::int running, count(*) filter(where attempts>=5 and (lease is null or expires_at<=now()))::int exhausted, count(*) filter(where attempts<5 and (lease is null or expires_at<=now()) and next_attempt_at<=now())::int ready, count(*) filter(where attempts<5 and (lease is null or expires_at<=now()) and next_attempt_at>now())::int waiting from memory_segments where result is null`,
+    );
     const [control] = await tx.execute(sql`select paused from ai_control`);
     const spend = await totals(tx);
     const cap = limits();
@@ -71,6 +74,7 @@ async function operations(req: Request) {
         scenario,
         events,
         reservations,
+        memoryQueue,
       },
       { headers: { "Cache-Control": "private, no-store" } },
     );

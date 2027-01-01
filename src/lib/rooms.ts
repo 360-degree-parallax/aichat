@@ -69,7 +69,7 @@ export async function room(tx: Tx, user: string, id?: string) {
   return r as Room | undefined;
 }
 // Only ancestors of the selected answer may contribute context.
-export async function path(tx: Tx, r: Room) {
+export async function path(tx: Tx, r: Pick<Room, "id" | "head">) {
   return tx.execute<Step>(sql`with recursive branch as (
  select request_id,summary_every,parent_id,question,answer,choices,id,relation,active_lore from chat_turns where chat_id=${r.id} and request_id=${r.head} and status='complete'
  union all
