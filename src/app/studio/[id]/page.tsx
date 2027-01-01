@@ -40,6 +40,17 @@ import { Events, Lorebook } from "./lore";
 import { Plan } from "./plan";
 import { Realms } from "./realms";
 import { StatsScreen } from "./stats";
+import { Battle } from "./battle";
+import { Items } from "./items";
+import {
+  Actions,
+  Contacts,
+  Growth,
+  Happenings,
+  Places,
+  Schedule,
+  Timetable,
+} from "./days";
 import { follow, type Base } from "../../../lib/plan";
 
 const screens: Record<Screen, React.ComponentType> = {
@@ -58,6 +69,15 @@ const screens: Record<Screen, React.ComponentType> = {
   lorebook: Lorebook,
   stats: StatsScreen,
   realms: Realms,
+  timetable: Timetable,
+  schedule: Schedule,
+  actions: Actions,
+  happenings: Happenings,
+  battle: Battle,
+  items: Items,
+  growth: Growth,
+  contacts: Contacts,
+  places: Places,
 };
 const groups: [string, [Screen, string, Shape, ((d: Full) => number)?][]][] = [
   [
@@ -69,6 +89,40 @@ const groups: [string, [Screen, string, Shape, ((d: Full) => number)?][]][] = [
       ["media", "미디어", "image", (d) => d.media.items.length],
       ["sounds", "소리", "sound", (d) => d.sounds.items.length],
       ["prologue", "프롤로그", "book", (d) => d.starts.length],
+    ],
+  ],
+  [
+    "게임 시스템",
+    [
+      [
+        "places",
+        "장소와 인물",
+        "home",
+        (d) => d.plot?.world?.places.length ?? 0,
+      ],
+      ["actions", "행동", "bolt", (d) => d.plot?.world?.rules.length ?? 0],
+      ["timetable", "시간표", "clock"],
+      [
+        "schedule",
+        "일정",
+        "bell",
+        (d) => d.plot?.world?.calendar?.appointments.length ?? 0,
+      ],
+      ["happenings", "사건 진행", "share"],
+      [
+        "battle",
+        "전투",
+        "star",
+        (d) => d.plot?.world?.combat?.foes?.length ?? 0,
+      ],
+      [
+        "items",
+        "아이템",
+        "box",
+        (d) => d.plot?.world?.inventory?.items.length ?? 0,
+      ],
+      ["growth", "성장", "up"],
+      ["contacts", "연락", "chat"],
     ],
   ],
   [
@@ -113,6 +167,8 @@ const places: Record<string, string> = {
   title: "제목",
   intro: "소개",
 };
+// The menu is longer than a small window.
+const show = (e: HTMLElement | null) => e?.scrollIntoView({ block: "nearest" });
 const clock = () =>
   new Date().toLocaleTimeString("ko-KR", {
     hour: "2-digit",
@@ -485,6 +541,7 @@ function Studio({
                       go(key);
                     }}
                     aria-current={on ? "page" : undefined}
+                    ref={on ? show : undefined}
                     className={
                       "flex shrink-0 items-center gap-2.5 whitespace-nowrap px-3 max-md:h-11 max-md:border-b-2 md:h-10 md:rounded-[10px] " +
                       (on

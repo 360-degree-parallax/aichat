@@ -5,6 +5,11 @@ const key = z
   .min(1)
   .max(40)
   .refine((x) => !x.includes("\0"));
+// The kinds of a game's item list. Worn kinds name their own slot.
+export const worn = ["무기", "방패", "갑옷", "투구", "장신구"] as const;
+export const used = ["회복약", "공격 도구", "성장약"] as const;
+export const itemKinds = [...used, ...worn, "선물", "중요한 물건"] as const;
+const power = z.int().min(0).max(10000);
 const qty = z.int().min(1).max(10000),
   money = z.int().min(0).max(100000000);
 const stack = { item: key, count: qty.default(1) };
@@ -18,9 +23,26 @@ export const inventory = z.strictObject({
         unique: z.boolean().default(false),
         slot: key.optional(),
         consumable: z.boolean().default(false),
+        // Set by the item screen. An item with a kind gets its own commands.
+        kind: z.enum(itemKinds).optional(),
+        about: z.string().trim().max(200).optional(),
+        // Healed by a remedy, or added for good by a growth item.
+        hp: power.optional(),
+        mp: power.optional(),
+        cures: z
+          .array(z.enum(["poison", "stun"]))
+          .max(2)
+          .optional(),
+        // Added while worn, or added for good by a growth item.
+        attack: power.optional(),
+        defense: power.optional(),
+        speed: power.optional(),
+        // Dealt by a thrown item. A weapon only lends its element.
+        power: power.optional(),
+        element: key.optional(),
+        status: z.enum(["poison", "stun"]).optional(),
       }),
     )
-    .min(1)
     .max(100),
   stock: z
     .array(z.strictObject({ ...stack, owner: key }))
@@ -97,6 +119,12 @@ export function validateStock(
   const index = (x: { actor: string; item: string }) => pair(x.actor, x.item);
   return (
     items.size === c.items.length &&
+    c.items.every(
+      (i) =>
+        !i.kind ||
+        ((!worn.some((k) => k === i.kind) || !!i.slot) &&
+          (!used.some((k) => k === i.kind) || i.consumable)),
+    ) &&
     distinct(c.wallets.map((w) => w.owner)) &&
     c.wallets.every((w) => owner(w.owner)) &&
     distinct(c.stock.map((x) => pair(x.owner, x.item))) &&
@@ -157,18 +185,18 @@ export function possessions(c: Config, locations: Map<string, string>) {
   const amount = (who: string, id: string) => counts.get(pair(who, id)) ?? 0;
   const balance = (who: string) => balances.get(who) ?? 0;
   const slot = (who: string, id: string) => pair(who, defs.get(id)!.slot!);
-  const worn = (who: string, id: string) => gear.get(slot(who, id)) === id;
+  const wearing = (who: string, id: string) => gear.get(slot(who, id)) === id;
   const has = (conditions: Needs) =>
     !conditions ||
     conditions.every(
       (x) =>
         amount(x.owner, x.item) >= x.count &&
-        (!x.equipped || worn(x.owner, x.item)),
+        (!x.equipped || wearing(x.owner, x.item)),
     );
   function move(from: string, to: string | null, id: string, n: number) {
     const left = amount(from, id) - n;
     counts.set(pair(from, id), left);
-    if (!left && worn(from, id)) gear.delete(slot(from, id));
+    if (!left && wearing(from, id)) gear.delete(slot(from, id));
     if (to) counts.set(pair(to, id), amount(to, id) + n);
   }
   // All preconditions precede mutations, including both legs of barter.
@@ -178,7 +206,7 @@ export function possessions(c: Config, locations: Map<string, string>) {
       if (
         locations.get(t.owner) !== locations.get(player) ||
         !amount(t.owner, id) ||
-        worn(t.owner, id) === (t.op === "equip")
+        wearing(t.owner, id) === (t.op === "equip")
       )
         return;
       return () => {
@@ -240,7 +268,13 @@ export function possessions(c: Config, locations: Map<string, string>) {
     const bag = (owner: string) =>
       c.items.flatMap(({ id }) =>
         amount(owner, id)
-          ? [{ item: id, count: amount(owner, id), equipped: worn(owner, id) }]
+          ? [
+              {
+                item: id,
+                count: amount(owner, id),
+                equipped: wearing(owner, id),
+              },
+            ]
           : [],
       );
     return {
@@ -265,14 +299,30 @@ export function possessions(c: Config, locations: Map<string, string>) {
         : {}),
     };
   }
+  // A find comes from nowhere. A unique one exists only once.
+  function find(id: string, count: number) {
+    const i = defs.get(id);
+    const all = i?.unique
+      ? [...counts].some(([k, n]) => n && JSON.parse(k)[1] === id)
+      : amount(player, id) + count > 10000;
+    if (!i || all) return false;
+    counts.set(pair(player, id), amount(player, id) + count);
+    return true;
+  }
   return {
     view,
     apply,
     // Asks whether apply would succeed, without moving anything.
     can: (t: NonNullable<Tx>) => !!plan(t),
     has,
-    worn,
+    worn: wearing,
     amount,
+    spec: (id: string) => defs.get(id),
+    // Everything one person has on.
+    outfit: (who: string) =>
+      c.items.filter((i) => i.slot && wearing(who, i.id)),
+    spend: (id: string) => move(player, null, id, 1),
+    find,
     settle: (
       cash: number,
       item: string | undefined,
@@ -282,14 +332,18 @@ export function possessions(c: Config, locations: Map<string, string>) {
     ) => {
       const paid = Math.max(0, Math.min(cash, 100000000 - balance(player)));
       if (paid) balances.set(player, balance(player) + paid);
+      // An item with a kind needs no stock laid aside for rewards.
+      const made = item && defs.get(item)?.kind;
       const gained =
         item &&
-        defs.has(item) &&
-        amount("world", item) >= count &&
-        amount(player, item) + count <= 10000
+        (made
+          ? find(item, count)
+          : defs.has(item) &&
+            amount("world", item) >= count &&
+            amount(player, item) + count <= 10000)
           ? count
           : 0;
-      if (item && gained) move("world", player, item, gained);
+      if (item && gained && !made) move("world", player, item, gained);
       let change = 0;
       if (actor && delta) {
         const prev = bonus.get(actor) ?? 0;

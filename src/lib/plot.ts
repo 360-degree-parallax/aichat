@@ -641,6 +641,7 @@ export function direct(
         : visible?.timetable?.choices.map((a) => [a.command, a.cost, a.finish]),
       동료: contest?.party,
       전투: contest?.active,
+      적설정: contest?.foe,
       "조작 대상·참전 방식·현장 유무": contest?.controller
         ? [contest.controller, contest.formation, contest.available]
         : undefined,
@@ -695,6 +696,13 @@ export function direct(
         i.count,
         i.equipped,
       ]),
+      "소지품설명(명,종류,설명)": p.world?.inventory?.items
+        .filter(
+          (i) =>
+            i.about && visible?.inventory?.items.some((x) => x.item === i.id),
+        )
+        .slice(0, 12)
+        .map((i) => [i.id, i.kind, i.about]),
       "상점일부(판매자,품명,구매가,판매가,재고유무)": visible?.inventory?.offers
         .slice(0, 8)
         .map((x) => [x.actor, x.item, x.buy, x.sell, x.available]),

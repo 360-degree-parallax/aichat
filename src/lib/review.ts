@@ -15,7 +15,16 @@ export type Screen =
   | "plan"
   | "lorebook"
   | "stats"
-  | "realms";
+  | "realms"
+  | "timetable"
+  | "schedule"
+  | "actions"
+  | "happenings"
+  | "battle"
+  | "items"
+  | "growth"
+  | "contacts"
+  | "places";
 export type Notice = {
   blocking: boolean;
   title: string;

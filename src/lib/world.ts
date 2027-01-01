@@ -22,6 +22,7 @@ import { modules, indicators, validModules, automate } from "./modules";
 import { dispatch, dispatcher } from "./dispatch";
 import { npcLife, npcMode } from "./npcLife";
 import { autonomy, features } from "./autonomy";
+import { kit } from "./kit";
 import { roll } from "./narrative";
 import { z } from "zod";
 
@@ -507,7 +508,10 @@ export function createWorld(
   seed = "preview",
   canAct: (cmd: string) => boolean = () => true,
 ) {
-  if (w.autonomy?.some((x) => x.feature === "전투" && x.mode !== "작가 지정")) {
+  if (
+    w.combat?.foes?.length ||
+    w.autonomy?.some((x) => x.feature === "전투" && x.mode !== "작가 지정")
+  ) {
     const rules = [...w.rules];
     for (const [kind, label] of Object.entries({
       attack: "공격",
@@ -545,6 +549,26 @@ export function createWorld(
     }
     w = { ...w, rules };
   }
+  // Commands that come with the items: use, wear, buy, sell and give.
+  const own = kit(w.inventory, !!w.combat).filter(
+    (x) =>
+      !w.rules.some((r) => r.command === x.command || r.alias === x.command),
+  );
+  const extras = new Set(own.map((x) => x.command));
+  if (own.length)
+    w = {
+      ...w,
+      rules: [
+        ...w.rules,
+        ...own.map((x) => ({
+          ...x,
+          when: [],
+          moves: [],
+          changes: [],
+          minutes: 0,
+        })),
+      ],
+    };
   let free = w.free ?? false;
   let scores: Values = {};
   let clock = (w.day - 1) * 1440 + (w.dispatch?.startMinute ?? w.minute);
@@ -555,7 +579,8 @@ export function createWorld(
     : undefined;
   const stock =
     w.inventory ??
-    (w.autonomy?.some(
+    (w.combat?.foes?.some((f) => f.gold) ||
+    w.autonomy?.some(
       (p) => p.mode !== "작가 지정" && (p.cash || p.affinityDelta),
     )
       ? {
@@ -768,7 +793,8 @@ export function createWorld(
   function ready(r: World["rules"][number]) {
     if (r.command && !canAct(r.command)) return;
     if (r.command && judge && !judge.ready(r.challenge, r.command)) return;
-    const round = roundAction(r.challenge);
+    // Opening the bag does not use up a part of the day.
+    const round = roundAction(r.challenge) || extras.has(r.command!);
     const step =
       !round && scheduleDay && r.command
         ? scheduleDay.prepare(
@@ -839,14 +865,17 @@ export function createWorld(
   }
   function candidates(scene: string, text: string) {
     if (groups.has(text.trim()) || aliases.has(text.trim())) return [];
-    return w.rules.flatMap((r, i) =>
-      r.intent &&
-      (!mail || (eligible(r, scene) && !!ready(r))) &&
-      (!r.scene || r.scene === scene) &&
-      roundAction(r.challenge) === !!judge?.active()
-        ? [{ id: i + 1, intent: r.intent }]
-        : [],
-    );
+    return w.rules
+      .flatMap((r, i) =>
+        r.intent &&
+        ((!mail && !extras.has(r.command!)) ||
+          (eligible(r, scene) && !!ready(r))) &&
+        (!r.scene || r.scene === scene) &&
+        roundAction(r.challenge) === !!judge?.active()
+          ? [{ id: i + 1, intent: r.intent }]
+          : [],
+      )
+      .slice(0, 32);
   }
   function act(scene: string, text: string, id?: number) {
     judge?.begin();
@@ -939,6 +968,8 @@ export function createWorld(
     if (r.command && !failed)
       auto.run(before, clock, r.command, origin, locations.get("player")!);
 
+    if (r.command && !failed && !r.challenge && !mail?.stop())
+      judge?.ambush(r.command, Math.floor(clock / 1440) + 1);
     if (r.command && !judge?.active() && mail) {
       mail.tick(clock, failed ? undefined : r.command);
       mail.append(earlier);
@@ -1142,6 +1173,14 @@ export function createWorld(
           judge?.view().result ||
           (acted && (mail?.stop() || auto.notices().length))
         ),
+        enemies: w.combat?.foes?.length
+          ? {
+              list: judge!
+                .around(day)
+                .map((f): [string, string?] => [f.id, f.about]),
+              only: !!w.combat.foesOnly,
+            }
+          : undefined,
         allowed: (p: z.infer<typeof autonomy>[number]) =>
           day >= p.fromDay &&
           day <= (p.toDay ?? Infinity) &&
@@ -1150,12 +1189,13 @@ export function createWorld(
           p.when.every((g) => values.get(g.id) === g.equals) &&
           (p.feature !== "전투" ||
             (!!judge &&
+              (!w.combat?.foesOnly || judge.around(day).length > 0) &&
               locations.get(w.combat?.controller ?? "player") === place)),
         fight: (
           name: string,
           p: z.infer<typeof autonomy>[number],
           turn: number,
-        ) => judge?.generated(name, p.difficulty, p.xp, turn) ?? false,
+        ) => judge?.generated(day, name, p.difficulty, p.xp, turn) ?? false,
       };
     },
     incident,

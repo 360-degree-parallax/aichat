@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { roll } from "./narrative";
 import type { world } from "./world";
-import type { possessions } from "./inventory";
+import { used, type possessions } from "./inventory";
 import type { develop } from "./growth";
 
 const key = z
@@ -30,7 +30,41 @@ const fighter = z.strictObject({
   skill: move.optional(),
 });
 const npc = fighter.extend({ id: key });
+export const foe = npc.extend({
+  id: z
+    .string()
+    .trim()
+    .regex(/^[\p{L}\p{N} ·-]{1,20}$/u),
+  about: z.string().trim().max(200).optional(),
+  boss: z.boolean().optional(),
+  count: z.int().min(1).max(4).default(1),
+  // Where and when it lives. No place means anywhere.
+  places: z.array(key).max(20).default([]),
+  fromDay: z.int().min(1).max(100000).default(1),
+  toDay: z.int().min(1).max(100000).optional(),
+  // Comes out after this command. Without one the story model may pick it.
+  action: key.optional(),
+  chance: pct.default(100),
+  once: z.boolean().optional(),
+  escape: pct.default(70),
+  xp: n.default(20),
+  gold: n.default(0),
+  drops: z
+    .array(
+      z.strictObject({
+        item: key,
+        count: z.int().min(1).max(99).default(1),
+        chance: pct.default(100),
+      }),
+    )
+    .max(5)
+    .default([]),
+});
+export type Foe = z.infer<typeof foe>;
 export const combat = z.strictObject({
+  foes: z.array(foe).max(50).optional(),
+  // The story model may use only the foes on the list.
+  foesOnly: z.boolean().optional(),
   controller: key.optional(),
   formation: z.enum(["단독", "파티"]).optional(),
   leveling: z
@@ -90,6 +124,7 @@ export const challenge = z
     z.strictObject({ kind: z.literal("start"), encounter: key }),
     move.extend({ kind: z.literal("attack"), target: key.optional() }),
     z.strictObject({ kind: z.enum(["guard", "flee", "surrender"]) }),
+    z.strictObject({ kind: z.enum(["use", "grow"]), item: key }),
   ])
   .optional();
 export const verdict = z
@@ -110,12 +145,14 @@ type Action = NonNullable<z.infer<typeof challenge>>;
 type Verdict = NonNullable<z.infer<typeof verdict>>;
 type Unit = z.infer<typeof npc> & {
   hpMax: number;
+  mpMax: number;
+  element?: string;
   poison: number;
   stun: boolean;
   enemy: boolean;
 };
 export const roundAction = (a: Action | undefined) =>
-  !!a && ["attack", "guard", "flee", "surrender"].includes(a.kind);
+  !!a && ["attack", "guard", "flee", "surrender", "use"].includes(a.kind);
 const unique = (a: string[]) => a.length === new Set(a).size;
 export function validCombat(w: z.infer<typeof world>) {
   const c = w.combat;
@@ -123,9 +160,27 @@ export function validCombat(w: z.infer<typeof world>) {
     w.inventory?.items.some((x) => x.id === id && x.slot);
   const known = (id: string) => c?.encounters.some((e) => e.id === id);
   if (c) {
-    const dynamic = w.autonomy?.some(
-      (p) => p.feature === "전투" && p.mode !== "작가 지정",
-    );
+    const foes = c.foes ?? [];
+    const dynamic =
+      !!foes.length ||
+      w.autonomy?.some((p) => p.feature === "전투" && p.mode !== "작가 지정");
+    if (
+      !unique([
+        "player",
+        ...w.actors.map((a) => a.id),
+        ...foes.map((f) => f.id),
+      ]) ||
+      foes.some(
+        (f) =>
+          f.places.some((x) => !w.places.includes(x)) ||
+          (f.toDay ?? Infinity) < f.fromDay ||
+          (f.action &&
+            !w.rules.some((r) => r.command === f.action && !r.challenge)) ||
+          !unique(f.drops.map((x) => x.item)) ||
+          f.drops.some((x) => !w.inventory?.items.some((i) => i.id === x.item)),
+      )
+    )
+      return false;
     if (!dynamic && !c.encounters.length && !w.autonomy) return false;
     const ids = c.allies.map((x) => x.id);
     if (
@@ -203,6 +258,16 @@ export function validCombat(w: z.infer<typeof world>) {
         (!a.item || wearable(a.item))
       );
     if (
+      (a.kind === "use" || a.kind === "grow") &&
+      !w.inventory?.items.some(
+        (i) =>
+          i.id === a.item &&
+          used.some((k) => k === i.kind) &&
+          (i.kind === "성장약") === (a.kind === "grow"),
+      )
+    )
+      return false;
+    if (
       !c ||
       r.transaction ||
       r.changes.length ||
@@ -232,8 +297,15 @@ export function referee(
   if (c) c = { ...c, encounters: [...c.encounters] };
   const attempts = new Map<string, number>(),
     won = new Set<string>(),
+    beaten = new Set<string>(),
+    foes = new Map<string, Foe>(),
+    grown = { hp: 0, mp: 0, attack: 0, defense: 0, speed: 0 },
     party = new Set<string>();
   let fight: Config["encounters"][number] | undefined,
+    spoils: { gold: number; loot: { item: string; count: number }[] } = {
+      gold: 0,
+      loot: [],
+    },
     units: Unit[] = [],
     round = 0,
     attempt = 0;
@@ -288,12 +360,40 @@ export function referee(
           units[0].mp >= a.mana &&
           (!a.target || live(true).some((u) => u.id === a.target))
         );
+      case "use":
+      case "grow":
+        return !!bag?.amount("player", a.item);
       default:
         return true;
     }
   };
   function spawn(id: string, f: z.infer<typeof fighter>, enemy: boolean): Unit {
-    const u = { ...f, id, enemy, hpMax: f.hp, poison: 0, stun: false };
+    const u: Unit = {
+      ...f,
+      id,
+      enemy,
+      hpMax: f.hp,
+      mpMax: f.mp,
+      poison: 0,
+      stun: false,
+    };
+    if (!enemy && id === lead) {
+      u.hpMax = u.hp += grown.hp;
+      u.mpMax = u.mp += grown.mp;
+      u.attack += grown.attack;
+      u.defense += grown.defense;
+      u.speed += grown.speed;
+      // The lead wears what the reader puts on, whoever the lead is.
+      for (const i of new Set([
+        ...(bag?.outfit(id) ?? []),
+        ...(bag?.outfit("player") ?? []),
+      ])) {
+        u.attack += i.attack ?? 0;
+        u.defense += i.defense ?? 0;
+        u.speed += i.speed ?? 0;
+        if (i.element && i.kind === "무기") u.element = i.element;
+      }
+    }
     if (!enemy && levels) {
       const bonus = progress(id).level - 1;
       u.hpMax = u.hp += bonus * levels.hp;
@@ -315,6 +415,22 @@ export function referee(
     if (outcome === "victory") {
       won.add(e.id);
       for (const l of e.loot) bag!.award(l.item, l.count);
+      const f = foes.get(e.id);
+      spoils = { gold: 0, loot: e.loot };
+      if (f) {
+        beaten.add(f.id);
+        spoils = {
+          gold: f.gold
+            ? (bag?.settle(f.gold, undefined, 1, undefined, 0).paid ?? 0)
+            : 0,
+          loot: f.drops.flatMap(({ item, count, chance }) =>
+            roll(seed, "drop:" + e.id + ":" + item, 1) < chance &&
+            bag?.find(item, count)
+              ? [{ item, count }]
+              : [],
+          ),
+        };
+      }
       if (levels) {
         gains = units
           .filter(
@@ -345,6 +461,10 @@ export function referee(
     )
       return finish("escape");
     const player = units[0];
+    if (a.kind === "use") {
+      apply(a.item, player);
+      if (!live(true).length) return finish("victory");
+    }
     const guarded = a.kind === "guard" && !player.stun;
     for (const u of [...units].sort((a, b) => b.speed - a.speed)) {
       if (!u.hp) continue;
@@ -380,14 +500,8 @@ export function referee(
             ? u.skill
             : undefined;
       u.mp -= skill?.mana ?? 0;
-      const element = skill?.element;
-      const factor = !element
-        ? 1
-        : element === target.weak
-          ? 2
-          : element === target.resist
-            ? 0.5
-            : 1;
+      const element = skill?.element ?? u.element;
+      const factor = times(element, target);
       const damage = Math.max(
         1,
         Math.floor(
@@ -404,8 +518,49 @@ export function referee(
     if (!player.hp) return finish("defeat");
     if (!live(true).length) return finish("victory");
   }
+  const times = (element: string | undefined, target: Unit) =>
+    !element
+      ? 1
+      : element === target.weak
+        ? 2
+        : element === target.resist
+          ? 0.5
+          : 1;
+  // A remedy heals the one fighting, a thrown item hits the first foe.
+  function apply(item: string, player: Unit) {
+    const i = bag!.spec(item)!;
+    bag!.spend(item);
+    if (i.kind === "공격 도구") {
+      const target = live(true)[0];
+      const damage = Math.max(
+        1,
+        Math.floor((i.power ?? 0) * times(i.element, target) - target.defense),
+      );
+      target.hp = Math.max(0, target.hp - damage);
+      if (i.status === "poison") target.poison = 3;
+      if (i.status === "stun") target.stun = true;
+      log.push([item, target.id, damage].join("→"));
+      return;
+    }
+    const hp = Math.min(player.hpMax - player.hp, i.hp ?? 0);
+    const mp = Math.min(player.mpMax - player.mp, i.mp ?? 0);
+    player.hp += hp;
+    player.mp += mp;
+    if (i.cures?.includes("poison")) player.poison = 0;
+    if (i.cures?.includes("stun")) player.stun = false;
+    log.push(
+      [item, player.id, "회복 HP+" + hp + (mp ? " MP+" + mp : "")].join("→"),
+    );
+  }
   function run(a: Action, command: string) {
     log = [];
+    if (a.kind === "grow") {
+      const i = bag!.spec(a.item)!;
+      bag!.spend(a.item);
+      for (const k of ["hp", "mp", "attack", "defense", "speed"] as const)
+        grown[k] += i[k] ?? 0;
+      return;
+    }
     if (a.kind === "check") {
       const n = (attempts.get(command) ?? 0) + 1;
       attempts.set(command, n);
@@ -480,6 +635,8 @@ export function referee(
         : {}),
       party: c?.formation ? companions() : [...party],
       active: fight?.id,
+      // What the writer said about the foe being fought.
+      foe: fight && foes.get(fight.id)?.about,
       round: fight || result?.encounter ? round : undefined,
       result,
       units:
@@ -487,17 +644,68 @@ export function referee(
           ? units.map((u) => ({
               id: u.id,
               hp: u.hp,
+              hpMax: u.hpMax,
               mp: u.mp,
+              mpMax: u.mpMax,
               enemy: u.enemy,
               poison: u.poison,
               stun: u.stun,
             }))
           : undefined,
       log,
-      reward: victory ? { xp: earned, loot: victory.loot } : undefined,
+      reward: victory
+        ? {
+            xp: earned,
+            loot: spoils.loot,
+            ...(spoils.gold ? { gold: spoils.gold } : {}),
+          }
+        : undefined,
     };
   }
+  // The foes that can show up here today. An action calls only its own.
+  function around(day: number, action?: string) {
+    const place = locations.get("player")!;
+    return (c?.foes ?? []).filter(
+      (f) =>
+        f.action === action &&
+        (!f.places.length || f.places.includes(place)) &&
+        day >= f.fromDay &&
+        day <= (f.toDay ?? Infinity) &&
+        !(f.once && beaten.has(f.id)),
+    );
+  }
+  function face(f: Foe, id: string) {
+    const body = npc.parse(
+      Object.fromEntries(Object.keys(npc.shape).map((k) => [k, f[k as "id"]])),
+    );
+    c!.encounters.push({
+      id,
+      enemies: Array.from({ length: f.count }, (_, i) => ({
+        ...body,
+        id: f.count > 1 ? f.id + " " + "ABCD"[i] : f.id,
+      })),
+      xp: levels || training ? f.xp : 0,
+      escape: f.escape,
+      loot: [],
+    });
+    foes.set(id, f);
+    run({ kind: "start", encounter: id }, id);
+    return true;
+  }
+  let met = 0;
+  // Starts the fight that waits behind an action, if there is one.
+  function ambush(command: string, day: number) {
+    if (!c || fight || !present(lead)) return false;
+    const list = around(day, command);
+    if (!list.length) return false;
+    met++;
+    const ready = list.filter((f) => roll(seed, "foe:" + f.id, met) < f.chance);
+    if (!ready.length) return false;
+    const f = ready[Math.floor((roll(seed, "foe", met) * ready.length) / 100)];
+    return face(f, "조우-" + met);
+  }
   function generated(
+    day: number,
     name: string,
     difficulty: string,
     xp: number,
@@ -506,6 +714,9 @@ export function referee(
     if (!c || fight || !present(lead) || locations.has(name)) return false;
     const id = "자율전투-" + turn;
     if (c.encounters.some((e) => e.id === id)) return false;
+    const listed = around(day).find((f) => f.id === name);
+    if (listed) return face(listed, id);
+    if (c.foesOnly || c.foes?.some((f) => f.id === name)) return false;
     const unit = spawn(lead, c.player, false);
     const scale = difficulty === "어려움" ? 4 : difficulty === "쉬움" ? 2 : 3;
     const enemy = npc.parse({
@@ -528,6 +739,8 @@ export function referee(
   }
   return {
     generated,
+    ambush,
+    around,
     ready,
     run,
     view,
