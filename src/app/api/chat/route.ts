@@ -52,6 +52,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { streamText } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { restrain } from "../../../lib/thinking";
 export const runtime = "nodejs";
 const status = (code: number) => new Response(null, { status: code });
 const input = z
@@ -736,7 +737,7 @@ async function handlePOST(req: Request) {
         "chat",
         selected,
         prepared.metrics.tokens,
-        outputLimit(!!scenePlan),
+        outputLimit(!!scenePlan, model),
       );
   } catch (err) {
     await complete(relationSlot, req.signal.aborted ? "cancel" : "error");
@@ -847,11 +848,12 @@ async function handlePOST(req: Request) {
                 model: model.startsWith("gemini-")
                   ? vertexModel(model)
                   : createAnthropic({ apiKey })(model),
+                providerOptions: restrain(model),
                 system: model.startsWith("gemini-")
                   ? system.map((m) => m.content).join("\n\n")
                   : system,
                 messages: prompt,
-                maxOutputTokens: outputLimit(!!scenePlan),
+                maxOutputTokens: outputLimit(!!scenePlan, model),
                 maxRetries: 0,
                 abortSignal: signal,
                 onError: () => {
