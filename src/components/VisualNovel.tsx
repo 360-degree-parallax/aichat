@@ -391,7 +391,7 @@ export default function VisualNovel({
     </p>
   );
   const chip = (on: boolean) =>
-    "flex h-8 items-center gap-1 rounded-full px-3 " +
+    "flex h-8 items-center gap-1 rounded-full whitespace-nowrap px-2 sm:px-3 " +
     (on
       ? light
         ? "bg-white"
@@ -518,7 +518,7 @@ export default function VisualNovel({
               >
                 <span className={chip(view === v)}>
                   <Icon name={v} size={15} />
-                  {v === "art" ? "그림" : "글"}
+                  {v === "art" ? "씬" : "스토리"}
                 </span>
               </button>
             ))}

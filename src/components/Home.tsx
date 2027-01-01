@@ -76,7 +76,7 @@ export default function Home({ behind = false }: { behind?: boolean }) {
             aria-current="page"
             className="flex h-[60px] items-center font-bold shadow-[inset_0_-2px_0_#DC397D]"
           >
-            스토리
+            작품
           </Link>
           {["신작", "스튜디오"].map((name) => (
             <span
@@ -116,7 +116,7 @@ export default function Home({ behind = false }: { behind?: boolean }) {
         {(recent.length > 0 || saved.length > 0) && (
           <aside className="hidden w-[272px] flex-none bg-[#F8F8FA] p-4 lg:block">
             {recent.length > 0 && (
-              <h2 className="text-sm font-bold">최근 채팅</h2>
+              <h2 className="text-sm font-bold">최근 챗</h2>
             )}
             <ul className="mt-3.5 flex flex-col gap-3.5">
               {recent.map((chat) => {
@@ -187,7 +187,7 @@ export default function Home({ behind = false }: { behind?: boolean }) {
         )}
 
         <main className="min-w-0 flex-1">
-          <h1 className="sr-only">LUCID 스토리</h1>
+          <h1 className="sr-only">LUCID 작품</h1>
           {error && (
             <div role="alert" className="p-6 text-center">
               <p>{error}</p>
@@ -298,7 +298,7 @@ export default function Home({ behind = false }: { behind?: boolean }) {
         </Link>
         {(
           [
-            ["chat", "채팅"],
+            ["chat", "챗"],
             ["pen", "스튜디오"],
             ["box", "보관함"],
           ] as const

@@ -117,7 +117,7 @@ export default function Banner({
       <div className="pointer-events-none absolute inset-x-0 top-0 md:inset-x-5 md:top-3.5">
         <div className="flex h-14 items-center justify-between px-4 md:hidden">
           <div className="flex items-center gap-3.5 text-[21px] font-bold">
-            <span aria-current="page">스토리</span>
+            <span aria-current="page">작품</span>
             <span className="text-white/65" aria-disabled="true" title={soon}>
               신작
             </span>
