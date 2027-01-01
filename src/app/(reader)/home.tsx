@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { short, useLoad } from "../session";
 import { Icon, Pic } from "../studio/ui";
 import {
@@ -28,37 +28,23 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
     () => !matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const n = works.length;
-  const w = works[at % n];
+  const now = at % n;
   useEffect(() => {
     if (!on || n < 2) return;
     const t = setTimeout(() => setAt((at + 1) % n), 6000);
     return () => clearTimeout(t);
   }, [on, at, n]);
+  const start = useRef(0);
+  const move = (way: number) => setAt((at + n + way) % n);
   const two = (n: number) => String(n).padStart(2, "0");
   const control = "flex h-9 w-9 items-center justify-center";
   return (
-    <section
-      aria-label="추천 작품"
-      className="relative h-[min(680px,82dvh)] overflow-hidden bg-[#0A080E] text-white lg:h-[620px]"
-    >
-      <Pic
-        key={w.id}
-        id={w.cover}
-        alt=""
-        position="50% 25%"
-        className="st-fade absolute! inset-0 h-full w-full bg-[#0A080E]!"
-      />
-      <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(10,8,14,.85),rgba(10,8,14,.6)_90px,rgba(10,8,14,0)_190px),linear-gradient(to_bottom,rgba(10,8,14,0)_26%,rgba(10,8,14,.9)_82%)] lg:bg-[linear-gradient(to_bottom,rgba(10,8,14,.85),rgba(10,8,14,.6)_90px,rgba(10,8,14,0)_190px),linear-gradient(to_left,rgba(10,8,14,0)_45%,rgba(10,8,14,.85)_95%),linear-gradient(to_bottom,rgba(10,8,14,0)_26%,rgba(10,8,14,.88)_84%)]" />
-      <Link
-        href={"/works/" + w.id}
-        aria-label={w.title + " 자세히 보기"}
-        className="absolute inset-0 outline-offset-[-3px]! focus-visible:outline-white!"
-      />
-      <div className="absolute inset-x-0 top-0 lg:top-3.5">
+    <section aria-label="추천 작품" className="overflow-hidden">
+      <div className="lg:pt-3.5">
         <div className="flex h-14 items-center justify-between pl-4 pr-2 lg:hidden">
           <div className="flex gap-3.5 text-[21px] font-bold">
             <h1>작품</h1>
-            <Link href="/search?sort=new" className="text-white/75">
+            <Link href="/search?sort=new" className="text-[#71717A]">
               신작
             </Link>
           </div>
@@ -70,7 +56,7 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
             >
               <Icon name="search" size={22} />
             </Link>
-            <Bell light />
+            <Bell />
           </div>
         </div>
         <nav
@@ -79,7 +65,7 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
         >
           <span
             aria-current="page"
-            className="flex h-10 items-center border-b-2 border-white font-bold"
+            className="flex h-10 items-center border-b-2 border-[#18181B] font-bold"
           >
             추천
           </span>
@@ -92,81 +78,125 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
             <Link
               key={q}
               href={"/search?" + q}
-              className="flex h-10 items-center text-white/80 hover:text-white"
+              className="flex h-10 items-center text-[#71717A] hover:text-[#18181B]"
             >
               {name}
             </Link>
           ))}
         </nav>
       </div>
-      <div className="pointer-events-none absolute inset-x-5 bottom-5 flex flex-col gap-4 lg:inset-x-9 lg:bottom-6">
-        <div className="flex flex-col items-start gap-2.5 lg:gap-3">
-          {w.exclusive && <Only />}
-          <h2 className="text-[38px] font-bold leading-[1.2] tracking-[-.5px] lg:text-[60px] lg:leading-[1.15] lg:tracking-[-1px]">
-            {w.title}
-          </h2>
-          <p className="line-clamp-2 text-[16px] lg:max-w-[640px] lg:text-[18px]">
-            {w.intro}
-          </p>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 text-[14px] lg:text-[15px]">
-            <span className="flex items-center gap-3">
-              <span className="flex items-center gap-1">
-                <Icon name="chat" size={18} />
-                {short(w.plays)}
-              </span>
-              <span className="rounded bg-white/20 px-2 py-0.5">
-                {writer(w)}
-              </span>
-            </span>
-            <span className="flex flex-wrap gap-2.5 text-[#E4E4E7]">
-              {w.tags.slice(0, 5).map((t) => (
-                <span key={t}>#{t}</span>
-              ))}
-            </span>
-          </div>
-        </div>
-        {n > 1 && (
-          <div className="flex items-center gap-3 text-[13px] font-semibold">
-            {two((at % n) + 1)}
-            <div className="relative h-0.5 flex-1 bg-white/35">
-              <div
-                className="absolute h-0.5 bg-white transition-[left]"
-                style={{
-                  width: 100 / n + "%",
-                  left: ((at % n) * 100) / n + "%",
-                }}
+      <div
+        className="relative mx-auto mt-3 aspect-[3/4] w-[min(78%,340px)] lg:mt-5 lg:w-[400px]"
+        onTouchStart={(e) => {
+          start.current = e.touches[0].clientX;
+        }}
+        onTouchEnd={(e) => {
+          const far = e.changedTouches[0].clientX - start.current;
+          if (n > 1 && Math.abs(far) > 40) move(far < 0 ? 1 : -1);
+        }}
+      >
+        {works.map((w, i) => {
+          // Where this poster stands: 0 is the middle, -1 and 1 peek in.
+          const half = Math.floor(n / 2);
+          const d = ((i - now + n + half) % n) - half;
+          if (Math.abs(d) > 2) return null;
+          return (
+            <div
+              key={w.id}
+              className={
+                "absolute inset-0 overflow-hidden rounded-[20px] bg-[#0A080E] text-white transition-transform duration-500 motion-reduce:transition-none " +
+                (d ? "" : "z-10")
+              }
+              style={{
+                transform: `translateX(calc(${d} * (100% + 2px))) scale(${d ? 0.93 : 1})`,
+              }}
+            >
+              <Pic
+                id={w.cover}
+                alt=""
+                className="h-full w-full bg-[#0A080E]!"
               />
+              {d ? (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={w.title + " 보기"}
+                  className="absolute inset-0 cursor-pointer"
+                  onClick={() => setAt(i)}
+                />
+              ) : (
+                <>
+                  <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(10,8,14,0)_42%,rgba(10,8,14,.72)_70%,rgba(10,8,14,.94))]" />
+                  {w.exclusive && (
+                    <span className="absolute left-3.5 top-3.5 flex">
+                      <Only />
+                    </span>
+                  )}
+                  <div className="absolute inset-x-5 bottom-5 flex flex-col gap-2">
+                    <h2 className="line-clamp-2 text-[30px] font-bold leading-[1.2] tracking-[-.5px] lg:text-[36px]">
+                      {w.title}
+                    </h2>
+                    <p className="line-clamp-2 text-[15px] lg:text-[16px]">
+                      {w.intro}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
+                      <span className="flex items-center gap-1">
+                        <Icon name="chat" size={16} />
+                        {short(w.plays)}
+                      </span>
+                      <span className="rounded bg-white/20 px-2 py-0.5">
+                        {writer(w)}
+                      </span>
+                      {w.tags.slice(0, 5).map((t) => (
+                        <span key={t} className="text-[#E4E4E7]">
+                          #{t}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <Link
+                    href={"/works/" + w.id}
+                    aria-label={w.title + " 자세히 보기"}
+                    className="absolute inset-0 rounded-[20px] outline-offset-[-4px]! focus-visible:outline-white!"
+                  />
+                </>
+              )}
             </div>
-            <span className="text-white/75">{two(n)}</span>
-            <div className="pointer-events-auto flex">
-              <button
-                type="button"
-                aria-label="이전 작품"
-                className={control}
-                onClick={() => setAt((at + n - 1) % n)}
-              >
-                <Icon name="left" size={18} />
-              </button>
-              <button
-                type="button"
-                aria-label="다음 작품"
-                className={control}
-                onClick={() => setAt((at + 1) % n)}
-              >
-                <Icon name="right" size={18} />
-              </button>
-              <button
-                type="button"
-                aria-label={on ? "자동 넘김 멈추기" : "자동으로 넘기기"}
-                className={control}
-                onClick={() => setOn(!on)}
-              >
-                <Icon name={on ? "pause" : "play"} />
-              </button>
-            </div>
-          </div>
-        )}
+          );
+        })}
       </div>
+      {n > 1 && (
+        <div className="mt-2 flex items-center justify-center text-[13px] font-semibold">
+          <span className="mr-1">
+            {two(now + 1)}
+            <span className="text-[#71717A]"> / {two(n)}</span>
+          </span>
+          <button
+            type="button"
+            aria-label="이전 작품"
+            className={control}
+            onClick={() => move(-1)}
+          >
+            <Icon name="left" size={18} />
+          </button>
+          <button
+            type="button"
+            aria-label="다음 작품"
+            className={control}
+            onClick={() => move(1)}
+          >
+            <Icon name="right" size={18} />
+          </button>
+          <button
+            type="button"
+            aria-label={on ? "자동 넘김 멈추기" : "자동으로 넘기기"}
+            className={control}
+            onClick={() => setOn(!on)}
+          >
+            <Icon name={on ? "pause" : "play"} />
+          </button>
+        </div>
+      )}
     </section>
   );
 }

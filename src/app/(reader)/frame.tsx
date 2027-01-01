@@ -133,17 +133,14 @@ function Side() {
     </aside>
   );
 }
-function Bell({ light }: { light?: boolean }) {
+function Bell() {
   const { account } = useReader();
   const n = account?.notifications.filter((x) => !x.read_at).length ?? 0;
   return (
     <Link
       href="/notices"
       aria-label={n ? "알림, 안 읽은 알림 " + n + "개" : "알림"}
-      className={
-        "relative flex h-10 w-10 items-center justify-center " +
-        (light ? "text-white" : "")
-      }
+      className="relative flex h-10 w-10 items-center justify-center"
     >
       <Icon name="bell" size={22} />
       {n > 0 && (
