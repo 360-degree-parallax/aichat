@@ -30,7 +30,7 @@ type Wallet = {
     created_at: string;
   }[];
 };
-type Sheet = "name" | "credit" | "self" | "blocks" | "leave" | null;
+type Sheet = "name" | "credit" | "self" | "blocks" | null;
 const main =
   "h-11 rounded-full bg-[#C42C6B] px-5 font-semibold text-white hover:bg-[#A82259] disabled:opacity-50";
 const plain =
@@ -132,7 +132,6 @@ export default function Me() {
       ? ([["충전과 환불", "bolt", "/credits"]] as Place[])
       : []),
     ["차단한 사람", "lock", "blocks"],
-    ["탈퇴하기", "x", "leave"],
   ];
   return (
     <div className="mx-auto flex max-w-[900px] flex-col">
@@ -319,9 +318,6 @@ export default function Me() {
           onClose={() => setSheet(null)}
           onSaved={reloadAccount}
         />
-      )}
-      {sheet === "leave" && (
-        <Leave id={account.id} onClose={() => setSheet(null)} />
       )}
     </div>
   );
@@ -537,38 +533,6 @@ function Blocks({ account, onClose, onSaved }: Part) {
           </li>
         ))}
       </ul>
-    </Dialog>
-  );
-}
-function Leave({ id, onClose }: { id: string; onClose: () => void }) {
-  const [text, setText] = useState("");
-  const [busy, run] = useJob();
-  return (
-    <Dialog title="정말 탈퇴할까요?" onClose={onClose}>
-      <p>
-        작품, 대화, 크레딧, 댓글이 모두 지워지고 되돌릴 수 없어요. 계속하려면
-        아래에 ‘탈퇴’라고 써 주세요.
-      </p>
-      <input
-        aria-label="탈퇴라고 쓰기"
-        className="h-11 w-full rounded-xl border border-[#E4E4E7] px-3.5"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
-      <button
-        type="button"
-        disabled={busy || text.trim() !== "탈퇴"}
-        className={main}
-        onClick={() =>
-          void run(async () => {
-            await call("account", "DELETE", { confirm: id });
-            await auth().signOut({ scope: "local" });
-            location.href = "/login";
-          })
-        }
-      >
-        탈퇴하기
-      </button>
     </Dialog>
   );
 }
