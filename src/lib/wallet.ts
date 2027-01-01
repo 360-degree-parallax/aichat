@@ -64,10 +64,10 @@ export async function recordCost(
   tx: Tx,
   user: string,
   id: string,
-  stage: "relationship" | "chat" | "summary",
+  stage: "relationship" | "chat" | "summary" | "import",
   model: string,
   raw: unknown,
-  chatId: string,
+  chatId: string | null,
   success = true,
 ) {
   const { tokens, rates, cost } = estimate(model, raw);
@@ -77,6 +77,6 @@ export async function recordCost(
   await tx.execute(sql`insert into model_attempts(owner_id,request_id,stage,model,tokens,rates,cost_nusd,work_id)
  values(${user},${id},${stage},${model},${tokens ? JSON.stringify(tokens) : null}::jsonb,${rates ? JSON.stringify(rates) : null}::jsonb,${cost},
  (select w.id from chats c join works w on lower(c.opening->>'workId')=w.id::text
- where c.id=${chatId} and c.owner_id=${user} and c.owner_id<>w.owner_id and c.opening->>'preview'='false'))
+ where c.id=${chatId}::uuid and c.owner_id=${user} and c.owner_id<>w.owner_id and c.opening->>'preview'='false'))
  on conflict do nothing`);
 }

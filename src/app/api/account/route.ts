@@ -19,7 +19,7 @@ const action = z.discriminatedUnion("kind", [
     kind: z.literal("persona"),
     id: id.optional(),
     name: field(40).min(1),
-    description: field(2000).min(1),
+    description: field(2000).default(""),
   }),
   z.strictObject({ kind: z.literal("removePersona"), id }),
   z.strictObject({ kind: z.literal("block"), id }),
@@ -45,10 +45,10 @@ export async function GET(req: Request) {
     sql`select id,name,description from personas where owner_id=${user} order by name`,
   );
   const blocks = await db.execute(
-    sql`select target from blocks where owner_id=${user}`,
+    sql`select target,(select nickname from profiles where id=target) as nickname from blocks where owner_id=${user}`,
   );
   const notifications = await db.execute(
-    sql`select id,actor,kind,work_id,created_at,read_at from notifications where recipient=${user} and (actor is null or not blocked(actor,${user})) order by created_at desc limit 100`,
+    sql`select id,actor,(select nickname from profiles where id=actor) as nickname,kind,work_id,(select draft->>'title' from works where id=work_id and owner_id=${user}) as title,created_at,read_at from notifications where recipient=${user} and (actor is null or not blocked(actor,${user})) order by created_at desc limit 100`,
   );
   return Response.json({
     id: user,

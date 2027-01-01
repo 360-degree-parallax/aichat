@@ -8,6 +8,8 @@ import { authorize, gate, network } from "../../../lib/guard";
 import { identity, verified, database } from "../../../lib/history";
 import {
   current,
+  values,
+  type Detail,
   path,
   room,
   lock,
@@ -15,9 +17,13 @@ import {
   visible,
 } from "../../../lib/rooms";
 import { cover, runJob, enqueue } from "../../../lib/hierarchy";
-import { judge } from "../../../lib/judge";
+import { judge, judgeStats } from "../../../lib/judge";
+import { affect, diff } from "../../../lib/stats";
+import { play } from "../../../lib/play";
+import { randomInt } from "node:crypto";
 import {
   context,
+  type Settings,
   BudgetExceeded,
   outputLimit,
   live,
@@ -58,9 +64,9 @@ export async function GET(req: Request) {
   const user = profile.id;
   const trial = live() && !verified(profile);
   const params = new URL(req.url).searchParams;
-  const selected = models.safeParse(
-    params.get("model") ?? (trial ? "claude-haiku-5-5" : defaultModel()),
-  );
+  const selected = models
+    .optional()
+    .safeParse(params.get("model") ?? (trial ? "claude-haiku-5-5" : undefined));
   if (!selected.success) return status(400);
   const mode = z
     .enum(["vn", "novel"])
@@ -72,7 +78,8 @@ export async function GET(req: Request) {
     const r = await room(tx, user, id ?? undefined);
     if (!r) return status(404);
     const rows = await path(tx, r);
-    const pricing = quote(rows, selected.data, live(), r.summary_every);
+    const model = selected.data ?? preferred(r);
+    const pricing = quote(rows, model, live(), r.summary_every);
     if (params.get("quote") === "1")
       return Response.json(
         { ...pricing, trial, head: r.head },
@@ -86,11 +93,11 @@ export async function GET(req: Request) {
         ...pricing,
         trial,
         regeneratePrice: rows.length
-          ? quote(rows.slice(0, -1), selected.data, live(), r.summary_every)
-              .turnPrice
+          ? quote(rows.slice(0, -1), model, live(), r.summary_every).turnPrice
           : null,
         room: visible(r),
         ...(r.story ? { reader: readStory(r, rows, mode.data) } : {}),
+        ...(r.opening ? { play: await play(tx, r, rows) } : {}),
         scene: scene(r.visuals, current(r, rows).mood, rows),
         relationship: current(r, rows),
         activeLore: rows.at(-1)?.active_lore ?? [],
@@ -109,6 +116,9 @@ export async function GET(req: Request) {
     );
   });
 }
+// The author picks the first model. A reader may still choose another one.
+const preferred = (r: { opening: { model?: string } | null }) =>
+  models.safeParse(r.opening?.model).data ?? defaultModel();
 async function* mock(text: string, facts: string[]) {
   yield "“" + text.slice(0, 40) + "” … ";
   await new Promise((resolve) => setTimeout(resolve, 40));
@@ -123,13 +133,12 @@ export async function POST(req: Request) {
   const parsed = input.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
   const { requestId, chatId, expectedHead, regenerate } = parsed.data;
-  const selected =
+  const requested =
     parsed.data.model ??
-    (live() && !verified(profile) ? "claude-haiku-5-5" : defaultModel());
-  const model = live() ? selected : "mock";
+    (live() && !verified(profile) ? "claude-haiku-5-5" : undefined);
   if (live() && parsed.data.expectedPrice === undefined) return status(400);
   const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!model || (live() && !apiKey)) return status(503);
+  if (live() && !apiKey) return status(503);
   const db = database();
   const job = await db.transaction(async (tx) => {
     await lock(tx, user);
@@ -137,6 +146,8 @@ export async function POST(req: Request) {
     if (!r) return status(404);
     if (expectedHead !== undefined && expectedHead !== r.head)
       return status(409);
+    const selected = requested ?? preferred(r);
+    const model = live() ? selected : "mock";
     const rows = await path(tx, r);
     const text =
       parsed.data.choice !== undefined
@@ -201,13 +212,13 @@ export async function POST(req: Request) {
     const [secret] =
       r.opening || r.character_id
         ? await tx.execute<import("../../../lib/context").PrivateContext>(
-            sql`select prompt,lorebook,events,cast_data from chat_secrets where chat_id=${r.id}`,
+            sql`select prompt,lorebook,events,cast_data,settings from chat_secrets where chat_id=${r.id}`,
           )
         : [];
-    return { r, rows, text, secret, price };
+    return { r, rows, text, secret, price, selected, model };
   });
   if (job instanceof Response) return job;
-  const { r, rows, text } = job;
+  const { r, rows, text, selected, model } = job;
 
   let choices: string[] = [];
   const abort = new AbortController();
@@ -219,15 +230,31 @@ export async function POST(req: Request) {
   const usage: Record<string, unknown> = {};
   let chatStarted = false;
   let prepared: Awaited<ReturnType<typeof context>> | undefined;
+  let stats = values(r, rows);
+  let detail: Detail | null = null;
   try {
     const lead = job.secret?.cast_data[0];
-    const decision = await judge(
-      lead ? { ...r, character_card: lead.name + "\n" + lead.description } : r,
-      rows,
-      text,
-      signal,
-      (m, n) => authorize(user, requestId, "relationship", m, n, 512),
-    );
+    const settings = job.secret?.settings?.stats
+      ? (job.secret.settings as Settings)
+      : null;
+    const decision =
+      settings && lead
+        ? await judgeStats(r, rows, text, lead, settings, signal, (m, n) =>
+            authorize(user, requestId, "relationship", m, n, 1024),
+          )
+        : await judge(
+            lead
+              ? { ...r, character_card: lead.name + "\n" + lead.description }
+              : r,
+            rows,
+            text,
+            signal,
+            (m, n) => authorize(user, requestId, "relationship", m, n, 512),
+          );
+    const dice = settings?.dice
+      ? randomInt(settings.dice.min, settings.dice.max + 1)
+      : null;
+    if ("values" in decision) stats = decision.values;
     usage.judgment = decision.log;
     prepared = await context(
       r,
@@ -237,7 +264,22 @@ export async function POST(req: Request) {
       signal,
       job.secret,
       selected,
+      { values: stats, dice },
     );
+    if (settings) {
+      const before = values(r, rows);
+      const { event, lore } = prepared.data;
+      // An event stays in view for a few turns but moves the stats only once.
+      if (event && !rows.some((row) => row.detail?.event?.key === event.key))
+        stats = affect(settings.stats, stats, event.effects ?? []);
+      detail = {
+        mood: decision.relationship.mood,
+        lore: prepared.used(lore),
+        event: event ? prepared.used([event])[0] : null,
+        dice,
+        changes: diff(settings.stats, before, stats),
+      };
+    }
     usage.prompt = prepared.metrics;
     if (live())
       await authorize(
@@ -296,7 +338,8 @@ export async function POST(req: Request) {
       const done = await tx.execute(
         sql`update chat_turns set status=${state},choices=${JSON.stringify(state === "complete" ? choices : [])}::jsonb,answer=${answer},
  relation=${state === "complete" ? JSON.stringify(prepared!.data.relationship) : null}::jsonb,
- active_lore=${JSON.stringify(state === "complete" ? (r.opening ? [] : (prepared?.data.lore.map((e) => e.key) ?? [])) : [])}::jsonb,usage=${JSON.stringify(usage)}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
+ active_lore=${JSON.stringify(state === "complete" ? (r.opening ? [] : (prepared?.data.lore.map((e) => e.key) ?? [])) : [])}::jsonb,usage=${JSON.stringify(usage)}::jsonb,
+ stats=${state === "complete" && detail ? JSON.stringify(stats) : null}::jsonb,detail=${state === "complete" && detail ? JSON.stringify(detail) : null}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
       );
       if (!current || !done.length) state = "aborted";
       const settled = await settle(tx, user, requestId, state, usage);
@@ -315,6 +358,8 @@ export async function POST(req: Request) {
         choices,
         summary_every: r.summary_every,
         relation: prepared!.data.relationship,
+        stats: detail ? stats : null,
+        detail,
         active_lore: r.opening ? [] : prepared!.data.lore.map((e) => e.key),
       });
       await enqueue(tx, r.id, rows);

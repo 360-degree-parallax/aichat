@@ -4,10 +4,22 @@ import { personaText } from "../../../../lib/persona";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { owner, database } from "../../../../lib/history";
-import { identity, problems, status, type Draft } from "../../../../lib/studio";
+import {
+  identity,
+  problems,
+  pictures,
+  field,
+  status,
+  type Draft,
+} from "../../../../lib/studio";
+import { lookOf, named } from "../../../../lib/script";
+import { shown } from "../../../../lib/rooms";
+import { initial, slots } from "../../../../lib/stats";
 const input = identity.extend({
   summaryEvery: summaryEvery.default(defaultInterval),
   personaId: z.uuid().optional(),
+  // A name for this story only, used without saving a persona.
+  name: field(40).min(1).optional(),
   preview: z.boolean().default(false),
   start: z.int().min(0).max(9).default(0),
 });
@@ -16,8 +28,9 @@ export async function POST(req: Request) {
   if (!user) return status(401);
   const parsed = input.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
-  const { id, version, preview, start, personaId } = parsed.data;
-  const persona = personaId ? await personaText(user, personaId) : "";
+  const { id, version, preview, start, personaId, name } = parsed.data;
+  if (personaId && name) return status(400);
+  const persona = personaId ? await personaText(user, personaId) : (name ?? "");
   if (persona === null) return status(404);
   return database().transaction(async (tx) => {
     const [work] = await tx.execute<{ version: number; content: Draft }>(
@@ -28,35 +41,65 @@ export async function POST(req: Request) {
     if (!work) return status(404);
     if (work.version !== version) return status(409);
     const d = work.content;
-    const errors = problems(d);
+    // Finished details are required for publication, not for a test.
+    const errors = problems(d).filter(
+      (p) => !preview || ["world", "cast", "starts"].includes(p),
+    );
     if (errors.length)
       return Response.json({ problems: errors }, { status: 422 });
     const scenario = d.starts[start];
     if (!scenario) return status(400);
+    const player = persona.split("\n")[0].trim() || "당신";
+    const fill = (text: string) => named(text ?? "", player);
     const opening = {
       workId: id,
       version,
       preview,
       start,
-      prologue: d.prologue,
-      scenario,
+      prologue: fill(scenario.prologue ?? d.prologue),
+      scenario: { title: scenario.title, scene: fill(scenario.scene) },
+      ...(scenario.prologue === undefined ? {} : { guided: true }),
+      ...(d.ai ? { model: d.ai.model } : {}),
+      ...d.direction,
     };
+    const cast = d.cast.map(({ name, description, examples }) => ({
+      name,
+      description: fill(description),
+      ...(examples?.length ? { examples: examples.map(fill) } : {}),
+    }));
+    const tracked = slots(d.stats, d.cast);
+    const settings = {
+      stats: tracked,
+      emotions: d.emotions ?? [],
+      media: (d.media?.items ?? [])
+        .filter((m) => m.use === "ai" && m.name)
+        .map((m) => ({
+          name: m.name,
+          when: fill(
+            d.media!.folders.find((f) => f.id === m.folder)?.when ?? "",
+          ),
+        })),
+      minimal: d.ai?.minimal ?? false,
+      dice: d.ai?.dice ?? null,
+    };
+    const conditional = (items: { content: string }[] = []) =>
+      JSON.stringify(items.map((e) => ({ ...e, content: fill(e.content) })));
     const card =
       d.cast[0].name +
       "\n" +
       JSON.stringify({
-        world: d.world,
-        cast: d.cast,
-        prologue: d.prologue,
-        scene: scenario.scene,
+        world: fill(d.world),
+        cast,
+        prologue: opening.prologue,
+        scene: opening.scenario.scene,
       });
     const [chat] = await tx.execute(
-      sql`insert into chats(owner_id,summary_every,persona,title,story,character_card,opening) values(${user},${parsed.data.summaryEvery},${persona},${d.title},true,${card},${JSON.stringify(opening)}::jsonb) returning id,opening`,
+      sql`insert into chats(owner_id,summary_every,persona,title,story,character_card,opening,visuals,initial_stats,media) values(${user},${parsed.data.summaryEvery},${persona},${d.title},true,${card},${JSON.stringify(opening)}::jsonb,${JSON.stringify(lookOf(d))}::jsonb,${JSON.stringify(initial(tracked))}::jsonb,${JSON.stringify(pictures(d).all)}::jsonb) returning id`,
     );
 
     await tx.execute(
-      sql`insert into chat_secrets(chat_id,prompt,lorebook,events,cast_data) values(${chat.id},${JSON.stringify({ secretPrompt: d.secretPrompt, style: d.style, examples: d.examples, world: d.world, lead: d.cast[0] })},${JSON.stringify(d.lorebook ?? [])}::jsonb,${JSON.stringify(d.events ?? [])}::jsonb,${JSON.stringify(d.cast)}::jsonb)`,
+      sql`insert into chat_secrets(chat_id,prompt,lorebook,events,cast_data,settings) values(${chat.id},${JSON.stringify({ secretPrompt: fill(d.secretPrompt), style: fill(d.style), examples: d.examples, world: fill(d.world), lead: cast[0] })},${conditional(d.lorebook)}::jsonb,${conditional(d.events)}::jsonb,${JSON.stringify(cast)}::jsonb,${JSON.stringify(d.stats || d.ai || d.emotions?.length ? settings : {})}::jsonb)`,
     );
-    return Response.json(chat, { status: 201 });
+    return Response.json({ ...chat, opening: shown(opening) }, { status: 201 });
   });
 }

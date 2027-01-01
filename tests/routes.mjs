@@ -5,6 +5,7 @@ const routes = {
   admin: "GET PATCH",
   "admin/operations": "GET PATCH",
   assets: "GET POST PATCH DELETE",
+  "assets/cutout": "POST",
   characters: "GET POST PATCH DELETE",
   chat: "GET POST",
   creator: "GET",
@@ -17,6 +18,9 @@ const routes = {
   wallet: "GET",
   works: "GET POST PATCH DELETE",
   "works/play": "POST",
+  "works/import": "POST",
+  "works/intro": "GET",
+  "works/topics": "GET",
 };
 test("all API methods reject missing sessions without caching", async () => {
   for (const [route, methods] of Object.entries(routes)) {

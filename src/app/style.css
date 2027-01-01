@@ -1,43 +1,47 @@
 @import "tailwindcss";
 body {
-  background: #101624;
-  color: #f5efe5;
-  font-family: system-ui, sans-serif;
-}
-small {
-  color: #b5c7dc;
-}
-.scene {
-  background:
-    radial-gradient(circle at 82% 32%, #ffecb6 0 18px, transparent 19px),
-    linear-gradient(165deg, #182541, #5b5378 68%, #b77569);
-  padding: 58px 24px 28px;
-  border-radius: 18px;
-}
-.scene small {
-  color: #fff0c9;
-  letter-spacing: 0.16em;
-}
-h1 {
-  font-family: serif;
-}
-article {
-  margin: 24px 4px;
-  max-width: 86%;
-  line-height: 1.8;
-  white-space: pre-wrap;
+  background: #fff;
+  color: #18181b;
+  font-family: "Noto Sans KR Variable", "Noto Sans KR", system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  word-break: keep-all;
   overflow-wrap: anywhere;
 }
-.user {
-  margin-left: auto;
-  text-align: right;
+button:not(:disabled),
+select,
+summary,
+label:has(input[type="file"]) {
+  cursor: pointer;
 }
-.user p {
-  background: #253550;
+:focus-visible {
+  outline: 2px solid #c42c6b;
+  outline-offset: 1px;
+}
+input::placeholder,
+textarea::placeholder {
+  color: #71717a;
+  opacity: 1;
+}
+textarea {
   display: block;
-  width: fit-content;
-  margin-left: auto;
-  padding: 10px 16px;
-  border-radius: 18px 4px 18px 18px;
-  text-align: left;
+  resize: vertical;
+  field-sizing: content;
+}
+.st-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #d4d4d8 transparent;
+}
+.st-strip {
+  scrollbar-width: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .st-fade {
+    animation: st-fade 0.18s ease-out;
+  }
+}
+@keyframes st-fade {
+  from {
+    opacity: 0;
+  }
 }

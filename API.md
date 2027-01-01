@@ -1,6 +1,6 @@
 # LUCID 프론트엔드 연동 명세
 
-기준 마이그레이션은 [20260118000000_private_settings.sql](supabase/migrations/20260118000000_private_settings.sql)이다. 기존 로컬 DB에는 누락된 마이그레이션을 순서대로 적용한다. 예시 데이터와 모델 설정은 [README](README.md)에 있다.
+기준 마이그레이션은 [20260119000000_studio_settings.sql](supabase/migrations/20260119000000_studio_settings.sql)이다. 기존 로컬 DB에는 누락된 마이그레이션을 순서대로 적용한다. 예시 데이터와 모델 설정은 [README](README.md)에 있다.
 
 ## 공통 규약
 
@@ -19,7 +19,7 @@
 | GET /chat | chatId?, model?, quote?, mode? (novel 기본, vn 선택) | room, relationship, scene, activeLore, turns, messages, memory, mode. 스토리 방에는 reader 추가 |
 | POST /chat | requestId, chatId?, model?, expectedHead?, expectedPrice(Claude 필수), text 또는 regenerate=true 또는 choice | UTF-8 텍스트 스트림. X-Chat-Id와 X-Turn-Id 헤더 |
 | GET /relationships | chatId | head, relationship, history |
-| PATCH /relationships | chatId, expectedHead, changes | head, relationship. 후속 턴이 있는 지점은 수정 불가 |
+| PATCH /relationships | chatId, expectedHead, changes 또는 stats | head와 relationship 또는 stats. 후속 턴이 있는 지점은 수정 불가. stats는 작가의 시험 대화 전용 |
 | POST /memories | chatId, action=search, text 또는 chatId, action=index | search는 head, mode, hits. index는 head, indexed |
 | GET /wallet | chatId?, model? | balance, held, available, turnPrice, ledger 최근 50건, costs24h |
 
@@ -61,24 +61,28 @@ async function sendTurn(token: string, chatId: string, head: string | null,
 | POST /assets | 쿼리 kind, name, alt. 본문은 Content-Type이 일치하는 PNG, JPEG, WebP 원본 | 201 id, kind, name, alt, width, height, transparent, bytes |
 | PATCH /assets | id, name, alt | 변경된 메타데이터 |
 | DELETE /assets | id | 204. 참조 중이면 409 |
+| POST /assets/cutout | id(내 이미지) | 201 배경을 지운 새 이미지. 단색 배경이 아니면 422 |
 
-이미지 종류는 portrait, expression, background다. 원본과 변환 결과 각각 15 MiB, 입력 1600만 픽셀까지 허용한다. 이미지 GET도 인증 헤더가 필요하다. 계정별 로어북과 표정 규칙은 [캐릭터 스키마](src/lib/character.ts)를 따른다.
+이미지 종류는 portrait, expression, background, cover, media다. 원본과 변환 결과 각각 15 MiB, 입력 1600만 픽셀까지 허용한다. 이미지 GET도 인증 헤더가 필요하다. 계정별 로어북과 표정 규칙은 [캐릭터 스키마](src/lib/character.ts)를 따른다.
 
 ## 스튜디오와 탐색
 
 | 요청 | 입력 | 성공 응답 |
 |---|---|---|
 | GET /works | id? | 내 works 또는 draft, version, published, editions, problems 등 |
-| GET /works | scope=public, id?, author?, q?, genre?, tag?, shelf?, sort?, offset? | 공개 works 최대 30건 |
+| GET /works | scope=public, id?, author?, q?, genre?, tag?, place?, exclusive=1?, shelf?, sort?, offset? | 공개 works 최대 30건 |
+| GET /works/intro | id | version, cast, scenes(시작점별 첫 장면), gallery, locked(플레이해야 보이는 그림 수) |
+| GET /works/topics | 없음 | places, tags, genres. 공개 작품에 쓰인 배경, 태그, 장르와 작품 수 |
+| POST /works/import | text | 메모를 나눈 초안 필드. 저장은 하지 않음 |
 | POST /works | title 필수, 나머지는 [초안 스키마](src/lib/studio.ts) 참조 | 201 id, version, draft, published |
 | PATCH /works | id, version, action과 작업별 필드 | id, version, published |
 | DELETE /works | id, version | 204. 먼저 withdraw 필요 |
-| POST /works/play | id, version, preview?, start?, personaId?, summaryEvery? | 201 방 id, opening |
-| GET /library | 없음 | sessions, following. sessions의 id는 chatId |
+| POST /works/play | id, version, preview?, start?, personaId 또는 name?, summaryEvery? | 201 방 id, opening |
+| GET /library | 없음 | sessions, met(만난 인물 수), following. sessions의 id는 chatId이고 round는 회차, turns는 턴 수, last는 마지막 대사와 그림 |
 
 save는 draft 전체, publish는 summary와 rightsConfirmed=true, rollback은 edition을 보낸다. withdraw에는 추가 필드가 없다. preview=true는 작가의 초안 version, 일반 입장은 공개 카드의 version을 쓴다. start는 0부터 시작한다. secretPrompt는 모델에 전송되며 생성문에 반영될 수 있다. world와 인물 설명은 공개 카드와 GET /chat 응답에 포함되지 않는다. 작품으로 연 방의 room.character_card는 주인공 이름만 담고, room에 lorebook과 relation_rules가 없다. 작가의 미리보기 방도 같다. prologue와 선택한 시작 장면은 독자에게 보인다. world도 모델에 전송되므로 생성문에 내용이 반영될 수 있다. chats 테이블은 Supabase 클라이언트로 직접 읽을 수 없다.
 
-sort는 latest, popular, trending 중 하나다. shelf는 liked, bookmarked, following 중 하나다. 공개 목록과 댓글은 offset을 30씩 늘린다.
+sort는 latest(최근 업데이트), new(첫 공개), played(플레이 수), popular, trending 중 하나다. shelf는 liked, bookmarked, following 중 하나다. 공개 목록과 댓글은 offset을 30씩 늘린다.
 
 ## 회원과 운영
 
@@ -93,7 +97,7 @@ sort는 latest, popular, trending 중 하나다. shelf는 liked, bookmarked, fol
 | GET /admin | 운영자 전용 | reports 미처리 최대 100건 |
 | PATCH /admin | id, decision=dismiss 또는 remove | 204 |
 
-회원 작업은 profile(nickname, bio?), persona(name, description, 수정 시 id), removePersona(id), block(id), unblock(id), read(알림 id)다. 소셜 작업은 follow(author)를 제외하고 workId가 필수다. like, bookmark는 추가 필드가 없다. comment는 body, review는 body와 rating(1~5), report는 reason과 선택적 feedbackId를 쓴다. 신고 결과는 인앱 알림으로 전달된다.
+회원 작업은 profile(nickname, bio?), persona(name, description?, 수정 시 id), removePersona(id), block(id), unblock(id), read(알림 id)다. 소셜 작업은 follow(author)를 제외하고 workId가 필수다. like, bookmark는 추가 필드가 없다. comment는 body, review는 body와 rating(1~5), report는 reason과 선택적 feedbackId를 쓴다. 신고 결과는 인앱 알림으로 전달된다.
 
 ## 오류와 비용
 

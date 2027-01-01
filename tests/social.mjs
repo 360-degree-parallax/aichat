@@ -1,4 +1,5 @@
 import test from "node:test";
+import { upload } from "./fixtures/image.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
@@ -36,12 +37,14 @@ test("catalog, feedback, private instructions and resume after withdrawal", asyn
   }
   const draft = {
     title: "봄날",
+    exclusive: true,
     genre: "판타지",
     tags: ["바다"],
     secretPrompt: secret,
     world: "섬",
     cast: [{ name: "윤", description: "학생" }],
     starts: [{ title: "학교", scene: "교실" }],
+    cover: await upload(author),
   };
   const { id } = await call("works", "POST", draft, 201, author);
   const catalog = async (extra = "") =>
@@ -55,6 +58,14 @@ test("catalog, feedback, private instructions and resume after withdrawal", asyn
   assert.deepEqual(await catalog("&q=" + secret), []);
   const [card] = await catalog("&q=봄&tag=바다&genre=판타지");
   assert.ok(card);
+  assert.deepEqual(
+    [card.exclusive, card.mine, card.plays, card.comments],
+    [true, false, 0, 0],
+  );
+  for (const sort of ["latest", "new", "played"])
+    assert.equal((await catalog("&exclusive=1&sort=" + sort)).length, 1);
+  const { tags } = await call("works/topics");
+  assert.ok(Array.isArray(tags));
   await post("like", {}, 403, author);
   await post("like");
   await post("like");

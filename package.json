@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.150",
+    "@fontsource-variable/noto-sans-kr": "^6.0.2",
     "@supabase/supabase-js": "^2.121.0",
     "@tailwindcss/postcss": "^4.3.5",
     "ai": "^6.0.356",

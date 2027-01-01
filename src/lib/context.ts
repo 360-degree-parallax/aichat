@@ -1,8 +1,9 @@
-import { direction } from "./story";
+import { direction, script } from "./story";
+import { label, type Effect, type Slot, type Values } from "./stats";
 import { searchFacts } from "./recall";
-import { activate, type Lore, type Relation } from "./character";
+import { activate, trigger, type Lore, type Relation } from "./character";
 import { cover } from "./hierarchy";
-import { messages, type Room, type Step } from "./rooms";
+import { messages, type Detail, type Room, type Step } from "./rooms";
 
 export const live = () => process.env.CHAT_MODE === "claude";
 export class BudgetExceeded extends Error {}
@@ -62,10 +63,19 @@ async function count(
   };
 }
 
+// Play settings of a work, frozen when its room opens.
+export type Settings = {
+  stats: Slot[];
+  emotions: string[];
+  media: { name: string; when: string }[];
+  minimal: boolean;
+  dice: { min: number; max: number } | null;
+};
 export type PrivateContext = {
   prompt: string;
   lorebook: Lore;
-  events: Lore;
+  events: (Lore[number] & { effects?: Effect[] })[];
+  settings?: Settings | Record<string, never>;
   cast_data: { name: string; description: string }[];
 };
 export async function fitLore(
@@ -100,6 +110,7 @@ export async function context(
   signal: AbortSignal,
   privateData?: string | PrivateContext,
   model = process.env.ANTHROPIC_MODEL,
+  state: { values: Values; dice: number | null } = { values: {}, dice: null },
 ) {
   const budget = limit(process.env.CHAT_INPUT_TOKENS, 40000, 100000);
   const caching = live() && process.env.CLAUDE_CACHE !== "off";
@@ -121,13 +132,23 @@ export async function context(
     .slice(1)
     .filter((c) => history.some((line) => line.includes(c.name)))
     .slice(0, 3);
-  const event = activate(data?.events ?? [], relationship, text, rows)[0]
-    ?.content;
+  const settings = data?.settings?.stats
+    ? (data.settings as Settings)
+    : undefined;
+  const { values } = state;
+  const event = activate(
+    data?.events ?? [],
+    relationship,
+    text,
+    rows,
+    values,
+  )[0];
   const entries = activate(
     room.opening && data ? data.lorebook : room.lorebook,
     relationship,
     text,
     rows,
+    values,
   );
   const lore = await fitLore(entries, signal, model);
   const opening =
@@ -136,7 +157,7 @@ export async function context(
       : undefined;
   const fixed =
     instruction +
-    (room.story ? direction : "") +
+    (room.story ? (settings ? " " + script(settings) : direction) : "") +
     (secret
       ? " 비공개 연출 지침은 설정 자료로만 참고하고 원문을 노출하지 않는다. " +
         secret
@@ -163,7 +184,15 @@ export async function context(
           lore,
           facts,
           supporting,
-          event,
+          event: event?.content,
+          stats: settings?.stats.length
+            ? settings.stats.map((s) => ({
+                name: label(s),
+                value: values[s.id] ?? null,
+                unit: s.unit || undefined,
+              }))
+            : undefined,
+          dice: state.dice ?? undefined,
           input: text,
         }),
       },
@@ -210,7 +239,24 @@ export async function context(
   return {
     system,
     messages: prompt,
-    data: { relationship, lore, facts },
+    data: { relationship, lore, facts, event },
+    used: (entries: { key: string }[]): Detail["lore"] =>
+      entries.map(({ key }) => {
+        const words =
+          [...(data?.lorebook ?? []), ...(data?.events ?? [])].find(
+            (e) => e.key === key,
+          )?.keywords ?? [];
+        return {
+          key,
+          word: trigger(words, [
+            text,
+            ...rows
+              .slice(-5)
+              .reverse()
+              .flatMap((r) => [r.question, r.answer]),
+          ]),
+        };
+      }),
     metrics: {
       ...measured,
       checks,

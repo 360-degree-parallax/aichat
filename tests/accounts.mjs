@@ -1,4 +1,5 @@
 import test from "node:test";
+import { upload } from "./fixtures/image.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
@@ -61,6 +62,7 @@ test("private personas, inbox, blocking, report decisions and deletion", async (
     200,
   );
   await patch(b, { kind: "removePersona", id: personaId }, 404);
+  await patch(a, { kind: "persona", name: "이름만" }, 200);
   const room = { title: "비", character: "윤", personaId };
   await api(b, "chats", "POST", room, 404);
   const chat = await api(a, "chats", "POST", room, 201);
@@ -74,6 +76,7 @@ test("private personas, inbox, blocking, report decisions and deletion", async (
     "POST",
     {
       title: "섬",
+      cover: await upload(a),
       world: "바다",
       cast: [{ name: "윤", description: "선장" }],
       starts: [{ title: "섬", scene: "밤" }],

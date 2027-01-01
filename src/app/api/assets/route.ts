@@ -16,7 +16,7 @@ const text = (n: number) =>
     .refine((s) => !s.includes("\0"));
 const labels = z.strictObject({ name: text(60), alt: text(300) });
 const upload = labels.extend({
-  kind: z.enum(["portrait", "expression", "background"]),
+  kind: z.enum(["portrait", "expression", "background", "cover", "media"]),
 });
 const identity = z.strictObject({ id: z.uuid().toLowerCase() });
 export async function GET(req: Request) {
@@ -31,7 +31,10 @@ export async function GET(req: Request) {
     });
   if (!z.uuid().safeParse(id).success) return status(400);
   const [row] = await database().execute<{ data: string }>(
-    sql`select encode(content,'base64') as data from assets where owner_id=${user} and id=${id}`,
+    sql`select encode(content,'base64') as data from assets a where id=${id} and (owner_id=${user}
+ or exists(select 1 from chats where owner_id=${user} and media @> to_jsonb(a.id::text))
+ or exists(select 1 from editions e join works w on w.id=e.work_id and w.published=e.version
+ where e.assets @> to_jsonb(a.id::text) and not w.suspended and not blocked(w.owner_id,${user})))`,
   );
   return row
     ? new Response(new Uint8Array(Buffer.from(row.data, "base64")), {
@@ -121,6 +124,9 @@ export async function DELETE(req: Request) {
     const [used] = await tx.execute(sql`select 1 from (
  select profile->'visuals' as v from characters where owner_id=${user}
  union all select visuals from chats where owner_id=${user}
+ union all select jsonb_build_object('portrait',${id}::text) from works w where owner_id=${user} and (strpos(draft::text,${id})>0
+ or exists(select 1 from editions where work_id=w.id and strpos(content::text,${id})>0))
+ union all select jsonb_build_object('portrait',${id}::text) from chats where media @> to_jsonb(${id}::text)
  ) snapshots where v->>'portrait'=${id} or v->>'background'=${id}
  or v->'expressions' @> ${JSON.stringify([{ assetId: id }])}::jsonb
  or v->'scenes' @> ${JSON.stringify([{ assetId: id }])}::jsonb limit 1`);

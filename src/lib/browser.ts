@@ -1,0 +1,119 @@
+"use client";
+import { createClient } from "@supabase/supabase-js";
+import { useEffect, useState } from "react";
+let client: ReturnType<typeof createClient> | undefined;
+export function auth() {
+  client ??= createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+  );
+  return client.auth;
+}
+export class Failure extends Error {
+  constructor(
+    public status: number,
+    public body: { error?: string; problems?: string[] } = {},
+  ) {
+    super("HTTP " + status);
+  }
+}
+export async function request(
+  path: string,
+  method = "GET",
+  body?: unknown,
+  signal?: AbortSignal,
+) {
+  const token = (await auth().getSession()).data.session?.access_token;
+  if (!token) throw new Failure(401);
+  const file = body instanceof Blob;
+  const response = await fetch("/api/" + path, {
+    method,
+    signal,
+    headers: {
+      Authorization: "Bearer " + token,
+      ...(body === undefined
+        ? {}
+        : { "Content-Type": file ? body.type : "application/json" }),
+    },
+    body: body === undefined ? undefined : file ? body : JSON.stringify(body),
+  }).catch((e) => {
+    throw signal?.aborted ? e : new Failure(0);
+  });
+  if (!response.ok)
+    throw new Failure(
+      response.status,
+      await response.json().catch(() => undefined),
+    );
+  return response;
+}
+export async function call<T = any>(
+  path: string,
+  method = "GET",
+  body?: unknown,
+): Promise<T> {
+  const response = await request(path, method, body);
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
+// Images need the account token, so they are fetched once and kept as blobs.
+const pictures = new Map<string, Promise<string>>();
+export function useImage(id?: string | null) {
+  const [state, set] = useState<{ id?: string; url: string | null }>({
+    url: null,
+  });
+  useEffect(() => {
+    if (!id) return;
+    let on = true;
+    let load = pictures.get(id);
+    if (!load) {
+      load = request("assets?id=" + id)
+        .then((r) => r.blob())
+        .then((b) => URL.createObjectURL(b));
+      pictures.set(id, load);
+      load.catch(() => pictures.delete(id));
+    }
+    load.then(
+      (url) => on && set({ id, url }),
+      () => on && set({ id, url: null }),
+    );
+    return () => {
+      on = false;
+    };
+  }, [id]);
+  return state.id === id ? state.url : null;
+}
+export type Kind = "portrait" | "expression" | "background" | "cover" | "media";
+export async function uploadImage(file: File, kind: Kind, name: string) {
+  const title = Array.from(name.trim() || "이미지")
+    .slice(0, 60)
+    .join("");
+  const q = new URLSearchParams({ kind, name: title, alt: title });
+  return (await (await request("assets?" + q, "POST", file)).json()) as {
+    id: string;
+    transparent: boolean;
+  };
+}
+const reasons: Record<string, string> = {
+  busy: "앞선 대답이 아직 끝나지 않았어요.",
+  cooldown: "잠시 뒤에 다시 시도해 주세요.",
+  guest_haiku_only: "게스트는 Haiku만 쓸 수 있어요.",
+  opus_wait: "Opus는 가입하고 하루 뒤부터 쓸 수 있어요.",
+  trial_limit: "게스트 체험 3회를 모두 썼어요. 로그인하면 이어서 할 수 있어요.",
+  daily_rate: "오늘 쓸 수 있는 횟수를 모두 썼어요.",
+  paused: "AI 대화를 잠시 멈췄어요. 나중에 다시 시도해 주세요.",
+};
+export function explain(e: unknown) {
+  if (!(e instanceof Failure)) return "문제가 생겼어요. 다시 시도해 주세요.";
+  if (e.body?.error && reasons[e.body.error]) return reasons[e.body.error];
+  return (
+    {
+      0: "인터넷 연결을 확인해 주세요.",
+      401: "로그인이 풀렸어요. 다시 로그인해 주세요.",
+      402: "크레딧이 부족해요.",
+      409: "다른 곳에서 먼저 바뀌었어요. 새로고침해 주세요.",
+      413: "내용이 너무 커요. 15MB 이하 이미지나 짧은 글로 줄여 주세요.",
+      415: "PNG, JPG, WebP 이미지만 올릴 수 있어요.",
+      429: "요청이 많아요. 잠시 뒤에 다시 시도해 주세요.",
+    }[e.status] ?? "문제가 생겼어요. 다시 시도해 주세요."
+  );
+}

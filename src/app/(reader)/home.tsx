@@ -1,0 +1,261 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { short, useLoad } from "../session";
+import { Icon, Pic } from "../studio/ui";
+import {
+  Card,
+  narrow,
+  Only,
+  ranked,
+  Shelf,
+  State,
+  writer,
+  type Work,
+} from "./cards";
+import { Bell, byWork, useReader } from "./frame";
+import { Faces } from "./faces";
+
+type List = { works: Work[] };
+export type Topics = {
+  places: { name: string; asset: string; n: number }[];
+  tags: { name: string; n: number }[];
+  genres: { name: string; n: number }[];
+};
+function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
+  const [at, setAt] = useState(0);
+  const [on, setOn] = useState(
+    () => !matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  const n = works.length;
+  const w = works[at % n];
+  useEffect(() => {
+    if (!on || n < 2) return;
+    const t = setTimeout(() => setAt((at + 1) % n), 6000);
+    return () => clearTimeout(t);
+  }, [on, at, n]);
+  const two = (n: number) => String(n).padStart(2, "0");
+  const control = "flex h-9 w-9 items-center justify-center";
+  return (
+    <section
+      aria-label="추천 작품"
+      className="relative h-[min(680px,82dvh)] overflow-hidden bg-[#0A080E] text-white lg:h-[620px]"
+    >
+      <Pic
+        key={w.id}
+        id={w.cover}
+        alt=""
+        position="50% 25%"
+        className="st-fade absolute! inset-0 h-full w-full bg-[#0A080E]!"
+      />
+      <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(10,8,14,.85),rgba(10,8,14,.6)_90px,rgba(10,8,14,0)_190px),linear-gradient(to_bottom,rgba(10,8,14,0)_26%,rgba(10,8,14,.9)_82%)] lg:bg-[linear-gradient(to_bottom,rgba(10,8,14,.85),rgba(10,8,14,.6)_90px,rgba(10,8,14,0)_190px),linear-gradient(to_left,rgba(10,8,14,0)_45%,rgba(10,8,14,.85)_95%),linear-gradient(to_bottom,rgba(10,8,14,0)_26%,rgba(10,8,14,.88)_84%)]" />
+      <Link
+        href={"/works/" + w.id}
+        aria-label={w.title + " 자세히 보기"}
+        className="absolute inset-0 outline-offset-[-3px]! focus-visible:outline-white!"
+      />
+      <div className="absolute inset-x-0 top-0 lg:top-3.5">
+        <div className="flex h-14 items-center justify-between pl-4 pr-2 lg:hidden">
+          <div className="flex gap-3.5 text-[21px] font-bold">
+            <h1>스토리</h1>
+            <Link href="/search?sort=new" className="text-white/75">
+              신작
+            </Link>
+          </div>
+          <div className="flex">
+            <Link
+              href="/search"
+              aria-label="검색"
+              className="flex h-10 w-10 items-center justify-center"
+            >
+              <Icon name="search" size={22} />
+            </Link>
+            <Bell light />
+          </div>
+        </div>
+        <nav
+          aria-label="작품 모아 보기"
+          className="st-strip flex gap-[18px] overflow-x-auto whitespace-nowrap px-4 text-[16px] lg:gap-6 lg:px-9"
+        >
+          <span
+            aria-current="page"
+            className="flex h-10 items-center border-b-2 border-white font-bold"
+          >
+            추천
+          </span>
+          {[
+            ["랭킹", "sort=played"],
+            ["신작", "sort=new"],
+            ["업데이트", "sort=latest"],
+            ...genres.map((g) => [g, "genre=" + encodeURIComponent(g)]),
+          ].map(([name, q]) => (
+            <Link
+              key={q}
+              href={"/search?" + q}
+              className="flex h-10 items-center text-white/80 hover:text-white"
+            >
+              {name}
+            </Link>
+          ))}
+        </nav>
+      </div>
+      <div className="pointer-events-none absolute inset-x-5 bottom-5 flex flex-col gap-4 lg:inset-x-9 lg:bottom-6">
+        <div className="flex flex-col items-start gap-2.5 lg:gap-3">
+          {w.exclusive && <Only />}
+          <h2 className="text-[38px] font-bold leading-[1.2] tracking-[-.5px] lg:text-[60px] lg:leading-[1.15] lg:tracking-[-1px]">
+            {w.title}
+          </h2>
+          <p className="line-clamp-2 text-[16px] lg:max-w-[640px] lg:text-[18px]">
+            {w.intro}
+          </p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 text-[14px] lg:text-[15px]">
+            <span className="flex items-center gap-3">
+              <span className="flex items-center gap-1">
+                <Icon name="chat" size={18} />
+                {short(w.plays)}
+              </span>
+              <span className="rounded bg-white/20 px-2 py-0.5">
+                {writer(w)}
+              </span>
+            </span>
+            <span className="flex flex-wrap gap-2.5 text-[#E4E4E7]">
+              {w.tags.slice(0, 5).map((t) => (
+                <span key={t}>#{t}</span>
+              ))}
+            </span>
+          </div>
+        </div>
+        {n > 1 && (
+          <div className="flex items-center gap-3 text-[13px] font-semibold">
+            {two((at % n) + 1)}
+            <div className="relative h-0.5 flex-1 bg-white/35">
+              <div
+                className="absolute h-0.5 bg-white transition-[left]"
+                style={{
+                  width: 100 / n + "%",
+                  left: ((at % n) * 100) / n + "%",
+                }}
+              />
+            </div>
+            <span className="text-white/75">{two(n)}</span>
+            <div className="pointer-events-auto flex">
+              <button
+                type="button"
+                aria-label="이전 작품"
+                className={control}
+                onClick={() => setAt((at + n - 1) % n)}
+              >
+                <Icon name="left" size={18} />
+              </button>
+              <button
+                type="button"
+                aria-label="다음 작품"
+                className={control}
+                onClick={() => setAt((at + 1) % n)}
+              >
+                <Icon name="right" size={18} />
+              </button>
+              <button
+                type="button"
+                aria-label={on ? "자동 넘김 멈추기" : "자동으로 넘기기"}
+                className={control}
+                onClick={() => setOn(!on)}
+              >
+                <Icon name={on ? "pause" : "play"} />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+export function Home() {
+  const top = useLoad<List>("works?scope=public&sort=trending");
+  const played = useLoad<List>("works?scope=public&sort=played");
+  const only = useLoad<List>("works?scope=public&sort=new&exclusive=1");
+  const loved = useLoad<List>("works?scope=public&sort=popular");
+  const topics = useLoad<Topics>("works/topics");
+  const { library } = useReader();
+  const waiting = byWork(library?.sessions ?? []).filter(
+    (s) => s.last?.portrait,
+  );
+  if (!top.data) return <State error={top.error} retry={top.reload} />;
+  const works = top.data.works;
+  if (!works.length)
+    return (
+      <State>
+        <h1 className="text-[20px] font-bold text-[#18181B]">
+          아직 공개된 이야기가 없어요
+        </h1>
+        <Link
+          href="/studio"
+          className="flex h-11 items-center rounded-full bg-[#C42C6B] px-5 font-semibold text-white"
+        >
+          첫 이야기 만들기
+        </Link>
+      </State>
+    );
+  return (
+    <div className="flex flex-col gap-8 pb-10 lg:gap-9">
+      <Banner
+        works={works.slice(0, 8)}
+        genres={topics.data?.genres.map((g) => g.name) ?? []}
+      />
+      {!!played.data?.works.length && (
+        <Shelf title="지금 가장 많이 읽는 이야기" href="/search?sort=played">
+          {played.data.works.slice(0, 10).map((w, i) => (
+            <Card key={w.id} work={w} rank={i + 1} className={ranked} />
+          ))}
+        </Shelf>
+      )}
+      {!!only.data?.works.length && (
+        <Shelf
+          title="LUCID에서만, 독점 신작"
+          href="/search?sort=new&exclusive=1"
+        >
+          {only.data.works.slice(0, 15).map((w) => (
+            <Card key={w.id} work={w} className={narrow} />
+          ))}
+        </Shelf>
+      )}
+      {waiting.length > 0 && (
+        <section className="flex flex-col gap-3 px-4 lg:px-9">
+          <div className="flex items-center justify-between">
+            <h2 className="text-[18px] font-bold lg:text-[20px]">
+              답을 기다리는 사람
+            </h2>
+            <Link
+              href="/talks"
+              className="flex h-11 items-center gap-0.5 text-[13px] text-[#71717A]"
+            >
+              모두 보기
+              <Icon name="right" size={14} />
+            </Link>
+          </div>
+          <Faces
+            people={waiting.slice(0, 4)}
+            className="h-[240px] overflow-hidden rounded-[14px] lg:h-[300px]"
+          />
+        </section>
+      )}
+      {!!loved.data?.works.length && (
+        <Shelf title="처음이라면 이 이야기부터" href="/search?sort=popular">
+          {loved.data.works.slice(0, 15).map((w) => (
+            <Card key={w.id} work={w} className={narrow} />
+          ))}
+        </Shelf>
+      )}
+      <Link
+        href="/studio"
+        className="mx-4 flex items-center justify-between rounded-[14px] bg-[#FCE7F0] px-5 py-5 text-[#9D1F54] lg:mx-9"
+      >
+        <span>
+          <b className="block text-[16px]">한 줄이면 첫 장면이 열려요</b>
+          <span className="text-[14px]">스튜디오에서 바로 만들어 보세요</span>
+        </span>
+        <Icon name="right" size={20} />
+      </Link>
+    </div>
+  );
+}

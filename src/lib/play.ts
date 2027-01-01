@@ -1,0 +1,41 @@
+import { sql } from "drizzle-orm";
+import type { Settings } from "./context";
+import type { Room, Step, Tx } from "./rooms";
+import { values } from "./rooms";
+// What the play screen shows around the text. Rules never leave the server, and
+// hidden stats and used settings are returned only in the author's test rooms.
+export async function play(tx: Tx, r: Room, rows: Step[]) {
+  const [secret] = await tx.execute<{ settings: Partial<Settings> }>(
+    sql`select settings from chat_secrets where chat_id=${r.id}`,
+  );
+  const preview = !!r.opening?.preview;
+  const now = values(r, rows);
+  const list = (secret?.settings.stats ?? []).filter(
+    (s) => preview || s.visible,
+  );
+  const detail = rows.at(-1)?.detail ?? null;
+  return {
+    view: r.opening?.view ?? "vn",
+    stage: r.opening?.stage ?? "solo",
+    announce: r.opening?.announce ?? false,
+    stats: list.map(
+      ({ id, name, who, type, unit, min, max, visible, pinned, lead }) => ({
+        id,
+        name,
+        who,
+        type,
+        unit,
+        min,
+        max,
+        visible,
+        pinned,
+        lead,
+        value: now[id] ?? null,
+      }),
+    ),
+    changes: (detail?.changes ?? []).filter((c) =>
+      list.some((s) => s.id === c.id && s.visible),
+    ),
+    ...(preview ? { used: detail } : {}),
+  };
+}

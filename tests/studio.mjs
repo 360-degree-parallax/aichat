@@ -1,4 +1,5 @@
 import test from "node:test";
+import { upload } from "./fixtures/image.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
@@ -46,6 +47,7 @@ test("studio isolates previews, preserves reader copies and supports rollback", 
   const draft = {
     title: "바다",
     intro: "여름",
+    cover: await upload(author),
     world: "섬".repeat(19997),
     lorebook: [{ key: "잠금", keywords: ["안녕"], content: "숨겨진 문" }],
     events: [{ key: "입장", keywords: ["안녕"], content: "숨겨진 사건" }],

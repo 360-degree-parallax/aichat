@@ -1,13 +1,8 @@
-import { z } from "zod";
+import { models, type Model } from "./models";
 import { cover, plan } from "./hierarchy";
 import type { Step } from "./rooms";
 
-export const models = z.enum([
-  "claude-sonnet-5-5",
-  "claude-haiku-5-5",
-  "claude-opus-5-5",
-]);
-export type Model = z.infer<typeof models>;
+export { models, type Model };
 const rates = {
   "claude-haiku-5-5": { name: "Haiku 5.5", base: 10, step: 1 },
   "claude-sonnet-5-5": { name: "Sonnet 5.5", base: 85, step: 5 },
