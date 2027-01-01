@@ -29,6 +29,18 @@ globalThis.fetch = async (resource, init) => {
         req.max_tokens === 512
           ? { affinity: 1, trust: 0, mood: null, status: null }
           : { summary: "서울역에서 만났다", facts: ["서울역"] };
+      if (
+        req.max_tokens === 512 &&
+        JSON.stringify(req.messages).includes("개찰구를 통과한다")
+      ) {
+        const question = JSON.stringify(req.messages);
+        if (question.includes("서버전용")) throw Error("Private rule leaked");
+        input.actionId = question.includes("서울역 4")
+          ? null
+          : question.includes("서울역 3")
+            ? 999
+            : 1;
+      }
       const tool = req.tools?.[0];
       return Response.json({
         ...msg,
@@ -46,6 +58,12 @@ globalThis.fetch = async (resource, init) => {
     const fixture = JSON.stringify(req.system).includes(
       "푸른 시계가 서서히 멈췄다",
     );
+    if (
+      n === "2" &&
+      input.includes("다시 개찰구") &&
+      !JSON.stringify(req.system).includes("실행 불가")
+    )
+      throw Error("Missing server refusal");
     const refuse = JSON.stringify(req.messages).includes("COPY_TWICE");
     const events = [
       { type: "message_start", message: msg },

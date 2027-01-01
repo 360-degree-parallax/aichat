@@ -209,6 +209,22 @@ try {
       cast: [{ name: "윤슬", description: "역무원" }],
       plot: {
         bible: "간결하게",
+        world: {
+          places: ["역"],
+          start: "역",
+          variables: [
+            { id: "표", initial: 1, min: 0 },
+            { id: "서버전용", initial: true, hidden: true },
+          ],
+          rules: [
+            {
+              command: "입장",
+              intent: "개찰구를 통과한다",
+              minutes: 7,
+              changes: [{ id: "표", add: -1 }],
+            },
+          ],
+        },
         samples: [
           { text: "푸른 시계가 서서히 멈췄다", situations: ["서울역"] },
         ],
@@ -220,7 +236,7 @@ try {
             speaker: "윤슬",
             goal: "탑승",
             passage: "서울역의 밤",
-            next: [{ after: 4, to: "b" }],
+            next: [{ after: 3, to: "b" }],
           },
           {
             id: "b",
@@ -257,7 +273,14 @@ try {
       chatId,
       expectedPrice: original ? 35 + (i - 1) * 2 : paid ? 9 + i : 0,
       requestId: crypto.randomUUID(),
-      text: "서울역 " + i,
+      text:
+        "서울역 " +
+        i +
+        (original && i === 1
+          ? " 표를 내고 안으로 들어갈게"
+          : original && i === 2
+            ? " 다시 개찰구로 들어갈게"
+            : ""),
     });
     assert.match(await r.text(), /서울역/);
   }
@@ -273,6 +296,17 @@ try {
     assert.equal(history.turnPrice, original ? 35 : 10);
     if (original) {
       assert.equal(history.progress.ended, true);
+      assert.equal(history.progress.world.minute, 487);
+      assert.deepEqual(
+        history.progress.world.variables.map((v) => v.value),
+        [0],
+      );
+      const actions =
+        await db`select usage->'actionId' as picked from chat_turns where chat_id=${chatId} order by id`;
+      assert.deepEqual(
+        actions.map((a) => a.picked),
+        [1, 1, null, null, null],
+      );
       const [row] =
         await db`select count(*)::int n from ai_spend where owner_id=${id} and model='authored' and actual=0`;
       assert.equal(row.n, 0);

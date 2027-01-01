@@ -24,6 +24,8 @@ const change = z.union([
 const rule = z.strictObject({
   scene: name.optional(),
   command: name.optional(),
+  intent: name.optional(),
+  present: z.array(name).max(8).optional(),
   at: name.optional(),
   when: z
     .array(z.strictObject({ id: name, equals: value }))
@@ -78,9 +80,16 @@ export function validWorld(w: World, scenes: Set<string>) {
     w.variables.every(
       (v) => (v.owner === "world" || mobile(v.owner)) && valid(v, v.initial),
     ) &&
+    [...scenes].every(
+      (scene) =>
+        w.rules.filter((r) => r.intent && (!r.scene || r.scene === scene))
+          .length <= 32,
+    ) &&
     w.rules.every(
       (r) =>
         (r.command !== undefined || r.scene !== undefined) &&
+        (!r.intent || !!r.command) &&
+        (!r.present || r.present.every((id) => actors.has(id))) &&
         (!r.scene || scenes.has(r.scene)) &&
         (!r.at || places.has(r.at)) &&
         r.when.every(
@@ -113,16 +122,52 @@ export function createWorld(w: World) {
     rules.push(r);
     groups.set(r.command, rules);
   }
-  function apply(scene: string, command?: string) {
+  function candidates(scene: string, text: string) {
+    if (groups.has(text.trim())) return [];
+    return w.rules.flatMap((r, i) =>
+      r.intent && (!r.scene || r.scene === scene)
+        ? [{ id: i + 1, intent: r.intent }]
+        : [],
+    );
+  }
+  function act(scene: string, text: string, id?: number) {
+    if (groups.has(text.trim())) return apply(scene, text);
+    if (!Number.isInteger(id) || !id || id < 1 || id > w.rules.length) return;
+    const selected = w.rules[id - 1];
+    if (!selected.intent || (selected.scene && selected.scene !== scene))
+      return;
+    return apply(scene, selected.command, selected);
+  }
+  function apply(
+    scene: string,
+    command?: string,
+    selected?: World["rules"][number],
+  ) {
     const rules = groups.get(command?.trim());
     if (!rules) return;
     const r = rules.find(
       (r) =>
+        (!selected || r === selected) &&
         (!r.scene || scene === r.scene) &&
+        (!r.present ||
+          r.present.every(
+            (id) => locations.get(id) === locations.get("player"),
+          )) &&
+        (!r.intent ||
+          r.changes.every(
+            (c) =>
+              !("add" in c) ||
+              c.add >= 0 ||
+              (values.get(c.id) as number) + c.add >=
+                (defs.get(c.id)!.min ?? -1000000),
+          )) &&
         (!r.at || r.at === locations.get("player")) &&
         r.when.every((c) => values.get(c.id) === c.equals),
     );
-    if (!r) return;
+    if (!r)
+      return selected || rules.some((x) => x.intent)
+        ? { status: "blocked" as const }
+        : undefined;
     clock += r.minutes;
     for (const m of r.moves) locations.set(m.who, m.to);
     for (const c of r.changes) {
@@ -137,6 +182,12 @@ export function createWorld(w: World) {
             ),
       );
     }
+    return {
+      status: "applied" as const,
+      command: r.command,
+      intent: r.intent,
+      minutes: r.minutes,
+    };
   }
   function view(privateView = false) {
     const place = locations.get("player")!;
@@ -157,5 +208,5 @@ export function createWorld(w: World) {
       variables,
     };
   }
-  return { apply, view };
+  return { apply, act, candidates, view };
 }

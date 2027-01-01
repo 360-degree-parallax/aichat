@@ -11,12 +11,14 @@ import { vertexPricing } from "../../../../lib/vertex";
 const input = z.strictObject({
   draft,
   state: relation.optional(),
+  actionId: z.int().min(1).max(200).optional(),
   start: z.int().min(0).default(0),
   tier: tiers.default("standard"),
   text: field(2000).default(""),
   rows: z
     .array(
       z.strictObject({
+        action_id: z.int().min(1).max(200).optional(),
         answer: field(6000).default(""),
         question: field(2000).min(1),
         relation: z
@@ -41,7 +43,7 @@ export const POST = protectedRoute(async (req) => {
   if (!parsed.success) return status(400);
   const { draft: d, start, tier, text, rows } = parsed.data;
   if (!d.plot || problems(d).length || !d.starts[start]) return status(422);
-  const plan = direct(d.plot, start, rows, text);
+  const plan = direct(d.plot, start, rows, text, parsed.data.actionId);
   const preview = brief(
     { ...d, examples: [], lead: d.cast[0] },
     { prologue: d.prologue, scenario: d.starts[start] },
@@ -61,6 +63,8 @@ export const POST = protectedRoute(async (req) => {
             selected: preview.selected,
             stats: preview.stats(),
           },
+    actions: plan.actions,
+    action: plan.action,
     world: plan.privateWorld,
     scene: plan.current.id,
     chapter: plan.current.chapter,

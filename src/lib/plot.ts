@@ -20,6 +20,7 @@ export const modes = {
 };
 const link = z.strictObject({
   to: key,
+  requiresAction: key.optional(),
   after: z.int().min(1).max(200).default(1),
   keywords: keys,
   affinity: z.int().min(0).max(100).default(0),
@@ -88,16 +89,32 @@ export const plot = z
           reachable.has(s.id) &&
           finish.has(s.id) &&
           s.ending === (s.next.length === 0) &&
-          s.next.every((e) => ids.has(e.to)),
+          s.next.every(
+            (e) =>
+              ids.has(e.to) &&
+              (!e.requiresAction ||
+                p.world?.rules.some(
+                  (r) =>
+                    r.command === e.requiresAction &&
+                    (!r.scene || r.scene === s.id),
+                )),
+          ),
       )
     );
   });
 export type Plot = z.infer<typeof plot>;
 type History = {
+  action_id?: number | null;
   question: string;
   relation: Pick<Relation, "affinity" | "trust"> | null;
 };
-export function direct(p: Plot, start: number, rows: History[], text: string) {
+export function direct(
+  p: Plot,
+  start: number,
+  rows: History[],
+  text: string,
+  actionId?: number,
+) {
   const scenes = new Map(p.scenes.map((s) => [s.id, s]));
   let current = scenes.get(p.starts[start])!,
     turn = 0,
@@ -121,7 +138,8 @@ export function direct(p: Plot, start: number, rows: History[], text: string) {
   };
   enter();
   for (const row of rows) {
-    state?.apply(current.id, row.question);
+    const result = state?.act(current.id, row.question, row.action_id);
+    if (result?.status === "blocked") continue;
     if (current.ending) {
       ended = true;
       break;
@@ -130,6 +148,7 @@ export function direct(p: Plot, start: number, rows: History[], text: string) {
     const next = current.next.find(
       (e) =>
         turn >= e.after &&
+        (!e.requiresAction || result?.command === e.requiresAction) &&
         (row.relation?.affinity ?? 0) >= e.affinity &&
         (row.relation?.trust ?? 0) >= e.trust &&
         e.requires.every((k) => clues.has(k)) &&
@@ -142,11 +161,22 @@ export function direct(p: Plot, start: number, rows: History[], text: string) {
       enter();
     }
   }
-  if (text && !ended) state?.apply(current.id, text);
+  const actions =
+    state && !ended && text ? state.candidates(current.id, text) : [];
+  const action =
+    text && !ended ? state?.act(current.id, text, actionId) : undefined;
   const visible = state?.view();
   const facts = new Set([...shared, ...(known.get(current.speaker) ?? [])]);
   const prompt = JSON.stringify({
     세계상태: visible,
+    행동판정:
+      action?.status === "blocked"
+        ? "실행 불가. 성공이나 부수 효과, 숨은 이유를 지어내지 않는다."
+        : action?.intent
+          ? { 실행: action.intent, 경과분: action.minutes }
+          : actions.length
+            ? "승인된 행동 없음. 대화만 이어가고 미확정 행동을 성공으로 묘사하지 않는다."
+            : undefined,
     상태규칙: visible
       ? "서버가 확정한 행동 후 상태다. 날짜는 일차, minute은 자정부터 분이다. 시간·위치·수치를 임의 변경하지 않는다."
       : undefined,
@@ -159,12 +189,14 @@ export function direct(p: Plot, start: number, rows: History[], text: string) {
     미회수복선: [...clues].slice(-10),
     회수: current.resolve,
     화자기억: [...facts].slice(-12),
-    결말: current.ending,
+    결말: current.ending && action?.status !== "blocked",
   });
   const hidden = [...known.values()]
     .flatMap((v) => [...v])
     .filter((x) => !shared.has(x));
   return {
+    actions,
+    action,
     world: visible,
     privateWorld: state?.view(true),
     current,

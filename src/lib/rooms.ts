@@ -43,6 +43,7 @@ export const memory = z.object({
 });
 export type Segment = z.infer<typeof memory>;
 export type Step = Turn & {
+  action_id?: number | null;
   summary_every: number;
   choices: string[];
   levels: Record<number, Segment>;
@@ -72,9 +73,9 @@ export async function room(tx: Tx, user: string, id?: string) {
 // Only ancestors of the selected answer may contribute context.
 export async function path(tx: Tx, r: Pick<Room, "id" | "head">) {
   return tx.execute<Step>(sql`with recursive branch as (
- select request_id,summary_every,parent_id,question,answer,choices,id,relation,active_lore from chat_turns where chat_id=${r.id} and request_id=${r.head} and status='complete'
+ select request_id,summary_every,parent_id,question,answer,choices,id,relation,active_lore,(usage->>'actionId')::int as action_id from chat_turns where chat_id=${r.id} and request_id=${r.head} and status='complete'
  union all
- select t.request_id,t.summary_every,t.parent_id,t.question,t.answer,t.choices,t.id,t.relation,t.active_lore from chat_turns t join branch b on b.parent_id=t.request_id where t.chat_id=${r.id} and t.status='complete'
+ select t.request_id,t.summary_every,t.parent_id,t.question,t.answer,t.choices,t.id,t.relation,t.active_lore,(t.usage->>'actionId')::int from chat_turns t join branch b on b.parent_id=t.request_id where t.chat_id=${r.id} and t.status='complete'
  ) select b.*,coalesce((select jsonb_object_agg(m.level,m.result)
  from memory_segments m where m.chat_id=${r.id} and m.end_id=b.request_id and m.result is not null),'{}'::jsonb) as levels from branch b order by b.id`);
 }

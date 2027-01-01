@@ -313,3 +313,110 @@ test("sample ranking, hard eligibility, legacy migration, copy guard", () => {
     !plot.safeParse({ ...story, samples: [...samples, match] }).success,
   );
 });
+
+test("free actions check resources and presence, replay by branch, gate transitions", () => {
+  const world = {
+    ...universe,
+    rules: [
+      {
+        command: "탑승",
+        intent: "기차에 올라탄다",
+        scene: "platform",
+        at: "역",
+        minutes: 10,
+        moves: [{ who: "player", to: "열차" }],
+        changes: [{ id: "체력", add: -3 }],
+      },
+      {
+        command: "인사",
+        intent: "진에게 인사한다",
+        present: ["진"],
+        changes: [{ id: "우정", add: 1 }],
+      },
+      {
+        command: "운동",
+        intent: "운동한다",
+        minutes: 12,
+        changes: [
+          { id: "체력", add: -6 },
+          { id: "탑승", set: true },
+        ],
+      },
+      {
+        command: "열쇠",
+        intent: "문을 연다",
+        when: [{ id: "탑승", equals: true }],
+        minutes: 12,
+      },
+      { command: "정리", minutes: 50 },
+    ],
+  };
+  const p = plot.parse({
+    ...story,
+    world,
+    scenes: [
+      {
+        ...story.scenes[0],
+        next: [
+          { to: "ride", requiresAction: "탑승" },
+          { to: "stay", keywords: ["남는다"] },
+        ],
+      },
+      ...story.scenes.slice(1),
+    ],
+  });
+  const ask = (id, text = "슬그머니 객차 안으로 들어간다") =>
+    direct(p, 0, [], text, id);
+  const init = ask(null);
+  assert.deepEqual(
+    init.actions.map((x) => x.id),
+    [1, 2, 3, 4],
+  );
+  assert.doesNotMatch(JSON.stringify(init.actions), /비밀코드|체력/);
+  for (const id of [0, -1, 999, 5, 1.5])
+    assert.deepEqual(ask(id).world, init.world);
+  for (const id of [2, 3, 4]) {
+    const denied = ask(id);
+    assert.equal(denied.action.status, "blocked");
+    assert.deepEqual(denied.privateWorld, init.privateWorld);
+    assert.match(denied.prompt, /실행 불가/);
+  }
+  const success = ask(1);
+  assert.equal(success.action.status, "applied");
+  assert.equal(success.world.minute, 5);
+  assert.equal(success.world.variables[0].value, 2);
+  assert.deepEqual(ask(3, "탑승").world, success.world);
+  const row = {
+    question: "슬그머니 객차 안으로 들어간다",
+    relation: null,
+    action_id: 1,
+  };
+  const next = direct(p, 0, [row], "가볍게 목례한다", 2);
+  assert.equal(next.current.id, "ride");
+  assert.equal(next.world.variables[1].value, 1);
+  assert.doesNotMatch(next.prompt, /비밀코드/);
+  assert.equal(direct(p, 0, [row], "다시", 1).action, undefined);
+  assert.equal(
+    direct(p, 0, [{ ...row, action_id: null }], "").current.id,
+    "platform",
+  );
+  assert.equal(
+    direct(p, 0, [{ ...row, question: "남는다", action_id: 3 }], "").turn,
+    0,
+  );
+  assert.deepEqual(ask(null).world, init.world);
+});
+test("free action authoring rejects unreachable or oversized menus", () => {
+  for (const rules of [
+    [{ intent: "이동", scene: "platform" }],
+    [{ command: "동행", present: ["미등록"] }],
+    Array.from({ length: 33 }, (_, i) => ({
+      command: String(i),
+      intent: String(i),
+    })),
+  ]) {
+    assert.ok(
+      !plot.safeParse({ ...story, world: { ...universe, rules } }).success,
+    );
+  }
+});

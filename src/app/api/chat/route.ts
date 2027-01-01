@@ -174,6 +174,7 @@ async function handlePOST(req: Request) {
       ).length
     )
       return status(403);
+    const previousAction = regenerate ? rows.at(-1)?.action_id : undefined;
     const text =
       parsed.data.choice !== undefined
         ? rows.at(-1)?.choices[parsed.data.choice]
@@ -188,6 +189,7 @@ async function handlePOST(req: Request) {
           )
         : [];
     const tier = r.opening?.tier;
+    let frozenPlot: Plot | undefined;
     let scenePlan: ReturnType<typeof direct> | undefined;
     let blocked: string[] = [];
     let samples: Plot["samples"] = [];
@@ -204,7 +206,8 @@ async function handlePOST(req: Request) {
         ...samples.map((s) => s.text),
         ...plot.scenes.flatMap((s) => [s.passage ?? "", s.fallback ?? ""]),
       ];
-      scenePlan = direct(plot, r.opening.start, rows, text);
+      frozenPlot = plot;
+      scenePlan = direct(plot, r.opening.start, rows, text, previousAction);
       if (scenePlan.ended)
         return Response.json({ error: "ended" }, { status: 409 });
       secret.prompt = JSON.stringify({ ...base, examples: [] });
@@ -297,13 +300,16 @@ async function handlePOST(req: Request) {
       selected,
       model,
       scenePlan,
+      frozenPlot,
+      previousAction,
       blocked,
       samples,
       library,
     };
   });
   if (job instanceof Response) return job;
-  const { r, rows, text, model, selected, scenePlan } = job;
+  const { r, rows, text, model, selected } = job;
+  let scenePlan = job.scenePlan;
 
   let choices: string[] = [];
   const abort = new AbortController();
@@ -355,6 +361,7 @@ async function handlePOST(req: Request) {
         relationSlot = await permit("relationship", m, n, 512);
       },
       rules.relationship,
+      regenerate ? [] : scenePlan?.actions,
     );
     await complete(
       relationSlot,
@@ -362,6 +369,18 @@ async function handlePOST(req: Request) {
     );
     relationSlot = undefined;
     usage.judgment = decision.log;
+    const actionId = regenerate ? job.previousAction : decision.actionId;
+    if (actionId && job.frozenPlot && r.opening) {
+      if (!regenerate)
+        scenePlan = direct(
+          job.frozenPlot,
+          r.opening.start,
+          rows,
+          text,
+          actionId,
+        );
+      if (scenePlan.action) usage.actionId = actionId;
+    }
     const references = scenePlan
       ? selectSamples(
           job.samples,
@@ -480,6 +499,7 @@ async function handlePOST(req: Request) {
         choices,
         summary_every: r.summary_every,
         relation: prepared!.data.relationship,
+        action_id: usage.actionId as number | undefined,
         active_lore: r.opening ? [] : prepared!.data.lore.map((e) => e.key),
       });
       await enqueue(tx, r.id, rows);
