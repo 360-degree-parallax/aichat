@@ -1,3 +1,4 @@
+import { validMinds } from "./minds";
 import { plot } from "./plot";
 import { creative, prose, usage, lengthOf } from "./budget";
 import { lorebook, entry } from "./character";
@@ -56,9 +57,27 @@ export function problems(d: Draft) {
   if (
     d.plot &&
     (d.plot.starts.length !== d.starts.length ||
+      (d.plot.minds &&
+        !validMinds(
+          d.plot.minds,
+          new Set(d.plot.scenes.map((s) => s.id)),
+          new Set(d.plot.world?.rules.map((r) => r.command)),
+          new Set(d.plot.world?.beats?.map((b) => b.id)),
+          names,
+        )) ||
       d.plot.scenes.some(
         (s) =>
           !names.has(s.speaker) ||
+          s.next.some(
+            ({ requiresMind: g }) =>
+              g &&
+              [
+                g.knowledge?.who,
+                g.knowledge?.source,
+                g.bond?.from,
+                g.bond?.to,
+              ].some((n) => n && !names.has(n)),
+          ) ||
           s.bonds.some((b) => !names.has(b.who)) ||
           s.memories.some((m) => !names.has(m.who)),
       ))

@@ -8,6 +8,16 @@ globalThis.fetch = async (resource, init) => {
     process.env.ANTHROPIC_API_KEY === "fixture"
   ) {
     const req = JSON.parse(init.body);
+    const content = JSON.stringify([req.system, req.messages]);
+    if (req.stream || req.max_tokens === 512) {
+      if (content.includes("봉인한승차권")) throw Error("sealed fact escaped");
+      if (content.includes("서울역 5") && content.includes("기관사전용기억")) {
+        if (content.includes("역무원전용기억") || /서울역 [1-4]/.test(content))
+          throw Error("mixed speaker context");
+        if (req.stream && !content.includes("기관사와역무원"))
+          throw Error("missing directed bond");
+      }
+    }
     const usage = {
       input_tokens: 100,
       output_tokens: 15,
@@ -35,11 +45,12 @@ globalThis.fetch = async (resource, init) => {
       ) {
         const question = JSON.stringify(req.messages);
         if (question.includes("서버전용")) throw Error("Private rule leaked");
-        input.actionId = question.includes("서울역 4")
-          ? null
-          : question.includes("서울역 3")
-            ? 999
-            : 1;
+        input.actionId =
+          question.includes("서울역 5") || question.includes("서울역 4")
+            ? null
+            : question.includes("서울역 3")
+              ? 999
+              : 1;
       }
       const tool = req.tools?.[0];
       return Response.json({
@@ -54,6 +65,12 @@ globalThis.fetch = async (resource, init) => {
     }
     const input = JSON.stringify(req.messages.at(-1));
     const n = input.match(/서울역 ([1-5])/)?.[1];
+    if (
+      n === "5" &&
+      content.includes("개인기억") &&
+      !content.includes("기관사전용기억")
+    )
+      throw Error("wrong speaker");
     const retry = input.includes("새로운 문장");
     const fixture = JSON.stringify(req.system).includes(
       "푸른 시계가 서서히 멈췄다",
@@ -77,15 +94,18 @@ globalThis.fetch = async (resource, init) => {
         index: 0,
         delta: {
           type: "text_delta",
-          text: refuse
-            ? "푸른 시계가 서서히 멈췄다"
-            : retry
-              ? fixture
+          text:
+            !retry && n === "4" && content.includes("개인기억")
+              ? "서울역 봉 인한-승차권"
+              : refuse
                 ? "푸른 시계가 서서히 멈췄다"
-                : "서울역으로 가요"
-              : n === "2" && fixture
-                ? "푸른 시계가 서서히 멈췄다"
-                : "서울역에서 만나요 " + n,
+                : retry
+                  ? fixture
+                    ? "푸른 시계가 서서히 멈췄다"
+                    : "서울역으로 가요"
+                  : n === "2" && fixture
+                    ? "푸른 시계가 서서히 멈췄다"
+                    : "서울역에서 만나요 " + n,
         },
       },
       { type: "content_block_stop", index: 0 },

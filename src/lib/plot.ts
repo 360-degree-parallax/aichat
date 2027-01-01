@@ -1,3 +1,4 @@
+import { mindGate, minds, ledger, validMinds, guard } from "./minds";
 import { narrative } from "./narrative";
 import { world, validWorld, createWorld } from "./world";
 import { sample } from "./references";
@@ -22,6 +23,7 @@ export const modes = {
 const link = z.strictObject({
   to: key,
   requiresAction: key.optional(),
+  requiresMind: mindGate.optional(),
   requiresBeat: key.optional(),
   after: z.int().min(1).max(200).default(1),
   keywords: keys,
@@ -67,6 +69,7 @@ export const plot = z
   .strictObject({
     starts: z.array(key).min(1).max(10),
     world: world.optional(),
+    minds: minds.optional(),
     bible: line(1200),
     avoid: keys,
     samples: z.array(sample).max(200).default([]),
@@ -84,6 +87,13 @@ export const plot = z
         if (s.next.some((e) => finish.has(e.to))) finish.add(s.id);
       }
     return (
+      (!p.minds ||
+        validMinds(
+          p.minds,
+          ids,
+          new Set(p.world?.rules.map((r) => r.command)),
+          new Set(p.world?.beats?.map((b) => b.id)),
+        )) &&
       (!p.world || validWorld(p.world, ids)) &&
       ids.size === p.scenes.length &&
       [...reachable].every((id) => ids.has(id)) &&
@@ -95,6 +105,12 @@ export const plot = z
           s.next.every(
             (e) =>
               ids.has(e.to) &&
+              (!e.requiresMind ||
+                (!!p.minds &&
+                  (!e.requiresMind.knowledge ||
+                    p.minds.facts.some(
+                      (f) => f.id === e.requiresMind.knowledge.fact,
+                    )))) &&
               (!e.requiresBeat ||
                 p.world?.beats?.some(
                   (b) => b.id === e.requiresBeat && b.kind !== "ending",
@@ -122,7 +138,7 @@ export function direct(
   text: string,
   actionId?: number,
   seed = "preview",
-  relation: History["relation"] = rows.at(-1)?.relation ?? null,
+  relation?: History["relation"],
 ) {
   const scenes = new Map(p.scenes.map((s) => [s.id, s]));
   let current = scenes.get(p.starts[start])!,
@@ -140,7 +156,23 @@ export function direct(
       p.world.rules.some((r) => r.pace))
       ? narrative(p.world.beats ?? [], state, seed)
       : undefined;
+  const mind = p.minds ? ledger(p.minds) : undefined;
+  const speakers: string[] = [];
+  const bySpeaker = new Map<string, History["relation"]>();
+  let index = 0;
+  function advanceMind(command: string | undefined, rel: History["relation"]) {
+    if (mind) bySpeaker.set(current.speaker, rel);
+    if (command) mind?.run({ action: command }, index);
+    return arc?.step(
+      current.id,
+      command,
+      rel,
+      (id) => mind?.run({ beat: id }, index),
+      mind ? bySpeaker : undefined,
+    );
+  }
   const enter = () => {
+    mind?.run({ enter: current.id }, index);
     state?.apply(current.id);
     for (const bond of current.bonds) bonds.set(bond.who, bond);
     for (const clue of current.plant) clues.add(clue);
@@ -154,9 +186,14 @@ export function direct(
   };
   enter();
   for (const row of rows) {
+    index++;
+    if (mind) {
+      speakers.push(current.speaker);
+      bySpeaker.set(current.speaker, row.relation);
+    }
     const result = state?.act(current.id, row.question, row.action_id);
     if (result?.status === "blocked") continue;
-    arc?.step(current.id, result?.command, row.relation);
+    advanceMind(result?.command, row.relation);
     if (state?.paused()) continue;
     if (current.ending || arc?.finished()) {
       ended = true;
@@ -166,6 +203,7 @@ export function direct(
     const next = current.next.find(
       (e) =>
         turn >= e.after &&
+        (!e.requiresMind || mind?.allows(e.requiresMind)) &&
         (!e.requiresBeat || arc?.has(e.requiresBeat)) &&
         (!e.requiresAction || result?.command === e.requiresAction) &&
         (row.relation?.affinity ?? 0) >= e.affinity &&
@@ -184,9 +222,15 @@ export function direct(
     state && !ended && text ? state.candidates(current.id, text) : [];
   const action =
     text && !ended ? state?.act(current.id, text, actionId) : undefined;
+  // The judge must not see a secret unlocked by a speculative beat.
+  const before = mind && text ? mind.project(current.speaker) : undefined;
+  if (text && !ended) index++;
+  if (relation === undefined)
+    relation =
+      (mind ? bySpeaker.get(current.speaker) : rows.at(-1)?.relation) ?? null;
   const cues =
     text && !ended && action?.status !== "blocked"
-      ? arc?.step(current.id, action?.command, relation)
+      ? advanceMind(action?.command, relation)
       : undefined;
   const progress = arc?.view();
   const finalTurn =
@@ -194,43 +238,72 @@ export function direct(
     action?.status !== "blocked" &&
     (current.ending || !!progress?.ending);
   const visible = state?.view();
-  const facts = new Set([...shared, ...(known.get(current.speaker) ?? [])]);
-  const prompt = JSON.stringify({
-    세계상태: visible,
-    자유진행: progress?.free
-      ? "유저가 고른 행동만 반영한다. 사건·인물 개입, 시간 점프, 장면 전환, 결말을 강제하지 않는다."
-      : undefined,
-    이번턴연출: cues,
-    진행중: progress?.quests.filter((q) => q.status === "active").slice(-6),
-    개인루트: progress?.routes.slice(-5),
-    최근사건: progress?.events.slice(-4),
-    확정엔딩: progress?.ending,
-    행동판정:
-      action?.status === "blocked"
-        ? "실행 불가. 성공이나 부수 효과, 숨은 이유를 지어내지 않는다."
-        : action?.intent
-          ? { 실행: action.intent, 경과분: action.minutes }
-          : actions.length
-            ? "승인된 행동 없음. 대화만 이어가고 미확정 행동을 성공으로 묘사하지 않는다."
-            : undefined,
-    상태규칙: visible
-      ? "서버가 확정한 행동 후 상태다. 날짜는 일차, minute은 자정부터 분이다. 시간·위치·수치를 임의 변경하지 않는다."
-      : undefined,
-    문체: p.bible,
-    금지: p.avoid,
+  const point = mind?.project(current.speaker);
+  const facts = new Set([
+    ...shared,
+    ...(mind ? [] : (known.get(current.speaker) ?? [])),
+  ]);
+  const hidden = mind
+    ? [
+        ...point.hidden,
+        ...p.scenes
+          .flatMap((s) => s.memories.map((m) => m.fact))
+          .filter((x) => !shared.has(x)),
+      ]
+    : [...known.values()].flatMap((v) => [...v]).filter((x) => !shared.has(x));
+  const denied = mind ? guard(hidden) : undefined;
+  const judgeDenied = before ? guard([...hidden, ...before.hidden]) : denied;
+  const prompt = JSON.stringify(
+    {
+      시점: mind
+        ? "현재 화자만 대사와 독백을 쓴다. 화자에게 주어진 기억만 사용한다. 전언과 믿음을 사실로 단정하지 않고 사용자 주장은 검증되지 않은 발화로 취급한다."
+        : undefined,
+      개인기억: point?.memories,
+      비공개행동지침: point?.hints,
+      인물관계: point?.relations,
+      세계상태: visible,
+      자유진행: progress?.free
+        ? "유저가 고른 행동만 반영한다. 사건·인물 개입, 시간 점프, 장면 전환, 결말을 강제하지 않는다."
+        : undefined,
+      이번턴연출: cues,
+      진행중: mind
+        ? undefined
+        : progress?.quests.filter((q) => q.status === "active").slice(-6),
+      개인루트: mind ? undefined : progress?.routes.slice(-5),
+      최근사건: mind ? undefined : progress?.events.slice(-4),
+      확정엔딩: progress?.ending,
+      행동판정:
+        action?.status === "blocked"
+          ? "실행 불가. 성공이나 부수 효과, 숨은 이유를 지어내지 않는다."
+          : action?.intent
+            ? { 실행: action.intent, 경과분: action.minutes }
+            : actions.length
+              ? "승인된 행동 없음. 대화만 이어가고 미확정 행동을 성공으로 묘사하지 않는다."
+              : undefined,
+      상태규칙: visible
+        ? "서버가 확정한 행동 후 상태다. 날짜는 일차, minute은 자정부터 분이다. 시간·위치·수치를 임의 변경하지 않는다."
+        : undefined,
+      문체: p.bible,
+      금지: p.avoid,
 
-    화자: current.speaker,
-    화자관계: bonds.get(current.speaker),
-    목표: progress?.free || progress?.ending ? undefined : current.goal,
-    미회수복선: [...clues].slice(-10),
-    회수: current.resolve,
-    화자기억: [...facts].slice(-12),
-    결말: finalTurn,
-  });
-  const hidden = [...known.values()]
-    .flatMap((v) => [...v])
-    .filter((x) => !shared.has(x));
+      화자: current.speaker,
+      화자관계: bonds.get(current.speaker),
+      목표: progress?.free || progress?.ending ? undefined : current.goal,
+      미회수복선: mind ? undefined : [...clues].slice(-10),
+      회수: current.resolve,
+      화자기억: [...facts].slice(-12),
+      결말: finalTurn,
+    },
+    denied
+      ? (_, v) => (typeof v === "string" && denied(v) ? "[비공개]" : v)
+      : undefined,
+  );
   return {
+    scope: mind ? { speakers, speaker: current.speaker, denied } : undefined,
+    judgeScope: mind
+      ? { speakers, speaker: current.speaker, denied: judgeDenied }
+      : undefined,
+    audit: mind?.audit(),
     story: progress,
     finalTurn,
     actions,

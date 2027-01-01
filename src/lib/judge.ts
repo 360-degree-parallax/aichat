@@ -19,6 +19,7 @@ export async function judge(
   before?: (model: string, input: number) => Promise<void>,
   extra = "",
   actions: { id: number; intent: string }[] = [],
+  denied?: (s: string) => boolean,
 ) {
   const prev = current(room, rows);
   const scripted = advance(prev, room.relation_rules, text);
@@ -42,7 +43,14 @@ export async function judge(
     input: text,
     actions: actions.length ? actions : undefined,
   };
-  const prompt = JSON.stringify(frame);
+  const prompt = JSON.stringify(
+    frame,
+    denied
+      ? (_, v) => (typeof v === "string" && denied(v) ? "[비공개]" : v)
+      : undefined,
+  );
+  if (denied?.(prompt + extra))
+    return { relationship: scripted, log: { source: "protected" } };
   try {
     await before?.(model, Buffer.byteLength(prompt + extra) + 2048);
   } catch (err) {
@@ -70,6 +78,11 @@ export async function judge(
     });
     const d = result.object,
       clamp = (n: number) => Math.min(100, Math.max(0, n));
+    if (denied?.(JSON.stringify(d)))
+      return {
+        relationship: scripted,
+        log: { source: "protected", model, usage: result.usage },
+      };
     return {
       actionId:
         "actionId" in d &&

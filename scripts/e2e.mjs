@@ -206,9 +206,33 @@ try {
       title: "서울역",
       world: "역",
       starts: [{ title: "시작", scene: "밤" }],
-      cast: [{ name: "윤슬", description: "역무원" }],
+      cast: [
+        { name: "윤슬", description: "역무원전용기억" },
+        { name: "진", description: "기관사전용기억" },
+      ],
       plot: {
         bible: "간결하게",
+        minds: {
+          facts: [{ id: "secret", text: "봉인한승차권" }],
+          rules: [
+            {
+              on: { enter: "a" },
+              do: [{ op: "observe", who: "윤슬", fact: "secret" }],
+            },
+            {
+              on: { beat: "done" },
+              do: [
+                {
+                  op: "bond",
+                  from: "진",
+                  to: "윤슬",
+                  trust: 35,
+                  status: "기관사와역무원",
+                },
+              ],
+            },
+          ],
+        },
         world: {
           places: ["역"],
           actors: [{ id: "윤슬", place: "역" }],
@@ -274,7 +298,7 @@ try {
           {
             id: "b",
             chapter: "2",
-            speaker: "윤슬",
+            speaker: "진",
             goal: "도착",
             passage: "서울역의 새벽",
             ending: false,
@@ -329,6 +353,13 @@ try {
     assert.equal(history.turnPrice, original ? 35 : 10);
     if (original) {
       assert.equal(history.progress.ended, true);
+      assert.doesNotMatch(
+        JSON.stringify(history),
+        /봉 인한-승차권|봉인한승차권|기관사와역무원|기관사전용기억/,
+      );
+      const rel =
+        await db`select relation->>'affinity' as score from chat_turns where chat_id=${chatId} order by id`;
+      assert.equal(rel[0].score, rel[4].score);
       assert.equal(history.progress.world.minute, 487);
       assert.equal(history.progress.story.ending, "둘의 여행");
       assert.equal(history.progress.story.quests[0].status, "complete");
@@ -354,7 +385,7 @@ try {
     const calls =
       await db`select stage,count(*)::int n from ai_spend where owner_id=${id} and success and actual>0 and token_counts is not null group by stage`;
     assert.deepEqual(Object.fromEntries(calls.map((x) => [x.stage, x.n])), {
-      chat: original ? 6 : 5,
+      chat: original ? 7 : 5,
       relationship: 5,
       summary: 1,
     });
@@ -407,7 +438,7 @@ try {
       assert.equal(Number(value), 0, key);
   console.log(
     original
-      ? "PASS original: five generated turns, one copy blocked and rewritten, five charges, 195 credits, summary and reset"
+      ? "PASS original: five generated turns, copy and obfuscated secret blocked and rewritten, five charges, 195 credits, summary and reset"
       : paid
         ? "PASS metered fixtures: 5 streamed turns, 5 judgments, summary, 60 credits, reset and integrity"
         : "PASS local fixtures: signup, consent, +5000, 5 free turns, summary, -5000, duplicate confirm/refund, integrity",

@@ -28,10 +28,13 @@ export function narrative(beats: Beat[], state: State, seed: string) {
     scene: string,
     action: string | undefined,
     relation: { affinity: number; trust: number } | null,
+    onBeat?: (id: string) => void,
+    bySpeaker?: Map<string, { affinity: number; trust: number } | null>,
   ) {
     const cues: string[] = [];
     let event = false;
     for (const b of beats) {
+      const bond = bySpeaker && b.actor ? bySpeaker.get(b.actor) : relation;
       if (
         fired.has(b.id) ||
         (b.group && groups.has(b.group)) ||
@@ -39,8 +42,8 @@ export function narrative(beats: Beat[], state: State, seed: string) {
         (b.action && action !== b.action) ||
         (state.paused() && (!b.action || b.kind === "ending")) ||
         (event && b.kind === "event") ||
-        (relation?.affinity ?? 0) < b.affinity ||
-        (relation?.trust ?? 0) < b.trust ||
+        (bond?.affinity ?? 0) < b.affinity ||
+        (bond?.trust ?? 0) < b.trust ||
         (b.quest && quests.get(b.quest)?.status !== "active") ||
         !b.requires.every((k) => fired.has(k)) ||
         !state.matches(b)
@@ -52,6 +55,7 @@ export function narrative(beats: Beat[], state: State, seed: string) {
         if (roll(seed, b.id, n) >= b.chance) continue;
       }
       fired.add(b.id);
+      onBeat?.(b.id);
       if (b.group) groups.add(b.group);
       state.update(b.changes);
       cues.push(b.cue);

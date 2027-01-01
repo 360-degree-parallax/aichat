@@ -1,3 +1,4 @@
+import { dialogue, permittedSpeech } from "../../../lib/minds";
 import { copies, selectSamples } from "../../../lib/references";
 import { direct, acceptable, routeModel, type Plot } from "../../../lib/plot";
 import { vertexPricing } from "../../../lib/vertex";
@@ -77,6 +78,7 @@ async function handleGET(req: Request) {
     if (!r) return status(404);
     const rows = await path(tx, r);
     let progress;
+    let relationRows = rows;
     if (r.opening?.tier) {
       const [frozen] = await tx.execute(
         sql`select prompt::jsonb->'plot' as plan from chat_secrets where chat_id=${r.id}`,
@@ -89,6 +91,8 @@ async function handleGET(req: Request) {
         undefined,
         r.id,
       );
+      if (scene.scope)
+        relationRows = dialogue(rows, scene.scope) as typeof rows;
       progress = { ended: scene.ended, world: scene.world, story: scene.story };
     }
     const pricing = quote(
@@ -122,8 +126,8 @@ async function handleGET(req: Request) {
           : null,
         room: r,
         ...(r.story ? { reader: readStory(r, rows, mode.data) } : {}),
-        scene: scene(r.visuals, current(r, rows).mood, rows),
-        relationship: current(r, rows),
+        scene: scene(r.visuals, current(r, relationRows).mood, rows),
+        relationship: current(r, relationRows),
         activeLore: rows.at(-1)?.active_lore ?? [],
         turns,
         messages: messages(rows.slice(-12)),
@@ -224,6 +228,14 @@ async function handlePOST(req: Request) {
       );
       if (scenePlan.ended)
         return Response.json({ error: "ended" }, { status: 409 });
+      if (scenePlan.scope) {
+        const actor = secret.cast_data.find(
+          (a) => a.name === scenePlan.current.speaker,
+        );
+        if (!actor) return status(422);
+        secret.cast_data = [actor];
+        Object.assign(base, { lead: actor });
+      }
       secret.prompt = JSON.stringify({ ...base, examples: [] });
       blocked = [...plot.avoid, ...scenePlan.hidden];
     }
@@ -362,20 +374,26 @@ async function handlePOST(req: Request) {
   }
   let prepared: Awaited<ReturnType<typeof context>> | undefined;
   const valid = (answer: string) =>
+    (!scenePlan?.scope || permittedSpeech(answer, scenePlan.scope)) &&
     acceptable(answer, rows.at(-1)?.answer, job.blocked) &&
     !copies(answer, job.library);
   try {
     const lead = job.secret?.cast_data[0];
+    const personal = dialogue(rows, scenePlan?.judgeScope);
+    const privateInput = scenePlan?.judgeScope?.denied(text)
+      ? "[비공개]"
+      : text;
     const decision = await judge(
       lead ? { ...r, character_card: lead.name + "\n" + lead.description } : r,
-      rows,
-      text,
+      personal,
+      privateInput,
       signal,
       async (m, n) => {
         relationSlot = await permit("relationship", m, n, 512);
       },
       rules.relationship,
       regenerate ? [] : scenePlan?.actions,
+      scenePlan?.judgeScope?.denied,
     );
     await complete(
       relationSlot,
@@ -397,13 +415,20 @@ async function handlePOST(req: Request) {
       if (actionId && scenePlan.action) usage.actionId = actionId;
       if (scenePlan.story?.free && job.secret) job.secret.events = [];
     }
+    const visibleRows = scenePlan?.scope
+      ? dialogue(rows, scenePlan.scope)
+      : rows;
+    const visibleText = scenePlan?.scope?.denied(text) ? "[비공개]" : text;
+    if (scenePlan) job.blocked = [...job.frozenPlot.avoid, ...scenePlan.hidden];
     const references = scenePlan
       ? selectSamples(
-          job.samples,
+          scenePlan.scope
+            ? job.samples.filter((s) => !scenePlan.scope.denied(s.text))
+            : job.samples,
           scenePlan.current,
           decision.relationship,
-          text,
-          rows
+          visibleText,
+          visibleRows
             .slice(-2)
             .flatMap((r) => [r.question, r.answer])
             .join(" "),
@@ -412,8 +437,8 @@ async function handlePOST(req: Request) {
       : [];
     prepared = await context(
       r,
-      rows,
-      text,
+      visibleRows,
+      visibleText,
       decision.relationship,
       signal,
       job.secret,
@@ -422,6 +447,7 @@ async function handlePOST(req: Request) {
       scenePlan?.prompt,
       scenePlan?.keys,
       references,
+      scenePlan?.scope,
     );
     usage.prompt = prepared.metrics;
     if (live())

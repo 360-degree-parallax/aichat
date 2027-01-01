@@ -1,3 +1,4 @@
+import { recallOwn, type Scope } from "./minds";
 import { brief } from "./brief";
 import { direction } from "./story";
 import { searchFacts } from "./recall";
@@ -105,6 +106,7 @@ export async function context(
   sceneGuide?: string,
   sceneKeys?: string,
   references: string[] = [],
+  scope?: Scope,
 ) {
   const selected = references.slice();
   const budget = limit(process.env.CHAT_INPUT_TOKENS, 40000, 100000);
@@ -112,12 +114,17 @@ export async function context(
     live() &&
     !model?.startsWith("gemini-") &&
     process.env.CLAUDE_CACHE !== "off";
-  const blocks = cover(rows);
+  const blocks = scope ? [] : cover(rows);
   const story = blocks.map((b) => b.value.summary).slice(-12);
   const recent = rows
     .slice(blocks.at(-1)?.end ?? 0)
     .slice(-Math.max(12, room.summary_every ?? 10));
-  const retrieval = await searchFacts(room.id, rows, text, signal);
+  const retrieval = scope
+    ? {
+        mode: "speaker",
+        hits: recallOwn(rows, text, recent.length).map((fact) => ({ fact })),
+      }
+    : await searchFacts(room.id, rows, text, signal);
   const facts = retrieval.hits.map((hit) => hit.fact);
   const data = typeof privateData === "object" ? privateData : undefined;
   const secret = typeof privateData === "string" ? privateData : data?.prompt;
@@ -152,7 +159,13 @@ export async function context(
     text,
     rows,
   );
-  const lore = await fitLore(entries, signal, model);
+  const lore = await fitLore(
+    scope
+      ? entries.filter((e) => !scope.denied(e.content) && !scope.denied(e.key))
+      : entries,
+    signal,
+    model,
+  );
   const opening =
     !compact && cast.length && room.opening
       ? { prologue: room.opening.prologue, scene: room.opening.scenario.scene }
@@ -206,6 +219,14 @@ export async function context(
     ],
   });
   let body = build();
+  if (
+    scope &&
+    [
+      ...body.system.map((x) => x.text),
+      ...body.messages.map((x) => x.content),
+    ].some((x) => scope.denied(x))
+  )
+    throw Error("Restricted speaker context");
   let measured = await count(body, signal, model);
   let checks = 1;
   while (measured.tokens > budget) {

@@ -544,3 +544,206 @@ test("room-seeded encounters replay deterministically and reject invalid depende
       false,
     );
 });
+
+const { dialogue, recallOwn, permittedSpeech, ledger, minds } =
+  await import("../src/lib/minds.ts");
+const secret37 = "금고의 열쇠는 서재에 있다";
+const witness37 = { op: "observe", who: "진", fact: "key" };
+const reveal37 = { op: "disclose", who: "진", fact: "key" };
+const tell37 = { op: "tell", from: "진", to: "윤", fact: "key", minTrust: 50 };
+const bond37 = { op: "bond", from: "진", to: "윤", trust: 50, status: "동료" };
+const dossier = {
+  facts: [
+    {
+      id: "key",
+      text: secret37,
+      aliases: ["은빛열쇠"],
+      hint: "대답을 잠시 망설인다",
+    },
+  ],
+  rules: [
+    {
+      on: { enter: "platform" },
+      do: [
+        witness37,
+        { op: "believe", who: "윤", fact: "key", claim: "열쇠는 바다에 있다" },
+      ],
+    },
+    { on: { action: "탄다" }, do: [bond37, tell37] },
+    { on: { enter: "ride" }, do: [reveal37] },
+  ],
+};
+test("sealed witness, false belief, trust gate, asymmetric hearsay and disclosure", () => {
+  const run = (...ops) => ({ on: { action: String(ops.length) }, do: ops });
+  const book = ledger(
+    minds.parse({
+      facts: dossier.facts,
+      rules: [
+        run(witness37, tell37),
+        run(bond37, tell37, { op: "disclose", who: "윤", fact: "key" }),
+        run(reveal37),
+      ],
+    }),
+  );
+  book.run({ action: "2" }, 1);
+  assert.equal(book.audit().knowledge.length, 1);
+  assert.equal(book.project("진").memories.length, 0);
+  assert.equal(book.project("진").hints.length, 1);
+  book.run({ action: "3" }, 2);
+  assert.deepEqual(book.audit().disclosed, []);
+  assert.equal(book.project("윤").relations.length, 0);
+  assert.equal(book.project("진").relations[0].trust, 50);
+  book.run({ action: "1" }, 3);
+  assert.deepEqual(book.project("윤").memories, [
+    {
+      kind: "reported",
+      turn: 2,
+      origin: "진",
+      source: "진",
+      content: secret37,
+    },
+  ]);
+  assert.equal(book.project("다른사람").memories.length, 0);
+});
+test("speaker changes isolate prior dialogue, shared summaries, aliases and knowledge on rewind", () => {
+  const p = plot.parse({ ...story, minds: dossier, world: universe });
+  const init = direct(p, 0, [], "");
+  assert.match(init.prompt, /열쇠는 바다에 있다/);
+  assert.doesNotMatch(init.prompt, /서재|은빛열쇠|망설인다/);
+  assert.equal(permittedSpeech("[선택] 은 빛-열\u200b쇠", init.scope), false);
+  assert.equal(permittedSpeech("[독백|진] 아무 말", init.scope), false);
+  assert.equal(permittedSpeech("[대사|윤] 그래", init.scope), true);
+  const rows = [
+    {
+      ...row36("탄다"),
+      answer: "다른화자의편지",
+      levels: { 1: { summary: "혼합요약" } },
+    },
+  ];
+  const switched = direct(p, 0, rows, "");
+  assert.match(switched.prompt, /서재/);
+  assert.equal(switched.audit.relations.length, 1);
+  assert.deepEqual(dialogue(rows, switched.scope), []);
+  assert.deepEqual(
+    dialogue(rows, { ...switched.scope, speaker: "윤" })[0].levels,
+    {},
+  );
+  assert.equal(direct(p, 0, [], "").audit.relations.length, 0);
+  assert.deepEqual(direct(p, 0, [row36("남는다")], "").audit.disclosed, []);
+  assert.equal(
+    recallOwn(
+      [...rows, ...Array(21).fill({ question: "안녕", answer: "응" })],
+      "다른화자의편지",
+      20,
+    ).length,
+    1,
+  );
+});
+test("a false report retains provenance and cannot replace a direct observation", () => {
+  const book = ledger(
+    minds.parse({
+      facts: dossier.facts,
+      rules: [
+        {
+          on: { enter: "s" },
+          once: true,
+          do: [
+            witness37,
+            bond37,
+            { op: "believe", who: "윤", fact: "key", claim: "다른 열쇠" },
+            { op: "tell", from: "윤", to: "진", fact: "key" },
+            { op: "tell", from: "윤", to: "현", fact: "key" },
+            { op: "tell", from: "현", to: "태", fact: "key" },
+            reveal37,
+          ],
+        },
+      ],
+    }),
+  );
+  book.run({ enter: "s" }, 0);
+  book.run({ enter: "s" }, 2);
+  assert.equal(book.project("진").relations[0].trust, 50);
+  assert.equal(book.project("진").memories[0].kind, "observed");
+  assert.deepEqual(book.project("태").memories[0], {
+    kind: "reported",
+    source: "현",
+    origin: "윤",
+    turn: 0,
+    content: "다른 열쇠",
+  });
+});
+test("a personal route uses the named actor's relationship, not the active speaker's", () => {
+  const p = plot.parse({
+    ...saga,
+    minds: {},
+    scenes: [{ ...saga.scenes[0], speaker: "윤" }],
+  });
+  assert.equal(direct(p, 0, [row36("구조", 95)], "마침").story.ending, "작별");
+  for (const bad of [
+    { facts: [...dossier.facts, ...dossier.facts] },
+    { rules: [{ on: { action: "없는명령" }, do: [bond37] }] },
+    { rules: [{ on: { enter: "camp" }, do: [{ ...bond37, to: "진" }] }] },
+  ])
+    assert.ok(!plot.safeParse({ ...saga, minds: bad }).success);
+});
+
+test("a transition requires specific hearsay and directed trust, never a failed action", () => {
+  const make = (kind, reverse = false) =>
+    plot.parse({
+      ...story,
+      minds: dossier,
+      world: universe,
+      scenes: [
+        {
+          ...story.scenes[0],
+          next: [
+            {
+              to: "ride",
+              requiresMind: {
+                knowledge: { who: "윤", fact: "key", kind, source: "진" },
+                bond: {
+                  from: reverse ? "윤" : "진",
+                  to: reverse ? "진" : "윤",
+                  minTrust: 50,
+                },
+              },
+            },
+            { to: "stay" },
+          ],
+        },
+        ...story.scenes.slice(1),
+      ],
+    });
+  const to = (p) => direct(p, 0, [row36("탄다")], "").current.id;
+  assert.equal(to(make("reported")), "ride");
+  assert.equal(to(make("observed")), "stay");
+  assert.equal(to(make("reported", true)), "stay");
+  const p = make("reported");
+  const denied = plot.parse({
+    ...p,
+    world: {
+      ...p.world,
+      rules: [{ ...p.world.rules[0], intent: "기차를 타다", at: "열차" }],
+    },
+  });
+  const failed = direct(denied, 0, [row36("탄다")], "");
+  assert.equal(failed.audit.relations.length, 0);
+  assert.equal(failed.current.id, "platform");
+});
+test("a secret unlocked by a beat is withheld from the pre-verdict model", () => {
+  const p = plot.parse({
+    ...saga,
+    minds: {
+      facts: dossier.facts,
+      rules: [
+        { on: { enter: "camp" }, do: [witness37] },
+        { on: { beat: "예방" }, do: [reveal37] },
+      ],
+    },
+  });
+  const plan = direct(p, 0, [], "구조");
+  assert.equal(plan.judgeScope.denied(secret37), true);
+  assert.equal(plan.scope.denied(secret37), false);
+  assert.match(plan.prompt, /서재/);
+  assert.equal(direct(p, 0, [], "대기").scope.denied(secret37), true);
+});

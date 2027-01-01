@@ -1,3 +1,4 @@
+import { dialogue } from "../../../../lib/minds";
 import { selectSamples } from "../../../../lib/references";
 import { relation } from "../../../../lib/character";
 import { brief } from "../../../../lib/brief";
@@ -53,12 +54,19 @@ export const POST = protectedRoute(async (req) => {
     parsed.data.seed,
     parsed.data.state,
   );
+  const personal = dialogue(rows, plan.scope);
   const preview = brief(
-    { ...d, examples: [], lead: d.cast[0] },
+    {
+      ...d,
+      examples: [],
+      lead: plan.scope
+        ? d.cast.find((c) => c.name === plan.current.speaker)
+        : d.cast[0],
+    },
     { prologue: d.prologue, scenario: d.starts[start] },
     text,
     plan.keys,
-    rows
+    personal
       .slice(-2)
       .map((r) => r.question)
       .join(" "),
@@ -72,6 +80,7 @@ export const POST = protectedRoute(async (req) => {
             selected: preview.selected,
             stats: preview.stats(),
           },
+    minds: plan.audit,
     story: plan.story,
     finalTurn: plan.finalTurn,
     actions: plan.actions,
@@ -92,10 +101,10 @@ export const POST = protectedRoute(async (req) => {
             trust: 0,
             status: "초면",
             mood: "평온",
-            ...rows.at(-1)?.relation,
+            ...personal.at(-1)?.relation,
           },
           text,
-          rows
+          personal
             .slice(-2)
             .flatMap((r) => [r.question, r.answer])
             .join(" "),
