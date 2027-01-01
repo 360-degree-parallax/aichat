@@ -1,3 +1,4 @@
+import { snapshot } from "../../../../lib/monitor";
 import { protectedRoute } from "../../../../lib/security";
 import { gatePolicy } from "../../../../lib/safety";
 import { finance } from "../../../../lib/finance";
@@ -132,6 +133,7 @@ async function operations(req: Request) {
       {
         ...control,
         limits: cap,
+        protection: await snapshot(tx),
         spend,
         models,
         economics,

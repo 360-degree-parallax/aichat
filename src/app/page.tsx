@@ -194,6 +194,8 @@ export default function Page() {
           requestId: crypto.randomUUID(),
         }),
       });
+      if (r.status === 503 && r.headers.has("Retry-After"))
+        throw Error("overloaded");
       if (!r.ok || !r.body) throw Error(String(r.status));
       const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
       let content = "";
@@ -207,17 +209,19 @@ export default function Page() {
       setText(text);
       setMessages(messages);
       setError(
-        err instanceof Error && err.message === "402"
-          ? "사용 가능한 크레딧이 부족합니다."
-          : err instanceof Error && err.message === "409"
-            ? "요금이나 방 상태가 바뀌었어요. 새 가격을 확인하고 다시 보내 주세요."
-            : err instanceof Error && err.message === "429"
-              ? "요청 한도 또는 체험 한도에 도달했어요. 잠시 후 다시 시도하거나 로그인해 주세요."
-              : err instanceof Error && err.message === "403"
-                ? "게스트는 Haiku만 이용할 수 있어요. 신규 계정은 Opus 이용이 제한돼요."
-                : err instanceof Error && err.message === "503"
-                  ? "지금은 AI 요청을 처리할 수 없어요. 잠시 후 다시 시도해 주세요."
-                  : "응답 실패 · 연결과 모델 설정을 확인하세요.",
+        err instanceof Error && err.message === "overloaded"
+          ? "요청이 몰렸거나 공급자가 일시 중지됐어요. 30초 후 다시 보내 주세요."
+          : err instanceof Error && err.message === "402"
+            ? "사용 가능한 크레딧이 부족합니다."
+            : err instanceof Error && err.message === "409"
+              ? "요금이나 방 상태가 바뀌었어요. 새 가격을 확인하고 다시 보내 주세요."
+              : err instanceof Error && err.message === "429"
+                ? "요청 한도 또는 체험 한도에 도달했어요. 잠시 후 다시 시도하거나 로그인해 주세요."
+                : err instanceof Error && err.message === "403"
+                  ? "게스트는 Haiku만 이용할 수 있어요. 신규 계정은 Opus 이용이 제한돼요."
+                  : err instanceof Error && err.message === "503"
+                    ? "지금은 AI 요청을 처리할 수 없어요. 잠시 후 다시 시도해 주세요."
+                    : "응답 실패 · 연결과 모델 설정을 확인하세요.",
       );
     } finally {
       setPricing(undefined);
@@ -361,7 +365,7 @@ export default function Page() {
         >
           <span aria-live="polite">
             {busy
-              ? "처리 중"
+              ? "대기 · 생성 중"
               : selected
                 ? "전송 · " + selected.price + "크레딧"
                 : "가격 확인 중"}

@@ -1,3 +1,4 @@
+import { Overload } from "./traffic";
 import { generateObject } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
@@ -40,7 +41,13 @@ export async function judge(
     input: text,
   };
   const prompt = JSON.stringify(frame);
-  await before?.(model, Buffer.byteLength(prompt + extra) + 2048);
+  try {
+    await before?.(model, Buffer.byteLength(prompt + extra) + 2048);
+  } catch (err) {
+    if (err instanceof Overload)
+      return { relationship: prev, log: { source: "deferred" } };
+    throw err;
+  }
   try {
     const result = await generateObject({
       model: createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY })(model),

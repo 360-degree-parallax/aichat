@@ -20,7 +20,8 @@
     "backup:verify": "node scripts/backup.mjs verify",
     "backup:health": "node scripts/backup.mjs health",
     "integrity:check": "node scripts/backup.mjs check",
-    "load:test": "node scripts/load.mjs"
+    "load:test": "node scripts/load.mjs",
+    "monitor": "node --env-file-if-exists=.env.local scripts/monitor.mjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.150",

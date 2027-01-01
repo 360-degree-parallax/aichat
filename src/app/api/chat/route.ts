@@ -1,3 +1,4 @@
+import { acquire, complete, Overload } from "../../../lib/traffic";
 import { vertexModel } from "../../../lib/vertex";
 import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
@@ -243,6 +244,23 @@ async function handlePOST(req: Request) {
     trial: live() && !verified(profile),
   };
   let chatStarted = false;
+  let relationSlot: string | undefined, chatSlot: string | undefined;
+  async function permit(
+    stage: "chat" | "relationship",
+    m: string,
+    n: number,
+    out: number,
+  ) {
+    const ticket = await acquire(m, n + 1024 + out, signal);
+    try {
+      signal.throwIfAborted();
+      await authorize(user, requestId, stage, m, n, out);
+      return ticket;
+    } catch (err) {
+      await complete(ticket, "unused");
+      throw err;
+    }
+  }
   let prepared: Awaited<ReturnType<typeof context>> | undefined;
   try {
     const lead = job.secret?.cast_data[0];
@@ -251,9 +269,16 @@ async function handlePOST(req: Request) {
       rows,
       text,
       signal,
-      (m, n) => authorize(user, requestId, "relationship", m, n, 512),
+      async (m, n) => {
+        relationSlot = await permit("relationship", m, n, 512);
+      },
       rules.relationship,
     );
+    await complete(
+      relationSlot,
+      decision.log.source === "fallback" ? "error" : "ok",
+    );
+    relationSlot = undefined;
     usage.judgment = decision.log;
     prepared = await context(
       r,
@@ -267,16 +292,20 @@ async function handlePOST(req: Request) {
     );
     usage.prompt = prepared.metrics;
     if (live())
-      await authorize(
-        user,
-        requestId,
+      chatSlot = await permit(
         "chat",
         selected,
         prepared.metrics.tokens,
         outputLimit(),
       );
   } catch (err) {
+    await complete(relationSlot, req.signal.aborted ? "cancel" : "error");
     await finish(signal.aborted ? "aborted" : "failed", null);
+    if (err instanceof Overload)
+      return Response.json(
+        { error: "overloaded" },
+        { status: 503, headers: { "Retry-After": "30" } },
+      );
     return status(err instanceof BudgetExceeded ? 413 : 503);
   }
   const { system, messages: prompt, data } = prepared;
@@ -367,6 +396,7 @@ async function handlePOST(req: Request) {
     start(controller) {
       void (async () => {
         try {
+          let failed = false;
           chatStarted = live();
           const chunks = chatStarted
             ? streamText({
@@ -380,7 +410,9 @@ async function handlePOST(req: Request) {
                 maxOutputTokens: outputLimit(),
                 maxRetries: 0,
                 abortSignal: signal,
-                onError: () => {},
+                onError: () => {
+                  failed = true;
+                },
                 onFinish: (event) => {
                   Object.assign(usage, event.usage, {
                     cacheRead:
@@ -406,12 +438,18 @@ async function handlePOST(req: Request) {
             controller.enqueue(new TextEncoder().encode(chunk));
           }
           signal.throwIfAborted();
-          if (!answer.trim()) throw Error();
+          if (failed || !answer.trim()) throw Error();
+          await complete(chatSlot, "ok");
+          chatSlot = undefined;
           if (r.story) ({ answer, choices } = splitStory(answer));
           saved = await finish("complete", answer);
           if (!saved) throw Error();
           controller.close();
         } catch {
+          await complete(
+            chatSlot,
+            req.signal.aborted || abort.signal.aborted ? "cancel" : "error",
+          );
           try {
             if (!saved)
               await finish(signal.aborted ? "aborted" : "failed", null);

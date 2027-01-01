@@ -83,6 +83,24 @@ export async function totals(tx: Tx) {
  from ai_budget_daily,bounds where day>=date_trunc('month',d::timestamp)::date`);
   return { daily: Number(row.daily) / 1e9, monthly: Number(row.monthly) / 1e9 };
 }
+export async function revenueBudget(tx: Tx) {
+  const base = setting("AI_BASE_KRW", 50000),
+    percent = setting("AI_REVENUE_PERCENT", 70);
+  if (percent > 100) throw Error("Invalid AI_REVENUE_PERCENT");
+  const [r] = await tx.execute(
+    sql`select coalesce(sum(gross-refunds-vat),0) revenue from cash_daily where day between date_trunc('month',now() at time zone 'Asia/Seoul')::date and (now() at time zone 'Asia/Seoul')::date`,
+  );
+  const revenue = Number(r.revenue);
+  return {
+    base,
+    percent,
+    revenue,
+    effective: Math.min(
+      limits().month,
+      base + Math.floor((Math.max(0, revenue) * percent) / 100),
+    ),
+  };
+}
 // Each call is admitted separately. Unknown usage retains its conservative reservation.
 export async function reserve(
   tx: Tx,
@@ -97,7 +115,7 @@ export async function reserve(
   const [control] = await tx.execute(
     sql`select paused from ai_control for update`,
   );
-  const { fx, day, month } = limits();
+  const { fx, day } = limits();
   const rates = estimate(model, { inputTokens: 0, outputTokens: 0 }).rates;
   const deny = async (reason: string) => {
     await event(tx, user, reason);
@@ -113,6 +131,7 @@ export async function reserve(
   );
   const cost = (reserved * fx) / 1e9;
   const { daily, monthly } = await totals(tx);
+  const { effective: month } = await revenueBudget(tx);
   if (daily + cost > day || monthly + cost > month) return deny("budget");
   const added = await tx.execute(
     sql`insert into ai_spend(owner_id,request_id,stage,model,fx,reserved,response_model) values(${user},${id},${stage},${model},${fx},${reserved},coalesce((select model from generation_logs where owner_id=${user} and request_id=${turnId}),case when ${stage}::text='chat' then ${model}::text end)) on conflict do nothing returning id`,
