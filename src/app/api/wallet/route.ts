@@ -1,16 +1,22 @@
 import { sql } from "drizzle-orm";
-import { owner, database } from "../../../lib/history";
+import { identity, verified, database } from "../../../lib/history";
 import { z } from "zod";
 import { models, quote, defaultModel } from "../../../lib/pricing";
 import { lock, room, path } from "../../../lib/rooms";
 import { wallet } from "../../../lib/wallet";
 
 export async function GET(req: Request) {
-  const user = await owner(req);
-  if (!user) return new Response(null, { status: 401 });
+  const account = await identity(req);
+  const user = account?.id;
+  if (!user || !account) return new Response(null, { status: 401 });
   const params = new URL(req.url).searchParams;
   const id = params.get("chatId") ?? undefined;
-  const selected = models.safeParse(params.get("model") ?? defaultModel());
+  const selected = models.safeParse(
+    params.get("model") ??
+      (process.env.CHAT_MODE === "claude" && !verified(account)
+        ? "claude-haiku-5-5"
+        : defaultModel()),
+  );
   if (
     !selected.success ||
     (id !== undefined && !z.uuid().safeParse(id).success)
@@ -20,8 +26,13 @@ export async function GET(req: Request) {
     await lock(tx, user);
     const r = await room(tx, user, id);
     if (!r) return new Response(null, { status: 404 });
-    const pricing = quote(await path(tx, r), selected.data);
-    const balance = await wallet(tx, user);
+    const pricing = quote(
+      await path(tx, r),
+      selected.data,
+      undefined,
+      r.summary_every,
+    );
+    const balance = await wallet(tx, user, verified(account));
     const ledger = await tx.execute(
       sql`select request_id,kind,delta,balance_after,created_at from ledger where owner_id=${user} order by id desc limit 50`,
     );

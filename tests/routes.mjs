@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 const routes = {
   account: "GET PATCH DELETE",
   admin: "GET PATCH",
+  "admin/operations": "GET PATCH",
   assets: "GET POST PATCH DELETE",
   characters: "GET POST PATCH DELETE",
   chat: "GET POST",

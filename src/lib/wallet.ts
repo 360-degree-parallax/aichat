@@ -4,17 +4,25 @@ import type { Tx } from "./rooms";
 import { z } from "zod";
 const credits = z.coerce.number().int().min(0).max(1000000);
 // Call under the same per-account advisory lock used for turn submission.
-export async function wallet(tx: Tx, user: string) {
-  const initial = credits.parse(process.env.WELCOME_CREDITS ?? 1000);
+export async function wallet(tx: Tx, user: string, eligible: boolean) {
+  const initial = eligible
+    ? credits.parse(process.env.WELCOME_CREDITS ?? 1000)
+    : 33;
   const created = await tx.execute(
-    sql`insert into wallets(owner_id,balance) values(${user},${initial}) on conflict do nothing returning owner_id`,
+    sql`insert into wallets(owner_id,balance) values(${user},0) on conflict do nothing returning owner_id`,
   );
-  if (created.length)
-    await tx.execute(
-      sql`insert into ledger(owner_id,external_key,kind,delta,balance_after) values(${user},'welcome','welcome',${initial},${initial})`,
-    );
+  if (eligible || created.length) {
+    const posted =
+      await tx.execute(sql`insert into ledger(owner_id,external_key,kind,delta,balance_after)
+    select owner_id,${eligible ? "welcome" : "trial"},${eligible ? "welcome" : "grant"},${initial},balance+${initial}
+    from wallets where owner_id=${user} on conflict do nothing returning owner_id`);
+    if (posted.length)
+      await tx.execute(
+        sql`update wallets set balance=balance+${initial} where owner_id=${user}`,
+      );
+  }
   const expired = await tx.execute<{ credits: number }>(
-    sql`update generation_logs set status='aborted' where owner_id=${user} and status='pending' and created_at<=now()-interval '2 minutes' returning credits`,
+    sql`update generation_logs set finished_at=now(),status='aborted' where owner_id=${user} and status='pending' and created_at<=now()-interval '2 minutes' returning credits`,
   );
   const release = expired.reduce((sum, x) => sum + x.credits, 0);
   if (release)
@@ -36,7 +44,7 @@ export async function settle(
 ) {
   const [reservation] = await tx.execute<{
     credits: number;
-  }>(sql`update generation_logs set status=${state},usage=${JSON.stringify(usage)}::jsonb
+  }>(sql`update generation_logs set finished_at=clock_timestamp(),status=${state},usage=${JSON.stringify(usage)}::jsonb
  where owner_id=${user} and request_id=${id} and status='pending' returning credits`);
   if (!reservation) return false;
   const amount = reservation.credits;
@@ -60,8 +68,12 @@ export async function recordCost(
   model: string,
   raw: unknown,
   chatId: string,
+  success = true,
 ) {
   const { tokens, rates, cost } = estimate(model, raw);
+  await tx.execute(
+    sql`update ai_spend set actual=${cost},finished_at=clock_timestamp(),success=${success} where owner_id=${user} and request_id=${id} and stage=${stage} and finished_at is null`,
+  );
   await tx.execute(sql`insert into model_attempts(owner_id,request_id,stage,model,tokens,rates,cost_nusd,work_id)
  values(${user},${id},${stage},${model},${tokens ? JSON.stringify(tokens) : null}::jsonb,${rates ? JSON.stringify(rates) : null}::jsonb,${cost},
  (select w.id from chats c join works w on lower(c.opening->>'workId')=w.id::text

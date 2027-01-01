@@ -22,7 +22,7 @@ async function headers() {
 export default function Page() {
   const [chatId, setChatId] = useState("");
   const [interval, setIntervalTurns] = useState<number>(defaultInterval);
-  const [pricing, setPricing] = useState<Quote>();
+  const [pricing, setPricing] = useState<Quote & { trial: boolean }>();
   const [model, setModel] = useState<Model>();
   const [head, setHead] = useState<string | null>(null);
   const [revision, refresh] = useState(0);
@@ -111,6 +111,8 @@ export default function Page() {
       });
       if (!res.ok) throw Error();
       setIntervalTurns(summaryEvery);
+      setPricing(undefined);
+      refresh((x) => x + 1);
     } catch {
       setError(
         "요약 주기를 저장하지 못했어요. 응답이 끝나면 다시 시도해 주세요.",
@@ -158,8 +160,12 @@ export default function Page() {
           : err instanceof Error && err.message === "409"
             ? "요금이나 방 상태가 바뀌었어요. 새 가격을 확인하고 다시 보내 주세요."
             : err instanceof Error && err.message === "429"
-              ? "진행 중인 요청 또는 하루 100회 제한을 확인하세요."
-              : "응답 실패 · 연결과 모델 설정을 확인하세요.",
+              ? "요청 한도 또는 체험 한도에 도달했어요. 잠시 후 다시 시도하거나 로그인해 주세요."
+              : err instanceof Error && err.message === "403"
+                ? "게스트는 Haiku만 이용할 수 있어요. 신규 계정은 Opus 이용이 제한돼요."
+                : err instanceof Error && err.message === "503"
+                  ? "지금은 AI 요청을 처리할 수 없어요. 잠시 후 다시 시도해 주세요."
+                  : "응답 실패 · 연결과 모델 설정을 확인하세요.",
       );
     } finally {
       setPricing(undefined);
@@ -200,7 +206,11 @@ export default function Page() {
             onChange={(e) => setModel(e.target.value as Model)}
           >
             {pricing?.prices.map((p) => (
-              <option key={p.id} value={p.id}>
+              <option
+                disabled={pricing.trial && p.id !== "claude-haiku-5-5"}
+                key={p.id}
+                value={p.id}
+              >
                 {p.name} · {p.price}크레딧
               </option>
             ))}
@@ -210,7 +220,8 @@ export default function Page() {
           <small className="w-full">
             {pricing.summaryPending ? "요약 대기 중 · " : ""}미요약{" "}
             {pricing.unsummarizedTurns}턴 · 기본 {selected.base} + 턴당{" "}
-            {selected.step} · 요약 완료 시 기본가
+            {selected.step} · 최대 {selected.cap} · 요약 완료 시 기본가
+            {pricing.trial && " · 게스트 Haiku 최대 3회"}
             {!selected.price && " · 모의 응답 무료"}
           </small>
         )}

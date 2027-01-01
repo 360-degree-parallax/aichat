@@ -117,8 +117,14 @@ test("private personas, inbox, blocking, report decisions and deletion", async (
     204,
   );
   await api(b, "admin", "GET", undefined, 403);
+  await api(b, "admin/operations", "GET", undefined, 403);
+  await api(b, "admin/operations", "PATCH", { paused: true }, 403);
   await db`insert into moderators(id) values(${mod})`;
   try {
+    const ops = await api(m, "admin/operations");
+    assert.equal(typeof ops.paused, "boolean");
+    assert.ok(ops.spend.daily >= 0);
+    await api(m, "admin/operations", "PATCH", { paused: "true" }, 400);
     const previous = (await api(m, "admin")).reports.find(
       (r) => r.work_id === id,
     );

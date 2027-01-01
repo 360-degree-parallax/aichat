@@ -47,7 +47,7 @@ export async function POST(req: Request) {
       ? advance(state ?? p.initial, p.rules, text)
       : (state ?? { affinity: 0, trust: 0, status: "초면", mood: "평온" });
   const candidates = activate(p.lorebook ?? [], relationship, text, history);
-  const selected = await fitLore(candidates, req.signal);
+  const selected = await fitLore(candidates, req.signal, undefined, true);
   return Response.json({
     version: item.version,
     relationship,

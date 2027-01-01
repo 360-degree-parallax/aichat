@@ -49,7 +49,7 @@ test("credit settlement charges completed turns once and releases failed and abo
   const rollback = new Error("rollback fixture");
   await assert.rejects(
     drizzle(db).transaction(async (tx) => {
-      await wallet(tx, user);
+      await wallet(tx, user, true);
       const [work] = await tx.execute(
         sql`insert into works(owner_id,draft) values(${author},'{}') returning id`,
       );
@@ -81,7 +81,7 @@ test("credit settlement charges completed turns once and releases failed and abo
         );
         assert.equal(await settle(tx, user, id, state, {}), true);
         assert.equal(await settle(tx, user, id, state, {}), false);
-        const balance = await wallet(tx, user);
+        const balance = await wallet(tx, user, true);
         assert.equal(balance.available, 910);
         assert.equal(balance.held, 0);
       }
@@ -114,7 +114,7 @@ test("model prices reset on persisted summaries only, across cadence changes", (
       );
       const pending = quote(rows, id, true);
       assert.equal(pending.summaryPending, true);
-      assert.equal(pending.turnPrice, base + interval * step);
+      assert.equal(pending.turnPrice, base + (interval - 1) * step);
       const done = [
         ...before,
         { summary_every: interval, levels: { 1: { summary: "done" } } },
@@ -131,4 +131,105 @@ test("model prices reset on persisted summaries only, across cadence changes", (
       assert.equal(quote(before, id, false).turnPrice, 0);
     }
   }
+});
+
+test("live access, trial upgrade, budget holds and emergency pause", async (t) => {
+  const { gate, reserve, totals, network } =
+    await import("../src/lib/guard.ts");
+  const config = JSON.parse(
+    execFileSync("supabase", ["status", "-o", "json"], {
+      encoding: "utf8",
+      shell: process.platform === "win32",
+    }),
+  );
+  const client = createClient(config.API_URL, config.ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data } = await client.auth.signInAnonymously();
+  const user = data.user.id;
+  const db = postgres(config.DB_URL);
+  t.after(() => db.end());
+  const model = "claude-haiku-5-5";
+  const rollback = Error("rollback");
+  const old = { ...process.env };
+  t.after(() => {
+    process.env = old;
+  });
+  Object.assign(process.env, {
+    AI_DAILY_KRW: "50000",
+    AI_MONTHLY_KRW: "500000",
+    AI_USER_RPM: "10",
+    AI_IP_RPM: "20",
+    OPUS_MIN_HOURS: "24",
+    AI_USD_KRW: "1400",
+    MODEL_RATES_USD: JSON.stringify({
+      [model]: { input: 0.1, output: 0.5, read: 0.01, write: 0.125 },
+    }),
+    TRUSTED_IP_HEADER: "",
+    IP_HASH_SECRET: "test",
+  });
+  const req = new Request("http://localhost", {
+    headers: { "x-real-ip": "192.0.2.1" },
+  });
+  assert.equal(network(req), "shared");
+  process.env.TRUSTED_IP_HEADER = "x-real-ip";
+  assert.equal(network(req).length, 64);
+  await assert.rejects(
+    drizzle(db).transaction(async (tx) => {
+      const ip = crypto.randomUUID(),
+        now = new Date().toISOString();
+      assert.equal((await wallet(tx, user, false)).available, 33);
+      assert.equal(
+        (await gate(tx, user, ip, "claude-sonnet-5-5", false, now)).status,
+        403,
+      );
+      assert.equal(
+        (await gate(tx, user, ip, "claude-opus-5-5", true, now)).status,
+        403,
+      );
+      for (let i = 0; i < 3; i++)
+        assert.equal(await gate(tx, user, ip, model, false, now), undefined);
+      assert.equal((await gate(tx, user, ip, model, false, now)).status, 429);
+      for (let i = 0; i < 2; i++)
+        assert.equal((await wallet(tx, user, true)).available, 1033);
+      process.env.AI_USER_RPM = "3";
+      assert.equal((await gate(tx, user, ip, model, true, now)).status, 429);
+      process.env.AI_USER_RPM = "10";
+      process.env.AI_IP_RPM = "3";
+      assert.equal((await gate(tx, user, ip, model, true, now)).status, 429);
+      const id = crypto.randomUUID();
+      const hold = () => reserve(tx, user, id, "summary", model, 1000, 200);
+      await tx.execute(sql`update ai_control set paused=true`);
+      assert.equal(await hold(), false);
+      await tx.execute(sql`update ai_control set paused=false`);
+      process.env.AI_DAILY_KRW = "0";
+      assert.equal(await hold(), false);
+      process.env.AI_DAILY_KRW = "50000";
+      process.env.AI_MONTHLY_KRW = "0";
+      assert.equal(await hold(), false);
+      process.env.AI_MONTHLY_KRW = "500000";
+      assert.equal(
+        await reserve(tx, user, id, "summary", "unknown", 10, 10),
+        false,
+      );
+      const before = await totals(tx);
+      assert.equal(await hold(), true);
+      assert.equal(await hold(), false);
+      assert.ok((await totals(tx)).daily > before.daily);
+      await recordCost(
+        tx,
+        user,
+        id,
+        "summary",
+        model,
+        { inputTokens: 100, outputTokens: 20 },
+        crypto.randomUUID(),
+      );
+      assert.ok(
+        Math.abs((await totals(tx)).daily - before.daily - 0.028) < 0.000001,
+      );
+      throw rollback;
+    }),
+    (e) => e === rollback,
+  );
 });

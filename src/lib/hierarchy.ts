@@ -1,9 +1,11 @@
+import { indexFacts } from "./recall";
+import { reserve } from "./guard";
 import { recordCost } from "./wallet";
 import { generateObject } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { sql } from "drizzle-orm";
 import { database } from "./history";
-import { memory, type Step, type Tx, type Segment } from "./rooms";
+import { path, memory, type Step, type Tx, type Segment } from "./rooms";
 
 // Each turn records its own interval. Changing the setting never reinterprets
 // earlier turns, including the prefix shared by two branches.
@@ -105,7 +107,9 @@ async function summarize(rows: Step[], level: number, block: Block) {
     return { result, usage: { model: "mock" } };
   }
   const model =
-    process.env.ANTHROPIC_SUMMARY_MODEL || process.env.ANTHROPIC_MODEL!;
+    process.env.ANTHROPIC_SUMMARY_MODEL ||
+    process.env.ANTHROPIC_MODEL ||
+    "claude-haiku-5-5";
   const response = await generateObject({
     model: createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY })(model),
     schema: memory,
@@ -122,43 +126,117 @@ async function summarize(rows: Step[], level: number, block: Block) {
   return { result: response.object, usage: { model, ...response.usage } };
 }
 
-// One leaf and at most two newly unlocked parent summaries per response.
-export async function extract(chat: string, rows: Step[], user: string) {
-  const db = database();
-  for (const [i, blocks] of plan(rows).entries()) {
-    const level = i + 1;
-    for (const block of blocks) {
-      const step = rows[block.end];
-      if (
-        step.levels[level] ||
-        block.children.some((end) => !rows[end].levels[i])
-      )
-        continue;
-      const lease = crypto.randomUUID();
-      const jobs =
-        await db.execute(sql`update memory_segments set lease=${lease},expires_at=now()+interval '2 minutes',attempts=attempts+1
- where chat_id=${chat} and end_id=${step.request_id} and level=${level} and result is null and attempts<3 and (expires_at is null or expires_at<now()) returning end_id`);
-      if (!jobs.length) continue;
-      let summaryUsage: unknown;
-      try {
-        const { result, usage } = await summarize(rows, level, block);
-        summaryUsage = usage;
-        const saved =
-          await db.execute(sql`update memory_segments set result=${JSON.stringify(result)}::jsonb,usage=${JSON.stringify(usage)}::jsonb,lease=null
- where chat_id=${chat} and end_id=${step.request_id} and level=${level} and lease=${lease} returning end_id`);
-        if (saved.length) step.levels[level] = result;
-      } catch {
-        // Leave the failed lease to expire. Do not log private conversation text.
-      } finally {
-        if (process.env.CHAT_MODE === "claude") {
-          const model =
-            process.env.ANTHROPIC_SUMMARY_MODEL || process.env.ANTHROPIC_MODEL!;
-          await db.transaction((tx) =>
-            recordCost(tx, user, lease, "summary", model, summaryUsage, chat),
-          );
-        }
-      }
-      break;
-    }
+const live = () => process.env.CHAT_MODE === "claude";
+type Job = {
+  id: string;
+  head: string | null;
+  owner_id: string;
+  end_id: string;
+  level: number;
+  attempts: number;
+};
+
+async function claim(tx: Tx, chat?: string) {
+  const [job] = await tx.execute<Job>(sql`
+ select c.id,c.head,c.owner_id,m.end_id,m.level,m.attempts
+ from memory_segments m join chats c on c.id=m.chat_id
+ join chat_turns t on t.chat_id=m.chat_id and t.request_id=m.end_id
+ where m.result is null and m.attempts<5 and m.next_attempt_at<=now()
+ and (m.lease is null or m.expires_at<=now())
+ and (t.model='mock')=${!live()}
+ ${chat ? sql`and c.id=${chat}` : sql``}
+ order by m.next_attempt_at,m.level,m.chat_id,m.end_id
+ limit 1 for update of m skip locked`);
+  if (!job) return null;
+  const { id, level, end_id, owner_id } = job;
+  const key = sql`chat_id=${id} and end_id=${end_id} and level=${level}`;
+  async function defer(seconds: number) {
+    await tx.execute(
+      sql`update memory_segments set next_attempt_at=now()+make_interval(secs=>${seconds}) where ${key}`,
+    );
+    return "deferred" as const;
   }
+  const rows = await path(tx, job);
+  const block = plan(rows)[level - 1].find(
+    (b) => rows[b.end].request_id === end_id,
+  );
+  if (!block) return defer(300);
+  if (block.children.some((end) => !rows[end].levels[level - 1]))
+    return defer(15);
+  const lease = crypto.randomUUID();
+  const model =
+    process.env.ANTHROPIC_SUMMARY_MODEL ||
+    process.env.ANTHROPIC_MODEL ||
+    "claude-haiku-5-5";
+  if (live()) {
+    const source =
+      level === 1
+        ? rows
+            .slice(block.start, block.end + 1)
+            .map((t) => [t.question, t.answer])
+        : block.children.map((end) => rows[end].levels[level - 1]);
+    if (
+      !(await reserve(
+        tx,
+        owner_id,
+        lease,
+        "summary",
+        model,
+        Buffer.byteLength(JSON.stringify(source)) + 2048,
+        2200,
+      ))
+    )
+      return defer(60);
+  }
+  await tx.execute(
+    sql`update memory_segments set lease=${lease},expires_at=now()+interval '2 minutes',attempts=attempts+1 where ${key}`,
+  );
+  return { job, rows, block, lease, key, model };
+}
+
+// Network calls never hold the claim transaction open. Endpoints are immutable.
+export async function runJob(chat?: string, generate = summarize) {
+  const db = database();
+  const work = await db.transaction((tx) => claim(tx, chat));
+  if (!work) return "idle";
+  if (work === "deferred") return work;
+  const { job, rows, block, lease, key, model } = work;
+  const { id, level, owner_id, attempts } = job;
+  const fence = sql`${key} and lease=${lease} and expires_at>now() and result is null`;
+  let output;
+  try {
+    output = await generate(rows, level, block);
+  } catch {
+    // Persist only a fixed category, never provider errors or conversation content.
+  }
+  const saved = await db.transaction(async (tx) => {
+    if (live())
+      await recordCost(
+        tx,
+        owner_id,
+        lease,
+        "summary",
+        model,
+        output?.usage,
+        id,
+        !!output,
+      );
+    if (!output) {
+      const delay = [10, 30, 120, 600, 3600][attempts];
+      await tx.execute(
+        sql`update memory_segments set lease=null,expires_at=null,last_error='summary_failed',next_attempt_at=now()+make_interval(secs=>${delay}) where ${fence}`,
+      );
+      return false;
+    }
+    return !!(
+      await tx.execute(
+        sql`update memory_segments set result=${JSON.stringify(output.result)}::jsonb,usage=${JSON.stringify(output.usage)}::jsonb,lease=null,expires_at=null,last_error=null where ${fence} returning end_id`,
+      )
+    ).length;
+  });
+  if (!output) return "failed";
+  if (!saved) return "stale";
+  rows[block.end].levels[level] = output.result;
+  if (level === 1) await indexFacts(id, rows).catch(() => {});
+  return "saved";
 }
