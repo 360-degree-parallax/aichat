@@ -1,5 +1,5 @@
 "use client";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { box } from "./parts";
 
 // Eight digits, written as 2000.01.31.
@@ -102,6 +102,69 @@ export const Pick = <T extends string>({
     ))}
   </div>
 );
+export const strong = (password: string) =>
+  password.length >= 8 && new TextEncoder().encode(password).length <= 72;
+export const Email = ({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (text: string) => void;
+}) => (
+  <Field label="이메일">
+    <input
+      name="email"
+      aria-label="이메일"
+      placeholder="이메일 주소 입력"
+      type="email"
+      autoComplete="username"
+      autoFocus
+      required
+      value={value}
+      onChange={(e) => onChange(e.target.value.trim())}
+      className={box}
+    />
+  </Field>
+);
+// Shown on demand instead of being typed twice.
+export function Password({
+  value,
+  onChange,
+  fresh,
+}: {
+  value: string;
+  onChange: (text: string) => void;
+  fresh?: boolean;
+}) {
+  const [seen, setSeen] = useState(false);
+  return (
+    <Field label="비밀번호">
+      <div className="relative">
+        <input
+          name="password"
+          aria-label="비밀번호"
+          placeholder={fresh ? "8자 이상" : "비밀번호 입력"}
+          type={seen ? "text" : "password"}
+          autoComplete={fresh ? "new-password" : "current-password"}
+          autoCapitalize="none"
+          required
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className={box + " pr-20!"}
+        />
+        <button
+          type="button"
+          aria-pressed={seen}
+          aria-label="비밀번호 보기"
+          className="absolute inset-y-0 right-1 px-4 text-[14px] text-white/75"
+          onClick={() => setSeen(!seen)}
+        >
+          {seen ? "숨기기" : "보기"}
+        </button>
+      </div>
+    </Field>
+  );
+}
 export const Nickname = ({
   value,
   onChange,
