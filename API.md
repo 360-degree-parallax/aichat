@@ -173,3 +173,9 @@ available은 balance에서 held를 제외한 값이다. 비용 집계의 known_n
 - confirm은 PG 응답의 키·주문·통화·금액·상태를 대조한다. state=paid일 때만 충전 완료다. refund는 본인의 미사용 주문 전체를 취소하며 state=refunded에서 완료된다. 지갑 원장에 topup과 refund가 기록된다. 남은 유료 크레딧이나 미확정 거래가 있으면 계정 삭제는 409다.
 - 미로그인 401, 미인증 회원 403, 입력 오류 400, 다른 계정 주문 404, 금액·상태·잔액 충돌 409, 확정 승인 거절 422, 미확정 또는 처리 오류 502, 결제 비활성 503이다. 응답 유실 시 새 주문을 만들지 말고 같은 요청을 재전송한다.
 - GET /api/admin/operations의 cash는 실결제 기준 gross, refunds, net, vat, fee, ai, margin과 미마감 일수 pending을 반환한다. 날짜 생략 시 cash는 한국 시간 오늘이다. 선택한 기간의 일부라도 미마감이면 fee, ai, margin은 null이다.
+
+### 20차 결제창과 상태 알림
+
+- GET /api/payments의 clientKey는 모드와 일치하는 공개 키이며 customerKey는 로그인 계정 UUID다. orders의 review_at이 있으면 운영자 대조가 필요하다. POST에 `{"action":"abandon","orderId":"주문 UUID"}`를 보내면 본인의 미제출 주문만 failed로 종료한다. 이미 승인 처리 중인 주문은 409다.
+- POST /api/payments/webhook은 회원 세션을 사용하지 않는 PG 알림 전용 경로다. PAYMENT_STATUS_CHANGED의 data.orderId, data.paymentKey로 기존 주문을 찾는다. 알림 본문의 결제 상태와 금액을 신뢰하지 않는다. 저장된 키로 토스에 직접 조회해 주문 ID, 결제 키, 통화, 금액과 최종 상태를 대조한다.
+- DONE은 승인 처리 중인 주문만 충전한다. EXPIRED와 ABORTED는 미확정 승인을 실패 처리한다. CANCELED는 원장의 미사용 전액을 확인하고 기존 보류액이 있다면 함께 해제한다. 중복·미등록·처리 완료·검토 전환은 204, 입력 오류는 400, 모드 비활성은 503, 일시 조회 실패나 응답 불일치는 502다.

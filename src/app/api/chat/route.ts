@@ -163,7 +163,7 @@ export async function POST(req: Request) {
       if (
         (
           await tx.execute(
-            sql`select 1 from payment_orders where owner_id=${user} and mode='test' and (remaining>0 or state='confirming') limit 1`,
+            sql`select 1 from payment_orders where owner_id=${user} and (review_at is not null or (mode='test' and (remaining>0 or state='confirming'))) limit 1`,
           )
         ).length
       )

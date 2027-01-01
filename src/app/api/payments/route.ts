@@ -7,11 +7,14 @@ async function payments(req: Request) {
   if (!account) return status(401);
   if (!verified(account)) return status(403);
   if (req.method === "GET") {
+    const env = mode();
+    const key = process.env.TOSS_CLIENT_KEY;
+    const clientKey = env && key?.startsWith(env + "_ck_") ? key : null;
     const orders = await database().execute(
-      sql`select id,amount,state,remaining,created_at,approved_at,refunded_at from payment_orders where owner_id=${account.id} and mode=${mode()} order by created_at desc limit 100`,
+      sql`select id,amount,state,remaining,review_at,created_at,approved_at,refunded_at from payment_orders where owner_id=${account.id} and mode=${mode()} order by created_at desc limit 100`,
     );
     return Response.json(
-      { mode: mode(), packages, orders },
+      { mode: env, clientKey, customerKey: account.id, packages, orders },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   }

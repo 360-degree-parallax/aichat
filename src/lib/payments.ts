@@ -17,6 +17,7 @@ export const action = z.discriminatedUnion("action", [
     paymentKey: z.string().regex(/^[A-Za-z0-9_-]{1,200}$/),
     amount: z.int().positive(),
   }),
+  z.strictObject({ action: z.literal("abandon"), orderId: z.uuid() }),
   z.strictObject({ action: z.literal("refund"), orderId: z.uuid() }),
 ]);
 type Input = z.infer<typeof action>;
@@ -27,6 +28,7 @@ type Order = {
   state: string;
   payment_key: string | null;
   mode: string;
+  review_at: string | null;
 };
 const result = (o: Order) =>
   Response.json({
@@ -67,13 +69,23 @@ async function reserve(tx: Tx, user: string, input: Input, env: string) {
     sql`select * from payment_orders where owner_id=${user} and id=${input.orderId} and mode=${env} for update`,
   );
   if (!o) return reject(404);
+  if (input.action === "abandon") {
+    // A browser can close its own unsubmitted checkout but never undo an approval.
+    if (o.state === "failed") return result(o);
+    if (o.state !== "created") return reject(409);
+    await tx.execute(
+      sql`update payment_orders set state='failed' where id=${o.id}`,
+    );
+    return result({ ...o, state: "failed" });
+  }
   if (input.action === "confirm") {
     if (
       o.amount !== input.amount ||
       (o.payment_key && o.payment_key !== input.paymentKey)
     )
       return reject(409);
-    if (o.state === "paid" || o.state === "refunded") return result(o);
+    if (o.state === "paid" || o.state === "refunded" || o.state === "failed")
+      return result(o);
     if (o.state === "created") {
       await tx.execute(
         sql`update payment_orders set state='confirming',payment_key=${input.paymentKey} where id=${o.id}`,
@@ -83,6 +95,7 @@ async function reserve(tx: Tx, user: string, input: Input, env: string) {
   } else {
     if (o.state === "refunded") return result(o);
     if (o.state === "paid") {
+      if (o.review_at) return reject(409);
       const w = await wallet(tx, user, true);
       if (o.remaining !== o.amount || w.available < o.amount)
         return reject(409);
@@ -169,7 +182,15 @@ export async function pay(user: string, input: Input) {
   const o = await db.transaction((tx) => reserve(tx, user, input, env));
   if (o instanceof Response) return o;
   const refund = input.action === "refund";
-  const p = await toss(o, refund);
+  return applyReceipt(user, o, refund, await toss(o, refund));
+}
+async function applyReceipt(
+  user: string,
+  o: Order,
+  refund: boolean,
+  p: z.infer<typeof receipt> | null,
+) {
+  const db = database();
   if (
     p &&
     (p.paymentKey !== o.payment_key ||
@@ -195,7 +216,22 @@ export async function pay(user: string, input: Input) {
       sql`select * from payment_orders where id=${o.id} and owner_id=${user} for update`,
     );
     if (!current) return reject(404);
-    if (current.state !== (refund ? "refunding" : "confirming"))
+    if (current.review_at && !refund) return reject(409);
+    // A full cancellation can originate in the merchant dashboard without a local hold.
+    const external = refund && current.state === "paid";
+    if (external) {
+      const w = await wallet(tx, user, true);
+      if (
+        current.remaining !== current.amount ||
+        w.available < current.amount
+      ) {
+        await tx.execute(
+          sql`update payment_orders set review_at=coalesce(review_at,now()) where id=${o.id}`,
+        );
+        return reject(409);
+      }
+    }
+    if (!external && current.state !== (refund ? "refunding" : "confirming"))
       return result(current);
     if (!p) {
       await tx.execute(
@@ -207,16 +243,74 @@ export async function pay(user: string, input: Input) {
     const delta = refund ? -o.amount : o.amount,
       kind = refund ? "refund" : "topup";
     const [w] = await tx.execute(
-      sql`update wallets set balance=balance+${delta},held=held-${refund ? o.amount : 0} where owner_id=${user} returning balance`,
+      sql`update wallets set balance=balance+${delta},held=held-${refund && !external ? o.amount : 0} where owner_id=${user} returning balance`,
     );
     await tx.execute(
       sql`insert into ledger(owner_id,external_key,kind,delta,balance_after) values(${user},${kind + ":" + o.id},${kind},${delta},${w.balance})`,
     );
     const [updated] = await tx.execute<Order>(
       refund
-        ? sql`update payment_orders set state='refunded',remaining=0,refunded_at=${cancel!.canceledAt} where id=${o.id} returning *`
+        ? sql`update payment_orders set state='refunded',review_at=null,remaining=0,refunded_at=${cancel!.canceledAt} where id=${o.id} returning *`
         : sql`update payment_orders set state='paid',remaining=amount,approved_at=${p.approvedAt},vat=${p.vat} where id=${o.id} returning *`,
     );
     return result(updated);
   });
+}
+
+// Webhooks are hints only. Never issue confirm or cancel from an inbound event.
+export async function syncPayment(orderId: string, paymentKey: string) {
+  const env = mode();
+  if (!env) return reject(503);
+  const db = database();
+  const [o] = await db.execute<Order & { owner_id: string }>(
+    sql`select * from payment_orders where id=${orderId} and payment_key=${paymentKey} and mode=${env} and owner_id is not null and state in ('confirming','paid','refunding')`,
+  );
+  if (!o) return reject(204);
+  const response = await fetch(
+    "https://api.tosspayments.com/v1/payments/" +
+      encodeURIComponent(o.payment_key!),
+    {
+      headers: {
+        Authorization:
+          "Basic " +
+          Buffer.from(process.env.TOSS_SECRET_KEY + ":").toString("base64"),
+      },
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(6000),
+    },
+  );
+  if (!response.ok) return reject(502);
+  const raw = await response.json();
+  if (
+    raw.orderId !== o.id ||
+    raw.paymentKey !== o.payment_key ||
+    raw.totalAmount !== o.amount ||
+    raw.currency !== "KRW"
+  )
+    return reject(502);
+  if (["ABORTED", "EXPIRED"].includes(raw.status) && o.state === "confirming") {
+    await applyReceipt(o.owner_id, o, false, null);
+    return reject(204);
+  }
+  if (
+    raw.status === "PARTIAL_CANCELED" ||
+    (raw.status === "CANCELED" &&
+      (o.state === "confirming" ||
+        raw.cancels?.length !== 1 ||
+        raw.cancels[0]?.cancelAmount !== o.amount))
+  ) {
+    await db.execute(
+      sql`update payment_orders set review_at=coalesce(review_at,now()) where id=${o.id} and state<>'refunded'`,
+    );
+    return reject(204);
+  }
+  if (raw.status !== "CANCELED" && raw.status !== "DONE") return reject(204);
+  const r = await applyReceipt(
+    o.owner_id,
+    o,
+    raw.status === "CANCELED",
+    receipt.parse(raw),
+  );
+  return reject(r.ok || r.status === 409 ? 204 : 502);
 }

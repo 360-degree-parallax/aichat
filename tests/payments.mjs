@@ -33,7 +33,7 @@ test("payment retries, holds, paid consumption and confirmed cash margin", async
   const user = data.user.id;
   const db = postgres(config.DB_URL);
   const { database } = await import("../src/lib/history.ts");
-  const { pay, action } = await import("../src/lib/payments.ts");
+  const { pay, action, syncPayment } = await import("../src/lib/payments.ts");
   const { settle } = await import("../src/lib/wallet.ts");
   const { finance } = await import("../src/lib/finance.ts");
   Object.assign(process.env, {
@@ -65,6 +65,17 @@ test("payment retries, holds, paid consumption and confirmed cash margin", async
   };
   const { orderId } = await (await pay(user, create)).json();
   assert.equal((await (await pay(user, create)).json()).orderId, orderId);
+  const abandoned = await (
+    await pay(user, { ...create, requestId: crypto.randomUUID() })
+  ).json();
+  assert.equal(
+    (
+      await (
+        await pay(user, { action: "abandon", orderId: abandoned.orderId })
+      ).json()
+    ).state,
+    "failed",
+  );
   const confirm = {
     action: "confirm",
     orderId,
@@ -74,16 +85,19 @@ test("payment retries, holds, paid consumption and confirmed cash margin", async
   const refund = { action: "refund", orderId };
   assert.equal((await pay(user, { ...confirm, amount: 10000 })).status, 409);
   assert.equal((await pay(crypto.randomUUID(), confirm)).status, 404);
+  let canceled = false;
   let wrong = true,
     timeout = false;
   global.fetch = async (url, init) => {
-    const cancel = url.endsWith("/cancel");
+    const lookup = !init.body;
+    const cancel = lookup ? canceled : url.endsWith("/cancel");
     if (timeout) throw Error("timeout");
-    const input = JSON.parse(init.body);
-    assert.equal(
-      init.headers["Idempotency-Key"],
-      (cancel ? "refund-" : "confirm-") + (input.orderId ?? orderId),
-    );
+    const input = lookup ? {} : JSON.parse(init.body);
+    if (!lookup)
+      assert.equal(
+        init.headers["Idempotency-Key"],
+        (cancel ? "refund-" : "confirm-") + (input.orderId ?? orderId),
+      );
     return Response.json({
       paymentKey: input.paymentKey ?? confirm.paymentKey,
       orderId: input.orderId ?? orderId,
@@ -105,19 +119,32 @@ test("payment retries, holds, paid consumption and confirmed cash margin", async
     });
   };
   assert.equal((await pay(user, confirm)).status, 502);
+  assert.equal((await syncPayment(orderId, "invalid")).status, 204);
+  assert.equal((await syncPayment(orderId, confirm.paymentKey)).status, 502);
   wrong = false;
-  await Promise.all([pay(user, confirm), pay(user, confirm)]);
+  await Promise.all([
+    pay(user, confirm),
+    pay(user, confirm),
+    syncPayment(orderId, confirm.paymentKey),
+  ]);
   const balance = async () => {
     const [w] =
       await db`select balance,held from wallets where owner_id=${user}`;
     return [w.balance, w.held];
   };
   assert.deepEqual(await balance(), [6000, 0]);
+  assert.equal((await pay(user, { action: "abandon", orderId })).status, 409);
   timeout = true;
   await assert.rejects(pay(user, refund));
   assert.deepEqual(await balance(), [6000, 5000]);
   timeout = false;
-  await Promise.all([pay(user, refund), pay(user, refund)]);
+  canceled = true;
+  await Promise.all([
+    pay(user, refund),
+    pay(user, refund),
+    syncPayment(orderId, confirm.paymentKey),
+  ]);
+  assert.equal((await syncPayment(orderId, confirm.paymentKey)).status, 204);
   assert.deepEqual(await balance(), [1000, 0]);
   assert.equal(
     (
@@ -145,6 +172,20 @@ test("payment retries, holds, paid consumption and confirmed cash margin", async
     (await pay(user, { ...refund, orderId: other.orderId })).status,
     409,
   );
+  const otherKey = "fixture_" + other.orderId;
+  global.fetch = async () =>
+    Response.json({
+      paymentKey: otherKey,
+      orderId: other.orderId,
+      totalAmount: 5000,
+      currency: "KRW",
+      status: "PARTIAL_CANCELED",
+    });
+  assert.equal((await syncPayment(other.orderId, otherKey)).status, 204);
+  const [review] =
+    await db`select review_at from payment_orders where id=${other.orderId}`;
+  assert.ok(review.review_at);
+  assert.deepEqual(await balance(), [5990, 0]);
   const period = { from: "2025-03-01", to: "2025-03-01" };
   const rollback = Error("rollback");
   await assert.rejects(

@@ -1,0 +1,123 @@
+.credits20 {
+  min-height: 100dvh;
+  background: #fff;
+  color: #22202b;
+  padding: 0 20px 80px;
+  font:
+    15px/1.55 system-ui,
+    sans-serif;
+}
+.credits20 > div {
+  max-width: 580px;
+  margin: auto;
+}
+.credits20 header,
+.credits20 h2,
+.credits20 .order > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.credits20 header {
+  height: 72px;
+  border-bottom: 1px solid #eee;
+}
+.credits20 strong {
+  color: #dc397d;
+  letter-spacing: 4px;
+  font-size: 19px;
+}
+.credits20 h1 {
+  font: bold 28px system-ui;
+  margin: 36px 0 20px;
+}
+.credits20 h2 {
+  font-weight: 700;
+  font-size: 18px;
+  margin: 32px 0 12px;
+}
+.credits20 .balance {
+  border-radius: 20px;
+  background: linear-gradient(120deg, #fff4f8, #fce7f0);
+  padding: 24px;
+  color: #8c1d4c;
+}
+.credits20 b {
+  display: block;
+  font-size: 18px;
+}
+.credits20 .balance b {
+  font-size: 32px;
+}
+.credits20 .packs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.credits20 button {
+  cursor: pointer;
+  border: 1px solid #e6e2e6;
+  border-radius: 12px;
+  padding: 8px 14px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.credits20 .packs button {
+  padding: 18px 10px;
+}
+.credits20 button[aria-pressed="true"] {
+  background: #fff7fb;
+  color: #b22460;
+  border-color: #dc397d;
+  box-shadow: inset 0 0 0 1px #dc397d;
+}
+.credits20 :is(p, small) {
+  font-size: 13px;
+  color: #686371;
+  margin: 12px 0;
+}
+.credits20 .pay {
+  width: 100%;
+  background: #dc397d;
+  color: white;
+  font-size: 17px;
+  padding: 15px;
+  margin-top: 10px;
+  border: none;
+}
+.credits20 button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.credits20 .order {
+  padding: 18px 0;
+  border-top: 1px solid #eee;
+}
+.credits20 small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.credits20 :is(.notice, [role="alert"]) {
+  padding: 14px;
+  background: #fff4f8;
+  color: #98244e;
+  border-radius: 12px;
+  font-size: 15px;
+}
+.credits20 .shade {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #15101c66;
+  padding: 20px;
+}
+.credits20 .shade > div {
+  max-width: 380px;
+  background: white;
+  padding: 24px;
+  border-radius: 20px;
+}
+.credits20 .shade h2 {
+  margin-top: 0;
+}

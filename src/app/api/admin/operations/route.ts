@@ -98,6 +98,9 @@ async function operations(req: Request) {
     const [reservations] = await tx.execute(
       sql`select count(*) filter(where status='pending') pending,coalesce(sum(credits) filter(where status='pending'),0) held,coalesce(sum(credits) filter(where status in ('aborted','failed')),0) released from generation_logs where ${period}`,
     );
+    const [reviews] = await tx.execute(
+      sql`select count(*)::int n from payment_orders where review_at is not null and mode=${mode()}`,
+    );
     return Response.json(
       {
         ...control,
@@ -111,6 +114,7 @@ async function operations(req: Request) {
         cash: {
           ...(await finance(tx, dates.success ? dates.data : undefined)),
           mode: mode(),
+          reviews: reviews.n,
         },
         traffic,
         daily,

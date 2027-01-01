@@ -52,6 +52,7 @@ type Access = {
 };
 type Report = {
   cash: {
+    reviews: number;
     mode: string | null;
     gross: number;
     refunds: number;
@@ -316,6 +317,12 @@ function Monitor({
                       : "비활성"}{" "}
                   · 실결제만 집계 · 순부가세 {fmt(data.cash.vat)}원
                 </p>
+                {data.cash.reviews > 0 && (
+                  <p role="alert">
+                    외부 취소 검토 {data.cash.reviews}건 · 원장 대조 전까지
+                    매출이 다를 수 있습니다.
+                  </p>
+                )}
                 {data.cash.margin === null ? (
                   <p>
                     미마감 또는 대조 불일치 {data.cash.pending}일 · 마감된
