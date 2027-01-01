@@ -4,7 +4,14 @@ import { Nav } from "./nav";
 import { useEffect, useRef, type ReactNode } from "react";
 
 // Readers get one layout. On a wider screen the phone simply stands in the middle.
-export function Phone({ children }: { children: ReactNode }) {
+export function Phone({
+  children,
+  bare,
+}: {
+  children: ReactNode;
+  // Without the menu, while the page needs an answer first.
+  bare?: boolean;
+}) {
   const path = usePathname();
   const page = useRef<HTMLDivElement>(null);
   const before = useRef(path);
@@ -19,7 +26,7 @@ export function Phone({ children }: { children: ReactNode }) {
       <div ref={page} className="phone-page">
         {children}
       </div>
-      {path !== "/login" && <Nav />}
+      {path !== "/login" && !bare && <Nav />}
     </div>
   );
 }

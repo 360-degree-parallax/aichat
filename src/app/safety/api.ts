@@ -31,7 +31,7 @@ export async function api(
     path === "admin" &&
     (await r.json().catch(() => null))?.error === "mfa_required"
   )
-    throw Error("LUCID 운영에서 2단계 인증을 먼저 완료하세요.");
+    throw Error("FEVER 운영에서 2단계 인증을 먼저 완료하세요.");
   if (!r.ok)
     throw Error(
       (

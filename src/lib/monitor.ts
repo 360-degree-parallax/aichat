@@ -83,7 +83,7 @@ export async function notify(issue: string, active: boolean) {
     signal: AbortSignal.timeout(5000),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      content: `[LUCID] ${active ? "경고" : "복구"} · ${issue}`,
+      content: `[FEVER] ${active ? "경고" : "복구"} · ${issue}`,
       allowed_mentions: { parse: [] },
     }),
   });

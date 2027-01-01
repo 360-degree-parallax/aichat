@@ -442,7 +442,8 @@ export function NumberInput({
         setText(e.target.value);
         const n = Number(e.target.value);
         if (!e.target.value.trim()) onChange(null);
-        else if (Number.isFinite(n) && Math.abs(n) <= 1000000) onChange(n);
+        else if (Number.isFinite(n) && Math.abs(n) <= 1_000_000_000)
+          onChange(n);
       }}
       onBlur={() => setText(null)}
     />

@@ -1,6 +1,7 @@
 import { builtin, effect, silence } from "./cue";
 import type { Effect, Motion, Sound } from "./cue";
-// The one text format shared by prologues, model answers and the editor.
+// Two spellings of one script. Authors write 재하_긴장::"대사" and {bg::골목};
+// the model and older works use [대사|재하|긴장] 대사 and [배경|골목].
 type Art = {
   name: string;
   portrait?: string;
@@ -54,11 +55,42 @@ const cues = {
 } as const;
 export const isCue = (b: Block) =>
   (Object.values(cues) as string[]).includes(b.kind);
+// The tags an author writes. Sounds are called like any other media.
+const tags = {
+  bg: "background",
+  media: "media",
+  music: "music",
+  fx: "effect",
+} as const;
+export const tag = /^\{(bg|media|music|fx)::([^{}|\[\]]{1,60})\}/;
+// The name ends at the first _, the rest is the feeling.
+export const line =
+  /^(\{user\}|[^:_{}\[\]|"“`]{1,40})(?:_([^:{}\[\]|]{1,40}))?::\s*(.*)$/;
 const same = (a: string, b: string) =>
   a.normalize("NFKC").toLowerCase() === b.normalize("NFKC").toLowerCase();
 
-export function parse(line: string): Block {
-  const cue = /^\[(배경|상황|연출|음악|효과음)\|([^|\[\]]{1,60})\]$/.exec(line);
+export function parse(text: string): Block {
+  const own = tag.exec(text);
+  if (own?.[2].trim() && own[0].length === text.length)
+    return {
+      kind: tags[own[1] as keyof typeof tags],
+      speaker: null,
+      text: own[2].trim(),
+    };
+  const said = line.exec(text);
+  if (said?.[1].trim()) {
+    const thought = /^['‘](.*)['’]$/.exec(said[3]);
+    const words = (thought ?? /^["“](.*)["”]$/.exec(said[3]))?.[1] ?? said[3];
+    return said[1] === "{user}"
+      ? { kind: "player", speaker: "나", text: words.trim() }
+      : {
+          kind: thought ? "monologue" : "dialogue",
+          speaker: said[1].trim(),
+          text: words.trim(),
+          ...(said[2]?.trim() ? { mood: said[2].trim() } : {}),
+        };
+  }
+  const cue = /^\[(배경|상황|연출|음악|효과음)\|([^|\[\]]{1,60})\]$/.exec(text);
   if (cue?.[2].trim())
     return {
       kind: cues[cue[1] as keyof typeof cues],
@@ -67,10 +99,10 @@ export function parse(line: string): Block {
     };
   const match =
     /^\[(대사|독백)\|([^|\[\]]{1,60})(?:\|([^|\[\]]{0,40}))?\]\s*(.+)$/.exec(
-      line,
+      text,
     );
   if (!match || !match[2].trim() || !match[4].trim())
-    return { kind: "narration", speaker: null, text: line };
+    return { kind: "narration", speaker: null, text };
   return {
     kind: match[1] === "대사" ? "dialogue" : "monologue",
     speaker: match[2].trim(),
@@ -81,14 +113,49 @@ export function parse(line: string): Block {
 export const blocks = (text: string) =>
   text
     .split(/\r?\n/)
-    .map((s) => s.trim())
+    // Backticks tie lines together in pasted scripts. Ours need no tie.
+    .map((s) => s.replace(/^[\s`]+|[\s`]+$/g, ""))
+    // Words written after a tag still deserve to be read.
+    .flatMap((s) => {
+      const own = tag.exec(s)?.[0];
+      return own ? [own, s.slice(own.length).trim()] : [s];
+    })
     .filter(Boolean)
-    .map(parse);
+    .map(parse)
+    .filter((b) => b.text);
 
+const flat = (b: Block) => b.text.replace(/\s*\n\s*/g, " ").trim();
 export function write(b: Block) {
-  const text = b.text.replace(/\s*\n\s*/g, " ").trim();
+  const text = flat(b);
+  if (b.kind === "sound") return "{media::" + text + "}";
+  const own = Object.entries(tags).find(([, kind]) => kind === b.kind);
+  if (own) return "{" + own[0] + "::" + text + "}";
+  if (b.kind === "player") return '{user}::"' + text + '"';
+  if (!b.speaker || b.kind === "narration") return text;
+  // A name this spelling cannot hold keeps the older one.
+  if (/[:_{}"“`]/.test(b.speaker)) return bracket(b);
+  const [open, close] = b.kind === "dialogue" ? '""' : "''";
+  return b.speaker + (b.mood ? "_" + b.mood : "") + "::" + open + text + close;
+}
+// What the model reads, so that it keeps writing one format.
+export const spoken = (text: string) => blocks(text).map(bracket).join("\n");
+// Rewrites only the lines that an edit touches.
+export const rewrite = (text: string, edit: (b: Block) => Block | null) =>
+  text
+    .split("\n")
+    .flatMap((raw) => {
+      const list = blocks(raw);
+      const next = list.map(edit);
+      return next.every((b, i) => b === list[i])
+        ? [raw]
+        : next.flatMap((b) => (b ? [write(b)] : []));
+    })
+    .join("\n");
+export function bracket(b: Block) {
+  const text = flat(b);
   const cue = Object.entries(cues).find(([, kind]) => kind === b.kind);
   if (cue) return "[" + cue[0] + "|" + text + "]";
+  if (b.kind === "player") return "나: " + text;
   if (!b.speaker || b.kind === "narration") return text;
   return (
     "[" +
@@ -100,6 +167,12 @@ export function write(b: Block) {
     text
   );
 }
+// "평상시_불쾌" may be drawn for the whole name or for its last part.
+export const feeling = (list: Art["expressions"], mood?: string) =>
+  mood
+    ? (list.find((e) => same(e.mood, mood)) ??
+      list.find((e) => same(e.mood, mood.split("_").at(-1)!)))
+    : undefined;
 // Put blocks on stage. Cues change what is shown and are never read aloud.
 export function stage(
   list: Block[],
@@ -162,6 +235,11 @@ export function stage(
     }
     if (b.kind === "media") {
       const media = look?.media?.find((m) => same(m.name, b.text))?.assetId;
+      const noise = media
+        ? undefined
+        : (sound(look?.sounds?.find((s) => same(s.name, b.text))) ??
+          (builtin[b.text] && { id: builtin[b.text], volume: 80 }));
+      if (noise) sounds.push(noise);
       if (media)
         show({ ...b, media, portrait: null, background, speaker: null });
       continue;
@@ -169,9 +247,10 @@ export function stage(
     const who = b.speaker
       ? look?.cast?.find((c) => same(c.name, b.speaker!))
       : undefined;
-    const feeling = b.mood ?? (who === look?.cast?.[0] ? mood : undefined);
-    const face =
-      feeling && who?.expressions.find((e) => same(e.mood, feeling))?.assetId;
+    const face = feeling(
+      who?.expressions ?? [],
+      b.mood ?? (who === look?.cast?.[0] ? mood : undefined),
+    )?.assetId;
     show({
       ...b,
       portrait: face || who?.portrait || null,
@@ -254,7 +333,7 @@ export function named(text: string, name: string) {
   const code = name.charCodeAt(name.length - 1) - 0xac00;
   const closed = code >= 0 && code < 11172 && code % 28 > 0;
   return text.replace(
-    /\{user\}(은|는|이|가|을|를|과|와)?(?![가-힣])|\{user\}/g,
+    /\{user\}(?!::|_)(은|는|이|가|을|를|과|와)?(?![가-힣])|\{user\}(?!::|_)/g,
     (_, p?: string) => {
       const pair = particles.find((x) => x.includes(p ?? ""));
       return name + (pair && p ? pair[closed ? 0 : 1] : (p ?? ""));

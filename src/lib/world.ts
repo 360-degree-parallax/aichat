@@ -16,6 +16,8 @@ import {
   possessions,
 } from "./inventory";
 import { calendar, schedule, validCalendar } from "./calendar";
+import { allowed } from "./bonds";
+import { condition, effect, type Values } from "./stats";
 import { z } from "zod";
 
 const name = z
@@ -40,6 +42,8 @@ const change = z.union([
   z.strictObject({ id: name, add: number }),
 ]);
 const rule = z.strictObject({
+  // Affection and other stats of the work, by id.
+  stats: z.array(condition).max(5).optional(),
   challenge,
   requiresGrowth: growthGate,
   needs,
@@ -59,6 +63,9 @@ const rule = z.strictObject({
   changes: z.array(change).max(16).default([]),
 });
 const beat = z.strictObject({
+  stats: z.array(condition).max(5).optional(),
+  // What the event itself does to those stats, once.
+  gains: z.array(effect).max(5).optional(),
   verdict,
   requiresGrowth: growthGate,
   slot: name.optional(),
@@ -265,6 +272,7 @@ export function createWorld(
   canAct: (cmd: string) => boolean = () => true,
 ) {
   let free = w.free ?? false;
+  let scores: Values = {};
   let clock = (w.day - 1) * 1440 + w.minute;
   const locations = new Map(w.actors.map((a) => [a.id, a.place]));
   locations.set("player", w.start);
@@ -298,6 +306,7 @@ export function createWorld(
   }
   function eligible(r: World["rules"][number], scene: string) {
     return (
+      allowed(r.stats, scores) &&
       (!r.requiresGrowth || training?.allows(r.requiresGrowth)) &&
       (!r.needs || bag?.has(r.needs)) &&
       (!r.scene || scene === r.scene) &&
@@ -367,7 +376,7 @@ export function createWorld(
     );
     if (!r)
       return (command && (scheduleDay || training?.has(command))) ||
-        rules.some((x) => x.requiresGrowth || x.challenge) ||
+        rules.some((x) => x.requiresGrowth || x.challenge || x.stats) ||
         selected ||
         rules.some((x) => x.intent || x.transaction || x.needs)
         ? { status: "blocked" as const }
@@ -437,6 +446,7 @@ export function createWorld(
   }
   function matches(b: NonNullable<World["beats"]>[number]) {
     return (
+      allowed(b.stats, scores) &&
       (!b.verdict ? !judge?.failed() : judge?.matches(b.verdict)) &&
       (!b.requiresGrowth || training?.allows(b.requiresGrowth)) &&
       (!b.slot || scheduleDay?.title() === b.slot) &&
@@ -478,6 +488,7 @@ export function createWorld(
     fighting: () => !!judge?.active(),
     giftAffinity: (actor?: string) => bag?.affinity(actor) ?? 0,
     init: () => advance(0),
+    score: (values: Values) => void (scores = values),
     apply,
     act,
     candidates,

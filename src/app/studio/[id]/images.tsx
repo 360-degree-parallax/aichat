@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import { rewrite } from "../../../lib/script";
 import {
   Button,
   Chip,
@@ -86,7 +87,7 @@ export function Images() {
                     <th
                       key={m ?? ""}
                       className={
-                        "min-w-[150px] p-0 text-[13px] font-semibold " +
+                        "w-[154px] min-w-[154px] p-0 text-[13px] font-semibold " +
                         (m === picked ? "bg-[#FCE7F0] text-[#9D1F54]" : "")
                       }
                     >
@@ -101,6 +102,7 @@ export function Images() {
                       </button>
                     </th>
                   ))}
+                  <th aria-hidden />
                 </tr>
               </thead>
               <tbody>
@@ -127,9 +129,14 @@ export function Images() {
                           "p-1.5 " + (m === picked ? "bg-[#FCE7F0]" : "")
                         }
                       >
-                        <Cell cast={c} mood={m} className="h-[148px]" />
+                        <Cell
+                          cast={c}
+                          mood={m}
+                          className="aspect-[3/4] w-[142px]"
+                        />
                       </td>
                     ))}
+                    <td aria-hidden />
                   </tr>
                 ))}
               </tbody>
@@ -287,14 +294,11 @@ function EditPlace({ i, onClose }: { i: number; onClose: () => void }) {
       change((d) => {
         d.backgrounds[i].name = to;
         for (const s of d.starts)
-          s.prologue = (s.prologue ?? "")
-            .split("\n")
-            .map((line) =>
-              line.trim() === "[배경|" + before.current + "]"
-                ? "[배경|" + to + "]"
-                : line,
-            )
-            .join("\n");
+          s.prologue = rewrite(s.prologue ?? "", (b) =>
+            b.kind === "background" && b.text === before.current
+              ? { ...b, text: to }
+              : b,
+          );
       });
     onClose();
   };

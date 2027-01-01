@@ -219,7 +219,9 @@ export default function Credits() {
         <div>
           <header>
             <a href="/">← 홈</a>
-            <strong><FeverBrand /></strong>
+            <strong>
+              <FeverBrand />
+            </strong>
             <a href="/login">계정</a>
           </header>
           <h1>크레딧 충전</h1>

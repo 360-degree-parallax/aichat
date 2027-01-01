@@ -18,6 +18,7 @@ import { identity, verified, database } from "../../../lib/history";
 import {
   current,
   values,
+  tracked,
   type Detail,
   path,
   room,
@@ -28,6 +29,7 @@ import {
 import { cover, runJob, enqueue } from "../../../lib/hierarchy";
 import { activePrompts } from "../../../lib/admin";
 import { judge, judgeStats } from "../../../lib/judge";
+import { bonds } from "../../../lib/bonds";
 import { affect, diff } from "../../../lib/stats";
 import { play } from "../../../lib/play";
 import { randomInt } from "node:crypto";
@@ -96,7 +98,7 @@ async function handleGET(req: Request) {
     let relationRows = rows;
     if (r.opening?.tier) {
       const [frozen] = await tx.execute(
-        sql`select prompt::jsonb->'plot' as plan from chat_secrets where chat_id=${r.id}`,
+        sql`select prompt::jsonb->'plot' as plan,settings from chat_secrets where chat_id=${r.id}`,
       );
       const scene = direct(
         frozen.plan as Plot,
@@ -105,6 +107,8 @@ async function handleGET(req: Request) {
         "",
         undefined,
         r.id,
+        undefined,
+        tracked(r, frozen.settings as Partial<Settings>),
       );
       if (scene.scope)
         relationRows = dialogue(rows, {
@@ -252,6 +256,8 @@ async function handlePOST(req: Request) {
         text,
         previousAction,
         r.id,
+        undefined,
+        tracked(r, secret.settings as Partial<Settings>),
       );
       if (scenePlan.ended)
         return Response.json({ error: "ended" }, { status: 409 });
@@ -423,11 +429,11 @@ async function handlePOST(req: Request) {
       : text;
     const actions = regenerate ? [] : (scenePlan?.actions ?? []);
     const denied = scenePlan?.judgeScope?.denied;
-    const tracked =
+    const measured =
       settings &&
       lead &&
       (!scenePlan || settings.stats.length || settings.emotions.length);
-    const decision = tracked
+    const decision = measured
       ? await judgeStats(
           r,
           personal,
@@ -466,12 +472,18 @@ async function handlePOST(req: Request) {
       : null;
     if ("values" in decision) stats = decision.values;
     usage.judgment = decision.log;
-    if (job.frozenPlot?.quality?.maxStep !== undefined)
-      decision.relationship = paceRelation(
-        current(r, personal),
-        decision.relationship,
-        job.frozenPlot.quality.maxStep,
-      );
+    if (job.frozenPlot?.quality?.maxStep !== undefined) {
+      const felt = bonds(settings?.stats);
+      stats = felt.pace(values(r, rows), stats, job.frozenPlot.quality.maxStep);
+      decision.relationship =
+        lead && felt.has(lead.name)
+          ? felt.read(lead.name, decision.relationship, stats)
+          : paceRelation(
+              current(r, personal),
+              decision.relationship,
+              job.frozenPlot.quality.maxStep,
+            );
+    }
     const actionId = regenerate ? job.previousAction : decision.actionId;
     if (
       job.frozenPlot &&
@@ -486,6 +498,7 @@ async function handlePOST(req: Request) {
         actionId,
         r.id,
         decision.relationship,
+        tracked(r, settings),
       );
       if (actionId && scenePlan.action) usage.actionId = actionId;
       if (scenePlan.story?.free && job.secret) job.secret.events = [];
@@ -562,6 +575,7 @@ async function handlePOST(req: Request) {
       // An event stays in view for a few turns but moves the stats only once.
       if (event && !rows.some((row) => row.detail?.event?.key === event.key))
         stats = affect(settings.stats, stats, event.effects ?? []);
+      stats = affect(settings.stats, stats, scenePlan?.gains ?? []);
       detail = {
         mood: decision.relationship.mood,
         lore: prepared.used(lore),

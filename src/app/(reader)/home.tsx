@@ -91,7 +91,10 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
       <div className="">
         <div className="flex h-14 items-center justify-between pl-4 pr-2">
           <div className="flex gap-3.5 text-[21px] font-bold">
-            <h1 className="flex items-center gap-2"><FeverMark />작품</h1>
+            <h1 className="flex items-center gap-2">
+              <FeverMark />
+              작품
+            </h1>
             <Link href="/search?sort=new" className="text-[#71717A]">
               신작
             </Link>

@@ -29,12 +29,14 @@ export function narrative(beats: Beat[], state: State, seed: string) {
     action: string | undefined,
     relation: { affinity: number; trust: number } | null,
     onBeat?: (id: string) => void,
-    bySpeaker?: Map<string, { affinity: number; trust: number } | null>,
+    bondOf?: (
+      actor: string,
+    ) => { affinity: number; trust: number } | null | undefined,
   ) {
     const cues: string[] = [];
     let event = false;
     for (const b of beats) {
-      const bond = bySpeaker && b.actor ? bySpeaker.get(b.actor) : relation;
+      const bond = bondOf && b.actor ? bondOf(b.actor) : relation;
       if (
         fired.has(b.id) ||
         (b.group && groups.has(b.group)) ||

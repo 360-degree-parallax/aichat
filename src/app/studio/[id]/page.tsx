@@ -37,7 +37,9 @@ import { Prologue } from "./prologue";
 import { Ai, Direction } from "./settings";
 import { Publish, Versions } from "./publish";
 import { Events, Lorebook } from "./lore";
+import { Plan } from "./plan";
 import { StatsScreen } from "./stats";
+import { follow, type Base } from "../../../lib/plan";
 
 const screens: Record<Screen, React.ComponentType> = {
   world: World,
@@ -50,6 +52,7 @@ const screens: Record<Screen, React.ComponentType> = {
   direction: Direction,
   publish: Publish,
   versions: Versions,
+  plan: Plan,
   events: Events,
   lorebook: Lorebook,
   stats: StatsScreen,
@@ -78,6 +81,7 @@ const groups: [string, [Screen, string, Shape, ((d: Full) => number)?][]][] = [
   [
     "고급기능",
     [
+      ["plan", "스토리 설계", "mark", (d) => d.plot?.scenes.length ?? 0],
       ["events", "이벤트", "flag", (d) => d.events.length],
       ["lorebook", "로어북", "key", (d) => d.lorebook.length],
       [
@@ -90,6 +94,22 @@ const groups: [string, [Screen, string, Shape, ((d: Full) => number)?][]][] = [
   ],
 ];
 type Saving = { kind: "saved" | "saving" | "error"; text: string };
+// Names the screen where a value did not fit.
+const places: Record<string, string> = {
+  world: "세계관",
+  secretPrompt: "비공개 지침",
+  style: "문체",
+  cast: "캐릭터",
+  starts: "프롤로그",
+  lorebook: "로어북",
+  events: "이벤트",
+  stats: "상태값",
+  plot: "스토리 설계",
+  media: "미디어",
+  sounds: "소리",
+  title: "제목",
+  intro: "소개",
+};
 const clock = () =>
   new Date().toLocaleTimeString("ko-KR", {
     hour: "2-digit",
@@ -162,6 +182,8 @@ function Studio({
   const version = useRef(first.version);
   const latest = useRef(first.d);
   const saved = useRef(first.d);
+  // The plan as last written, with the names it was written for.
+  const plan = useRef<Base>(first.d);
   const running = useRef<Promise<number> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const id = work.id;
@@ -181,7 +203,9 @@ function Studio({
               ? "저장 안 됨 · 주사위 최소값과 최대값을 확인해 주세요"
               : path.includes("name") || path.includes("emotions")
                 ? "저장 안 됨 · 이름에 | [ ] 는 쓸 수 없어요"
-                : "저장 안 됨 · 글자 수가 넘친 곳이 있어요",
+                : "저장 안 됨 · " +
+                  (places[path.split(".")[0]] ?? "설정") +
+                  "에 너무 길거나 큰 값이 있어요",
           });
           throw new Failure(400);
         }
@@ -202,7 +226,9 @@ function Studio({
             text:
               e instanceof Failure && e.status === 409
                 ? "다른 창에서 고쳤어요 · 새로고침해 주세요"
-                : "저장 안 됨 · " + explain(e),
+                : e instanceof Failure && e.status === 403 && copy.plot
+                  ? "저장 안 됨 · 스토리 설계는 관리자로 등록해야 저장돼요"
+                  : "저장 안 됨 · " + explain(e),
           });
           throw e;
         }
@@ -227,8 +253,16 @@ function Studio({
       const before = latest.current;
       const next = structuredClone(before);
       edit(next);
+      const base = plan.current;
+      if (JSON.stringify(next.plot) !== JSON.stringify(before.plot))
+        plan.current = next;
+      else if (base.plot) next.plot = follow(base, next);
       put(next);
-      if (undo) toast(undo, () => put(before));
+      if (undo)
+        toast(undo, () => {
+          plan.current = base;
+          put(before);
+        });
     },
     [put, toast],
   );

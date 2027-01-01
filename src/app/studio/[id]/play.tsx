@@ -10,6 +10,7 @@ import { light } from "../../mood";
 import {
   Book,
   read,
+  today,
   useTalk,
   type Chat,
   type Meter,
@@ -173,7 +174,9 @@ export function Play({
   const time = meters.find((m) => m.type === "time" && m.visible)?.value;
   const title = d.title || "제목 없음";
   const sub = time ? String(time) : d.starts[start]?.title;
-  const choices = !busy && turns ? (chat?.reader.choices ?? []) : [];
+  const choices = busy
+    ? []
+    : (chat?.reader.choices ?? d.starts[start]?.choices?.filter(Boolean) ?? []);
   const shared = {
     frames,
     pos,
@@ -184,6 +187,8 @@ export function Play({
     busy,
     title,
     sub,
+    ...today(chat),
+    onPass: (text: string) => void send({ text }),
     meters,
     choices,
     gains,
@@ -191,7 +196,9 @@ export function Play({
     setText,
     sendText,
     price,
-    onChoice: (choice: number) => void send({ choice }),
+    // The author's own choices are not stored with a turn, so their words are sent.
+    onChoice: (i: number) =>
+      void send(turns ? { choice: i } : { text: choices[i] }),
     onStop: () => abort.current?.abort(),
     empty: "왼쪽 연출 씬에 첫 줄을 쓰면 여기에 나와요.",
     quiet: !big && !auto && !room,
@@ -235,7 +242,7 @@ export function Play({
       className={
         big
           ? "fixed inset-0 z-40 flex flex-col bg-white"
-          : "relative flex w-[391px] shrink-0 flex-col overflow-clip border-l border-[#E4E4E7] max-[1179px]:hidden"
+          : "relative flex w-[391px] bg-[#FAFAFB] shrink-0 flex-col overflow-clip border-l border-[#E4E4E7] max-[1179px]:hidden"
       }
     >
       <div
@@ -263,7 +270,13 @@ export function Play({
         </div>
       </div>
       <div
-        className="@container relative min-h-0 flex-1 bg-[#0C0A0F] text-white"
+        className={
+          "@container relative min-h-0 bg-[#0C0A0F] text-white " +
+          // The reader's phone, drawn around the page.
+          (big
+            ? "flex-1"
+            : "mx-auto my-4 aspect-[9/18] w-[min(343px,calc((100dvh-148px)/2))] shrink-0 overflow-hidden rounded-[36px] shadow-[0_0_0_7px_#18181B,0_18px_40px_rgb(0_0_0/.22)]")
+        }
         style={light(toneOf(work.id, d.tone))}
       >
         <Book {...shared} />

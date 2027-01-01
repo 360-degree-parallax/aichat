@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { Full } from "../../../lib/upgrade";
+import { rewrite } from "../../../lib/script";
 import {
   Button,
   Chip,
@@ -408,14 +409,9 @@ function EditItem({ id, onClose }: { id: string; onClose: () => void }) {
       change((d) => {
         d.media.items.find((x) => x.assetId === id)!.name = to;
         for (const s of d.starts)
-          s.prologue = (s.prologue ?? "")
-            .split("\n")
-            .map((line) =>
-              line.trim() === "[상황|" + m.name + "]"
-                ? "[상황|" + to + "]"
-                : line,
-            )
-            .join("\n");
+          s.prologue = rewrite(s.prologue ?? "", (b) =>
+            b.kind === "media" && b.text === m.name ? { ...b, text: to } : b,
+          );
       });
     onClose();
   };

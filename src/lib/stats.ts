@@ -5,7 +5,7 @@ const text = (limit: number) =>
     .trim()
     .max(limit)
     .refine((s) => !s.includes("\0"));
-const amount = z.number().min(-1000000).max(1000000);
+const amount = z.number().min(-1_000_000_000).max(1_000_000_000);
 export const stat = z.strictObject({
   key: text(36).min(1),
   name: text(10).default(""),
@@ -88,7 +88,7 @@ export function slots(
   ];
 }
 const within = (s: Slot, n: number) =>
-  Math.min(s.max ?? 1000000, Math.max(s.min ?? -1000000, n));
+  Math.min(s.max ?? 1_000_000_000, Math.max(s.min ?? -1_000_000_000, n));
 // Dates written by the model are accepted only in the promised format.
 const clock = /^\d{4}-\d{2}-\d{2} \([월화수목금토일]\) \d{2}:\d{2}$/;
 export function coerce(s: Slot, value: unknown): Value {
