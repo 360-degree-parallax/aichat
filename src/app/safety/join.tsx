@@ -130,7 +130,10 @@ export function Join({ onDone }: { onDone: (result: Suspended) => void }) {
             </button>
             {account === "guest" && (
               <a
-                href="/login"
+                href={
+                  "/login" +
+                  (typeof window === "undefined" ? "" : location.search)
+                }
                 className="flex h-11 items-center justify-center text-[14px] text-white/80 underline underline-offset-4"
               >
                 이미 가입했어요

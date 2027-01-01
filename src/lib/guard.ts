@@ -27,19 +27,11 @@ export async function event(
     sql`insert into ai_events(owner_id,reason,network) values(${user},${reason},${ip})`,
   );
 }
-export async function gate(
-  tx: Tx,
-  user: string,
-  ip: string,
-  model: string,
-  verified: boolean,
-) {
+export async function gate(tx: Tx, user: string, ip: string) {
   const deny = async (reason: string, status = 429) => {
     await event(tx, user, reason);
     return Response.json({ error: reason }, { status });
   };
-  if (!verified && model !== "claude-haiku-5-5")
-    return deny("guest_haiku_only", 403);
   await tx.execute(sql`select pg_advisory_xact_lock(16,hashtext(${ip}))`);
   const [row] = await tx.execute(sql`select
  count(*) filter(where network=${ip})::int as network,
@@ -55,16 +47,17 @@ export async function gate(
   if (recent.busy) return deny("busy", 409);
   if (Number(recent.failures) >= 3) return deny("cooldown");
   if (Number(recent.n) >= 100) return deny("daily_rate");
-  if (!verified) {
-    const [trial] =
-      await tx.execute(sql`select count(*)::int n from ai_events where reason='trial' and
- (owner_id=${user} or (network=${ip} and created_at>now()-interval '24 hours'))`);
-    if (Number(trial.n) >= 3) return deny("trial_limit");
-  }
+  // Gift credits stop one account. This stops many new ones from one place.
+  const [free] = await tx.execute(sql`select
+ exists(select 1 from payment_orders where owner_id=${user} and state='paid') payer,
+ (select count(*) from ai_events where reason='trial' and network=${ip} and created_at>now()-interval '24 hours')::int n`);
+  const payer = !!free.payer;
+  if (!payer && Number(free.n) >= setting("AI_FREE_IP_DAILY", 100))
+    return deny("trial_limit");
   const [control] = await tx.execute(sql`select paused from ai_control`);
   if (control.paused) return deny("paused", 503);
   await event(tx, user, "admit", ip);
-  if (!verified) await event(tx, user, "trial", ip);
+  if (!payer) await event(tx, user, "trial", ip);
 }
 export async function totals(tx: Tx) {
   const [row] =

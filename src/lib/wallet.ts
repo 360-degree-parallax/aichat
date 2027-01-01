@@ -2,14 +2,11 @@ import { sql } from "drizzle-orm";
 import { estimate } from "./cost";
 import type { Tx } from "./rooms";
 import { z } from "zod";
-// Covers the three trial turns of guard.ts in the standard mode: 35 + 37 + 39.
-const trial = 120;
 const credits = z.coerce.number().int().min(0).max(1000000);
 // Call under the same per-account advisory lock used for turn submission.
 export async function wallet(tx: Tx, user: string, eligible: boolean) {
-  const initial = eligible
-    ? credits.parse(process.env.WELCOME_CREDITS ?? 1000)
-    : trial;
+  // Everyone gets the same gift, once, with or without an address.
+  const initial = credits.parse(process.env.WELCOME_CREDITS ?? 120);
   const created = await tx.execute(
     sql`insert into wallets(owner_id,balance) values(${user},0) on conflict do nothing returning owner_id`,
   );
@@ -17,7 +14,7 @@ export async function wallet(tx: Tx, user: string, eligible: boolean) {
     const posted =
       await tx.execute(sql`insert into ledger(owner_id,external_key,kind,delta,balance_after)
     select owner_id,${eligible ? "welcome" : "trial"},${eligible ? "welcome" : "grant"},${initial},balance+${initial}
-    from wallets where owner_id=${user} on conflict do nothing returning owner_id`);
+    from wallets where owner_id=${user} and not exists(select 1 from ledger where owner_id=${user} and external_key in ('trial','welcome')) on conflict do nothing returning owner_id`);
     if (posted.length)
       await tx.execute(
         sql`update wallets set balance=balance+${initial} where owner_id=${user}`,

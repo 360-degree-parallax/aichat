@@ -170,6 +170,7 @@ test("live access, trial upgrade, budget holds and emergency pause", async (t) =
   t.after(() => {
     process.env = old;
   });
+  delete process.env.WELCOME_CREDITS;
   Object.assign(process.env, {
     AI_DAILY_KRW: "50000",
     AI_MONTHLY_KRW: "500000",
@@ -192,29 +193,20 @@ test("live access, trial upgrade, budget holds and emergency pause", async (t) =
     drizzle(db).transaction(async (tx) => {
       const ip = crypto.randomUUID();
       assert.equal((await wallet(tx, user, false)).available, 120);
-      assert.equal(
-        (await gate(tx, user, ip, "claude-sonnet-5-5", false)).status,
-        403,
-      );
-      assert.equal(
-        (await gate(tx, user, ip, "claude-opus-5-5", false)).status,
-        403,
-      );
-      // A verified account may use every model from its first minute.
-      assert.equal(
-        await gate(tx, user, crypto.randomUUID(), "claude-opus-5-5", true),
-        undefined,
-      );
+      process.env.AI_FREE_IP_DAILY = "3";
       for (let i = 0; i < 3; i++)
-        assert.equal(await gate(tx, user, ip, model, false), undefined);
-      assert.equal((await gate(tx, user, ip, model, false)).status, 429);
+        assert.equal(await gate(tx, user, ip), undefined);
+      assert.equal((await gate(tx, user, ip)).status, 429);
+      assert.equal(await gate(tx, user, crypto.randomUUID()), undefined);
+      process.env.AI_FREE_IP_DAILY = "100";
+      // Confirming an address later does not pay the gift twice.
       for (let i = 0; i < 2; i++)
-        assert.equal((await wallet(tx, user, true)).available, 1120);
+        assert.equal((await wallet(tx, user, true)).available, 120);
       process.env.AI_USER_RPM = "3";
-      assert.equal((await gate(tx, user, ip, model, true)).status, 429);
+      assert.equal((await gate(tx, user, ip)).status, 429);
       process.env.AI_USER_RPM = "10";
       process.env.AI_IP_RPM = "3";
-      assert.equal((await gate(tx, user, ip, model, true)).status, 429);
+      assert.equal((await gate(tx, user, ip)).status, 429);
       const id = crypto.randomUUID();
       const endpoint = crypto.randomUUID();
       await tx.execute(
@@ -276,21 +268,27 @@ test("live access, trial upgrade, budget holds and emergency pause", async (t) =
   );
 });
 
-test("original tiers charge by persisted summary boundaries independent of routed model", () => {
+test("plotted works charge by model in every mode, by persisted summary boundaries", () => {
   const rows = Array.from({ length: 5 }, () => ({
     summary_every: 5,
     levels: {},
   }));
-  for (const [tier, base, step] of [
-    ["light", 20, 1],
-    ["standard", 35, 2],
-    ["cinematic", 70, 4],
-  ]) {
-    const price = (r, m) => quote(r, m, true, 5, tier).turnPrice;
-    assert.equal(price([], "claude-haiku-5-5"), base);
-    assert.equal(price(rows, "claude-sonnet-5-5"), base + 4 * step);
-    rows[4].levels[1] = { summary: "done", facts: [] };
-    assert.equal(price(rows, "claude-sonnet-5-5"), base);
-    delete rows[4].levels[1];
+  for (const tier of ["light", "standard", "cinematic"]) {
+    assert.equal(
+      quote(rows, undefined, true, 5, tier).model,
+      "claude-haiku-5-5",
+    );
+    for (const [m, base, step] of [
+      ["claude-haiku-5-5", 20, 1],
+      ["claude-sonnet-5-5", 70, 4],
+      ["claude-opus-5-5", 160, 10],
+    ]) {
+      const price = (r) => quote(r, m, true, 5, tier).turnPrice;
+      assert.equal(price([]), base);
+      assert.equal(price(rows), base + 4 * step);
+      rows[4].levels[1] = { summary: "done", facts: [] };
+      assert.equal(price(rows), base);
+      delete rows[4].levels[1];
+    }
   }
 });

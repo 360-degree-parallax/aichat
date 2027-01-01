@@ -247,10 +247,10 @@ test("directed edition, private simulation, conditional ending and rewind", asyn
   const { id: chatId } = await (
     await req("works/play", { id, version }, reader, "POST", 201)
   ).json();
-  const send = (text, code = 200) =>
+  const send = (text, code = 200, model) =>
     req(
       "chat",
-      { chatId, text, requestId: crypto.randomUUID() },
+      { chatId, text, requestId: crypto.randomUUID(), model },
       reader,
       "POST",
       code,
@@ -278,7 +278,16 @@ test("directed edition, private simulation, conditional ending and rewind", asyn
     );
   const first = await send("탄다");
   assert.doesNotMatch(await first.text(), /열차가 섰다/);
-  assert.match(await (await send("안녕")).text(), /대사\|진/);
+  // The reader may pick a model for any turn.
+  const opus = "claude-opus-5-5";
+  assert.match(await (await send("안녕", 200, opus)).text(), /대사\|진/);
+  const [start, picked] = await Promise.all(
+    ["", "&model=" + opus].map(async (m) =>
+      (await req("chat?quote=1&chatId=" + chatId + m)).json(),
+    ),
+  );
+  assert.equal(start.model, "claude-haiku-5-5");
+  assert.equal(picked.model, opus);
   await send("더", 409);
   const state = await (await req("chat?chatId=" + chatId)).json();
   assert.equal(state.progress.ended, true);

@@ -2,7 +2,7 @@ import { protectedRoute } from "../../../lib/security";
 import { sql } from "drizzle-orm";
 import { identity, verified, database } from "../../../lib/history";
 import { z } from "zod";
-import { models, quote, defaultModel } from "../../../lib/pricing";
+import { models, quote, first } from "../../../lib/pricing";
 import { lock, room, path } from "../../../lib/rooms";
 import { wallet } from "../../../lib/wallet";
 
@@ -13,12 +13,7 @@ async function handleGET(req: Request) {
   if (!user || !account) return new Response(null, { status: 401 });
   const params = new URL(req.url).searchParams;
   const id = params.get("chatId") ?? undefined;
-  const selected = models.safeParse(
-    params.get("model") ??
-      (process.env.CHAT_MODE === "claude" && !verified(account)
-        ? "claude-haiku-5-5"
-        : defaultModel()),
-  );
+  const selected = models.safeParse(params.get("model") ?? first);
   if (
     !selected.success ||
     (id !== undefined && !z.uuid().safeParse(id).success)

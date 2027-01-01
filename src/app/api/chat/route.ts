@@ -9,8 +9,7 @@ import { profile as proseProfile } from "../../../lib/prose";
 import { paceRelation } from "../../../lib/quality";
 import { dialogue, permittedSpeech } from "../../../lib/minds";
 import { copies, selectSamples } from "../../../lib/references";
-import { direct, acceptable, routeModel, type Plot } from "../../../lib/plot";
-import { vertexPricing } from "../../../lib/vertex";
+import { direct, acceptable, type Plot } from "../../../lib/plot";
 import { acquire, complete, Overload } from "../../../lib/traffic";
 import { vertexModel } from "../../../lib/vertex";
 import { protectedRoute } from "../../../lib/security";
@@ -19,7 +18,7 @@ import { splitStory, readStory } from "../../../lib/story";
 import { scene } from "../../../lib/character";
 import { indexFacts } from "../../../lib/recall";
 import { wallet, settle, recordCost } from "../../../lib/wallet";
-import { models, defaultModel, quote } from "../../../lib/pricing";
+import { models, first, quote } from "../../../lib/pricing";
 import { after } from "next/server";
 import { authorize, gate, network } from "../../../lib/guard";
 import { identity, verified, database } from "../../../lib/history";
@@ -53,6 +52,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { streamText } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { restrain } from "../../../lib/thinking";
 export const runtime = "nodejs";
 const status = (code: number) => new Response(null, { status: code });
 const input = z
@@ -92,7 +92,7 @@ async function handleGET(req: Request) {
   const params = new URL(req.url).searchParams;
   const selected = models
     .optional()
-    .safeParse(params.get("model") ?? (trial ? "claude-haiku-5-5" : undefined));
+    .safeParse(params.get("model") ?? undefined);
   if (!selected.success) return status(400);
   const mode = z
     .enum(["vn", "novel"])
@@ -187,9 +187,10 @@ async function handleGET(req: Request) {
     );
   });
 }
-// The author picks the first model. A reader may still choose another one.
-const preferred = (r: { opening: { model?: string } | null }) =>
-  models.safeParse(r.opening?.model).data ?? defaultModel();
+// An author may pick the first model of a work without a plot. Everything else
+// starts on the cheapest one, and the reader may choose another for any turn.
+const preferred = (r: { opening: { model?: string; tier?: string } | null }) =>
+  (!r.opening?.tier && models.safeParse(r.opening?.model).data) || first;
 async function* mock(text: string, facts: string[]) {
   yield "“" + text.slice(0, 40) + "” … ";
   await new Promise((resolve) => setTimeout(resolve, 40));
@@ -207,9 +208,6 @@ async function handlePOST(req: Request) {
   const parsed = input.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
   const { requestId, chatId, expectedHead, regenerate } = parsed.data;
-  const requested =
-    parsed.data.model ??
-    (live() && !verified(profile) ? "claude-haiku-5-5" : undefined);
   if (live() && parsed.data.expectedPrice === undefined) return status(400);
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!parsed.data.free && live() && !apiKey) return status(503);
@@ -272,7 +270,7 @@ async function handlePOST(req: Request) {
     let samples: Plot["samples"] = [];
     let library: string[] = [];
     if (tier && r.opening) {
-      if (!secret || parsed.data.model) return status(400);
+      if (!secret) return status(400);
       const {
         plot,
         genre,
@@ -360,15 +358,7 @@ async function handlePOST(req: Request) {
       secret.prompt = JSON.stringify({ ...base, examples: [] });
       blocked = [...plot.avoid, ...scenePlan.hidden];
     }
-    const selected =
-      tier && scenePlan
-        ? routeModel(
-            tier,
-            scenePlan.current.important,
-            !verified(profile),
-            !!vertexPricing("gemini-3.8-flash"),
-          )
-        : (requested ?? preferred(r));
+    const selected = parsed.data.model ?? preferred(r);
     const model = live() ? selected : "mock";
     const parent = rows.at(-1)?.request_id ?? null;
     await tx.execute(
@@ -413,14 +403,8 @@ async function handlePOST(req: Request) {
         ).length
       )
         return status(429);
-      if (verified(profile) && account.available < price) return status(402);
-      const denied = await gate(
-        tx,
-        user,
-        network(req),
-        model,
-        verified(profile),
-      );
+      if (account.available < price) return status(402);
+      const denied = await gate(tx, user, network(req));
       if (denied) return denied;
     }
     if (account.available < price) return status(402);
@@ -773,7 +757,7 @@ async function handlePOST(req: Request) {
         "chat",
         selected,
         prepared.metrics.tokens,
-        outputLimit(!!scenePlan),
+        outputLimit(!!scenePlan, model),
       );
   } catch (err) {
     await complete(relationSlot, req.signal.aborted ? "cancel" : "error");
@@ -884,11 +868,12 @@ async function handlePOST(req: Request) {
                 model: model.startsWith("gemini-")
                   ? vertexModel(model)
                   : createAnthropic({ apiKey })(model),
+                providerOptions: restrain(model),
                 system: model.startsWith("gemini-")
                   ? system.map((m) => m.content).join("\n\n")
                   : system,
                 messages: prompt,
-                maxOutputTokens: outputLimit(!!scenePlan),
+                maxOutputTokens: outputLimit(!!scenePlan, model),
                 maxRetries: 0,
                 abortSignal: signal,
                 onError: () => {

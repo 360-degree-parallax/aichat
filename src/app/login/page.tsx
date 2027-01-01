@@ -5,10 +5,44 @@ import "@fontsource/song-myung";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { auth } from "../../lib/browser";
-import { adult, Birth, Field, fine, keepDetails, Nickname } from "./details";
-import { Ask, box, Google, Kakao, main, Mark, wide } from "./parts";
+import {
+  adult,
+  Birth,
+  Email,
+  fine,
+  keepDetails,
+  Nickname,
+  Password,
+  strong,
+} from "./details";
+import { Ask, Google, Kakao, main, Mark, wide } from "./parts";
 type Who = "loading" | "out" | "guest" | "in";
 type Social = "kakao" | "google";
+// "new" sets a password: after the mail for a lost one, or when signed in.
+type Page = "start" | "join" | "enter" | "lost" | "new" | "sent";
+const reasons: Record<string, string> = {
+  invalid_credentials: "이메일이나 비밀번호가 맞지 않아요.",
+  user_already_exists: "이미 가입한 이메일이에요. 로그인해 주세요.",
+  email_exists: "이미 가입한 이메일이에요. 로그인해 주세요.",
+  email_address_invalid: "이메일 주소를 다시 확인해 주세요.",
+  weak_password: "더 어려운 비밀번호로 정해 주세요.",
+  same_password: "지금 쓰는 비밀번호와 달라야 해요.",
+  over_email_send_rate_limit:
+    "메일을 잠깐 동안 너무 많이 보냈어요. 잠시 뒤 다시 해 주세요.",
+  over_request_rate_limit: "너무 여러 번 시도했어요. 잠시 뒤 다시 해 주세요.",
+  reauthentication_needed:
+    "안전을 위해 로그아웃한 뒤 ‘비밀번호를 잊었어요’로 바꿔 주세요.",
+};
+const explain = (code?: string) =>
+  reasons[code ?? ""] ?? "처리하지 못했어요. 잠시 뒤 다시 해 주세요.";
+// Where the reader was. Only a path on this site.
+function onward() {
+  const next = new URL(
+    new URLSearchParams(location.search).get("next") || "/",
+    location.origin,
+  );
+  return next.origin === location.origin ? next.pathname + next.search : "/";
+}
 // Which outside accounts the server accepts. A button that leads to an error
 // is not shown; if the server does not say, both stay.
 async function accepted(): Promise<Social[]> {
@@ -30,37 +64,116 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [nickname, setNickname] = useState("");
   const [birth, setBirth] = useState("");
-  // Someone who already joined only needs the address.
-  const [member, setMember] = useState(false);
-  const [page, setPage] = useState<"start" | "mail" | "sent">("start");
+  const [password, setPassword] = useState("");
+  const [page, setPage] = useState<Page>("start");
+  // What the mail on its way is for.
+  const [mail, setMail] = useState<"join" | "lost">("join");
   const [socials, setSocials] = useState<Social[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   useEffect(() => {
     void accepted().then(setSocials);
-    const { data } = auth().onAuthStateChange((_, s) => {
+    // A mail link that no longer works comes back with the reason.
+    if (location.hash.includes("error_code=")) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setNote("링크를 쓸 수 없어요. 메일을 다시 받아 주세요.");
+      setPage("lost");
+      history.replaceState(history.state, "", location.pathname);
+    }
+    const { data } = auth().onAuthStateChange((event, s) => {
       setWho(!s ? "out" : s.user.is_anonymous ? "guest" : "in");
       setMine(s?.user.email ?? "");
+      if (event === "PASSWORD_RECOVERY") setPage("new");
     });
     return () => data.subscription.unsubscribe();
   }, []);
-  async function login(provider?: Social) {
+  // Runs one request and says what went wrong, if anything did.
+  async function run(
+    ask: () => Promise<{ error: { code?: string } | null }>,
+    done: () => void,
+  ) {
     setBusy(true);
     setNote("");
-    const url = location.origin + "/";
-    const { error } = provider
-      ? await auth().signInWithOAuth({ provider, options: { redirectTo: url } })
-      : await auth().signInWithOtp({
-          email,
-          options: { emailRedirectTo: url },
-        });
+    const { error } = await ask().catch(() => ({ error: {} }));
     setBusy(false);
-    if (error) setNote("로그인하지 못했어요. 잠시 뒤 다시 해 주세요.");
-    else if (!provider) {
-      if (!member) keepDetails({ nickname, birth });
+    if (!error) done();
+    else if ((error as { code?: string }).code === "email_not_confirmed") {
+      setMail("join");
+      setNote("아직 메일 확인이 끝나지 않았어요.");
       setPage("sent");
-    }
+    } else setNote(explain((error as { code?: string }).code));
   }
+  const social = (provider: Social) =>
+    run(
+      () =>
+        auth().signInWithOAuth({
+          provider,
+          options: { redirectTo: location.origin + "/" },
+        }),
+      () => {},
+    );
+  const join = () => {
+    let inside = false;
+    return run(
+      async () => {
+        const { data, error } = await auth().signUp({
+          email,
+          password,
+          options: { emailRedirectTo: location.origin + onward() },
+        });
+        // No session means the server wants the address confirmed first.
+        inside = !!data.session;
+        // A known address comes back without an identity and gets no mail.
+        return !error && data.user?.identities?.length === 0
+          ? { error: { code: "user_already_exists" } }
+          : { error };
+      },
+      () => {
+        keepDetails({ nickname, birth });
+        if (inside) return location.replace(onward());
+        setPassword("");
+        setMail("join");
+        setPage("sent");
+      },
+    );
+  };
+  // A full load also drops everything kept from the guest before.
+  const enter = () =>
+    run(
+      () => auth().signInWithPassword({ email, password }),
+      () => location.replace(onward()),
+    );
+  const lost = () =>
+    run(
+      () =>
+        auth().resetPasswordForEmail(email, {
+          redirectTo: location.origin + "/login",
+        }),
+      () => {
+        setMail("lost");
+        setPage("sent");
+      },
+    );
+  const again = () =>
+    mail === "lost"
+      ? lost()
+      : run(
+          () =>
+            auth().resend({
+              type: "signup",
+              email,
+              options: { emailRedirectTo: location.origin + onward() },
+            }),
+          () => setNote("메일을 다시 보냈어요."),
+        );
+  const change = () =>
+    run(
+      () => auth().updateUser({ password }),
+      () => {
+        open("start");
+        setNote("비밀번호를 정했어요. 다음부터 이 비밀번호로 로그인해요.");
+      },
+    );
   const alert = note && (
     <p
       role="alert"
@@ -69,8 +182,11 @@ export default function Login() {
       {note}
     </p>
   );
-  const open = (next: typeof page) => {
+  const known = /^\S+@\S+\.\S+$/.test(email);
+  const link = "h-11 text-[14px] text-white/80 underline underline-offset-4";
+  const open = (next: Page) => {
     setNote("");
+    setPassword("");
     setPage(next);
   };
   return (
@@ -100,18 +216,15 @@ export default function Login() {
               : "bg-[#08060b]/94")
           }
         />
-        {page === "mail" ? (
+        {page === "join" ? (
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void login();
+              void join();
             }}
           >
             <Ask
-              title={
-                member ? "이메일을 입력해 주세요" : "가입 정보를 알려 주세요"
-              }
-              note="비밀번호는 필요 없어요. 메일로 받은 링크를 누르면 바로 시작돼요."
+              title="가입 정보를 알려 주세요"
               onBack={() => open("start")}
               foot={
                 <>
@@ -120,43 +233,128 @@ export default function Login() {
                     className={main}
                     disabled={
                       busy ||
-                      !/^\S+@\S+\.\S+$/.test(email) ||
-                      (!member && !(fine(nickname) && adult(birth)))
+                      !known ||
+                      !strong(password) ||
+                      !fine(nickname) ||
+                      !adult(birth)
                     }
                   >
-                    링크 받기
+                    가입하기
                   </button>
                   <button
                     type="button"
-                    className="h-11 text-[14px] text-white/80 underline underline-offset-4"
-                    onClick={() => setMember(!member)}
+                    className={link}
+                    onClick={() => open("enter")}
                   >
-                    {member ? "처음 왔어요" : "이미 가입했어요"}
+                    이미 가입했어요
                   </button>
                 </>
               }
             >
               <div className="flex flex-col gap-5">
-                <Field label="이메일">
-                  <input
-                    aria-label="이메일"
-                    placeholder="이메일 주소 입력"
-                    type="email"
-                    autoComplete="email"
-                    autoFocus
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value.trim())}
-                    className={box}
-                  />
-                </Field>
-                {!member && (
-                  <>
-                    <Nickname value={nickname} onChange={setNickname} />
-                    <Birth value={birth} onChange={setBirth} />
-                  </>
-                )}
+                <Email value={email} onChange={setEmail} />
+                <Password fresh value={password} onChange={setPassword} />
+                <Nickname value={nickname} onChange={setNickname} />
+                <Birth value={birth} onChange={setBirth} />
               </div>
+            </Ask>
+          </form>
+        ) : page === "enter" ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void enter();
+            }}
+          >
+            <Ask
+              title="다시 만나서 반가워요"
+              onBack={() => open("start")}
+              foot={
+                <>
+                  {alert}
+                  <button
+                    className={main}
+                    disabled={busy || !known || !password}
+                  >
+                    로그인
+                  </button>
+                  <div className="flex justify-between px-1">
+                    <button
+                      type="button"
+                      className={link}
+                      onClick={() => open("lost")}
+                    >
+                      비밀번호를 잊었어요
+                    </button>
+                    <button
+                      type="button"
+                      className={link}
+                      onClick={() => open("join")}
+                    >
+                      처음 왔어요
+                    </button>
+                  </div>
+                </>
+              }
+            >
+              <div className="flex flex-col gap-5">
+                <Email value={email} onChange={setEmail} />
+                <Password value={password} onChange={setPassword} />
+              </div>
+            </Ask>
+          </form>
+        ) : page === "lost" ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void lost();
+            }}
+          >
+            <Ask
+              title="비밀번호를 새로 정할게요"
+              note="가입한 이메일로 링크를 보내 드려요."
+              onBack={() => open("enter")}
+              foot={
+                <>
+                  {alert}
+                  <button className={main} disabled={busy || !known}>
+                    메일 받기
+                  </button>
+                </>
+              }
+            >
+              <Email value={email} onChange={setEmail} />
+            </Ask>
+          </form>
+        ) : page === "new" ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void change();
+            }}
+          >
+            <Ask
+              title="새 비밀번호를 정해 주세요"
+              note={mine}
+              onBack={() => open("start")}
+              foot={
+                <>
+                  {alert}
+                  <button className={main} disabled={busy || !strong(password)}>
+                    비밀번호 정하기
+                  </button>
+                </>
+              }
+            >
+              {/* Lets a password manager file it under the right address. */}
+              <input
+                type="email"
+                autoComplete="username"
+                value={mine}
+                readOnly
+                hidden
+              />
+              <Password fresh value={password} onChange={setPassword} />
             </Ask>
           </form>
         ) : page === "sent" ? (
@@ -166,10 +364,13 @@ export default function Login() {
               <>
                 <b className="text-white">{email}</b>
                 <br />
-                메일이 안 보이면 스팸함도 확인해 주세요.
+                {mail === "join"
+                  ? "메일 속 링크를 한 번만 누르면 가입이 끝나요."
+                  : "메일 속 링크를 누르면 새 비밀번호를 정할 수 있어요."}
+                <br />안 보이면 스팸함도 확인해 주세요.
               </>
             }
-            onBack={() => open("mail")}
+            onBack={() => open(mail === "join" ? "join" : "lost")}
             foot={
               <>
                 {alert}
@@ -177,7 +378,7 @@ export default function Login() {
                   type="button"
                   className={wide + "bg-white/15"}
                   disabled={busy}
-                  onClick={() => void login()}
+                  onClick={() => void again()}
                 >
                   다시 보내기
                 </button>
@@ -207,6 +408,13 @@ export default function Login() {
                   </Link>
                   <button
                     type="button"
+                    className={wide + "bg-white/15"}
+                    onClick={() => open("new")}
+                  >
+                    비밀번호 바꾸기
+                  </button>
+                  <button
+                    type="button"
                     className="h-12 text-[14px] font-semibold"
                     onClick={async () => {
                       const { error } = await auth().signOut({
@@ -228,7 +436,7 @@ export default function Login() {
                         type="button"
                         disabled={busy}
                         className={wide + "bg-[#FEE500] text-[#191600]"}
-                        onClick={() => void login("kakao")}
+                        onClick={() => void social("kakao")}
                       >
                         <Kakao />
                         카카오로 시작하기
@@ -239,7 +447,7 @@ export default function Login() {
                         type="button"
                         disabled={busy}
                         className={wide + "bg-white text-[#18181B]"}
-                        onClick={() => void login("google")}
+                        onClick={() => void social("google")}
                       >
                         <Google />
                         구글로 시작하기
@@ -253,10 +461,17 @@ export default function Login() {
                     <button
                       type="button"
                       className={main}
-                      onClick={() => open("mail")}
+                      onClick={() => open("join")}
                     >
                       <Mark d={envelope} />
-                      이메일로 시작하기
+                      이메일로 가입하기
+                    </button>
+                    <button
+                      type="button"
+                      className={wide + "bg-white/15"}
+                      onClick={() => open("enter")}
+                    >
+                      로그인
                     </button>
                     {who === "guest" && (
                       <p className="mt-1 text-balance text-center text-[13px] leading-[1.6] text-[#FFDBE7]">

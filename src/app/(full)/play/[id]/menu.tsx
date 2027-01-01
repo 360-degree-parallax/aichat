@@ -122,14 +122,12 @@ export function Menu({
           onClick={() => open("history")}
         />
         <Row icon="text" text="지난 대화" onClick={() => open("past")} />
-        {!chat.tier && (
-          <Row
-            icon="ai"
-            text="AI 모델"
-            side={chat.prices.find((p) => p.id === chat.model)?.name}
-            onClick={() => open("model")}
-          />
-        )}
+        <Row
+          icon="ai"
+          text="AI 모델"
+          side={chat.prices.find((p) => p.id === chat.model)?.name}
+          onClick={() => open("model")}
+        />
         <Row
           icon="star"
           text="나의 크레딧"
@@ -291,6 +289,11 @@ export function History({ play }: { play: Chat["play"] }) {
     </ol>
   );
 }
+const notes: Record<string, string> = {
+  "claude-haiku-5-5": "가볍고 빨라요",
+  "claude-sonnet-5-5": "감정과 묘사가 섬세해요",
+  "claude-opus-5-5": "가장 깊이 있게 써요",
+};
 export function Models({
   chat,
   pick,
@@ -301,7 +304,7 @@ export function Models({
   return (
     <div role="group" aria-label="AI 모델" className="flex flex-col gap-2.5">
       {chat.prices
-        .filter((p) => !chat.trial || p.id === chat.model)
+        .toSorted((a, b) => a.price - b.price)
         .map((p) => {
           const on = p.id === chat.model;
           return (
@@ -317,7 +320,14 @@ export function Models({
                   : "border-white/10 bg-white/[.06]")
               }
             >
-              <span className="flex-1 text-[16px] font-semibold">{p.name}</span>
+              <span className="flex-1">
+                <b className="block text-[16px] font-semibold">{p.name}</b>
+                {notes[p.id] && (
+                  <span className="text-[13px] text-[#C9BFD0]">
+                    {notes[p.id]}
+                  </span>
+                )}
+              </span>
               <span className="text-[13px] text-[#C9BFD0]">
                 {p.price ? "한 번에 " + p.price + "크레딧" : "무료"}
               </span>
@@ -328,7 +338,7 @@ export function Models({
           );
         })}
       <p className="px-1 text-[13px] text-[#C9BFD0]">
-        바꾼 모델은 다음 대답부터 써요.
+        바꾼 모델은 다음 대답부터 써요. 언제든 다시 바꿀 수 있어요.
       </p>
     </div>
   );

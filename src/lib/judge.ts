@@ -3,6 +3,7 @@ import { cueGuide, parseCues } from "./curation";
 import { Overload } from "./traffic";
 import { generateObject } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { restrain } from "./thinking";
 import { z } from "zod";
 import { drafts, lifeInstruction, type Draft } from "./npcLife";
 const picks = z.array(z.int().min(1).max(128)).max(6);
@@ -53,9 +54,7 @@ const clamp = (n: number) => Math.min(100, Math.max(0, n));
 const referee = () =>
   process.env.CHAT_MODE !== "claude" || process.env.RELATION_MODE === "rules"
     ? null
-    : process.env.ANTHROPIC_RELATION_MODEL ||
-      process.env.ANTHROPIC_MODEL ||
-      "claude-haiku-5-5";
+    : process.env.ANTHROPIC_RELATION_MODEL || "claude-haiku-5-5";
 // The author's own rules decide how each stat moves. Ranges are enforced here.
 const cueInstruction = (sceneGoal?: string) =>
   sceneGoal === undefined
@@ -153,6 +152,7 @@ export async function judgeStats(
   try {
     const result = await generateObject({
       model: createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY })(model),
+      providerOptions: restrain(model),
       schema: plot
         ? (guide
             ? ruling.extend({ cues: z.array(z.string()).optional() })
@@ -286,6 +286,7 @@ export async function judge(
   try {
     const result = await generateObject({
       model: createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY })(model),
+      providerOptions: restrain(model),
       schema: schema.extend({
         ...(actions.length ? { actionId: z.int().nullable() } : {}),
         ...npcSchema(eventRequest),
