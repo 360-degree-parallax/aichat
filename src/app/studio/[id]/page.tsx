@@ -485,7 +485,7 @@ function Studio({
                     className={
                       "flex shrink-0 items-center gap-2.5 whitespace-nowrap px-3 max-md:h-11 max-md:border-b-2 md:h-10 md:rounded-[10px] " +
                       (on
-                        ? "font-bold text-[#9D1F54] max-md:border-[#C42C6B] md:bg-[#FCE7F0]"
+                        ? "font-bold text-[#9D1F54] max-md:border-[#C42C6B] md:bg-[linear-gradient(100deg,rgb(220_57_125/.3),rgb(155_59_214/.3))]"
                         : "font-medium text-[#27272A] hover:bg-[#F8F8FA] max-md:border-transparent")
                     }
                   >

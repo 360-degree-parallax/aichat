@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { toneOf } from "../../../lib/tone";
+import { tastes } from "../../../lib/taste";
 import { Art, light } from "../../mood";
 import { useEffect, useState, type ReactNode } from "react";
 import { auth, call, explain, Failure } from "../../../lib/browser";
@@ -32,6 +33,7 @@ export default function Me() {
   const { library, account, accountError, reloadAccount } = useReader();
   const wallet = useLoad<Wallet>("wallet");
   const [size, setSize] = usePref<Size>("size", "normal");
+  const [taste, setTaste] = usePref<string>("taste", "");
   const [sheet, setSheet] = useState<Sheet>(null);
   const [part, setPart] = useState(0);
   const [guest, setGuest] = useState<boolean | null>(null);
@@ -107,7 +109,15 @@ export default function Me() {
     </>
   );
   const reading = (
-    <>{option("글자 크기", size, (v) => setSize(v as Size), sizeNames)}</>
+    <>
+      {option("글자 크기", size, (v) => setSize(v as Size), sizeNames)}
+      {option(
+        "좋아하는 이야기",
+        taste || "둘 다",
+        setTaste,
+        tastes.map((t) => [t, t]),
+      )}
+    </>
   );
   const settings = (
     <>
@@ -354,7 +364,7 @@ function Selves({ account, onClose, onSaved }: Part) {
             label="나는 이런 사람"
             max={2000}
             rows={4}
-            placeholder="나이, 하는 일, 말투처럼 상대가 알면 좋은 것을 적어요."
+            placeholder="성별, 나이, 하는 일, 말투처럼 상대가 알면 좋은 것을 적어요."
             value={edit.description}
             onChange={(description) => setEdit({ ...edit, description })}
           />

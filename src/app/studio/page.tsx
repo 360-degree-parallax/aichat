@@ -201,7 +201,7 @@ function List() {
                         id={c.portrait}
                         alt={c.name}
                         position="50% 4%"
-                        className="h-7 w-7 rounded-full border-2 border-white"
+                        className="h-7 w-7 rounded-full border-2 border-[#0A080E]"
                       />
                     ))}
                   </span>

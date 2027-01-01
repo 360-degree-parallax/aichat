@@ -4,16 +4,45 @@
   overflow: hidden;
   font-size: 14px;
 }
+/* The studio wears the same night as the reader pages (style.css). */
+.st.night {
+  background:
+    radial-gradient(60% 300px at 50% 0, rgb(93 30 128 / 0.5), transparent),
+    #0a080e;
+}
+.st [class~="hover:bg-[#F1F1F3]"]:hover,
+.st [class~="hover:bg-[#F4F4F5]"]:hover {
+  background: #26222e;
+}
+/* A chosen chip, as on the sign-up page. */
+.st button[class~="bg-[#18181B]"],
+.st label[class~="bg-[#18181B]"] {
+  background: rgb(220 57 125 / 0.35);
+  box-shadow: inset 0 0 0 1px #ff5c9a;
+  color: #fff;
+}
+/* Bars and notes that float over the page. */
+.st div[class~="bg-[#18181B]"],
+.st p[class~="bg-[#18181B]"] {
+  background: #2c2735;
+}
+.st span[class~="bg-[#18181B]"] {
+  background: #3a3345;
+}
+.st span[class~="bg-[#18181B]"][class~="rounded-full"] {
+  background: var(--fever);
+}
 /* The scene editor: every line is one frame on its own plate. */
 .sc {
   height: clamp(260px, 44vh, 520px);
   overflow: hidden;
   border-radius: 12px;
-  background: #f4f4f5;
+  background: #0a080e;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
   padding: 6px 2px 6px 0;
 }
 .sc:has(.cm-focused) {
-  outline: 2px solid #c42c6b;
+  outline: 2px solid #ff5c9a;
 }
 .sc .cm-editor {
   height: 100%;
@@ -25,7 +54,7 @@
 }
 .sc .cm-content {
   padding: 0 8px 40px 0;
-  caret-color: #c42c6b;
+  caret-color: #ff5c9a;
 }
 .sc .cm-line {
   position: relative;
@@ -35,9 +64,9 @@
   overflow-wrap: anywhere;
 }
 .sc .sc-frame {
-  background: #fff;
+  background: #1c1824;
   border-radius: 7px;
-  border: solid #f4f4f5;
+  border: solid transparent;
   border-width: 2px 0;
   background-clip: padding-box;
 }
@@ -45,19 +74,19 @@
   content: attr(data-n);
   position: absolute;
   right: calc(100% + 9px);
-  color: #71717a;
+  color: #b4b4bd;
   font-size: 12px;
   line-height: 23px;
   white-space: nowrap;
 }
 .sc .cm-placeholder {
-  color: #71717a;
+  color: #b4b4bd;
 }
 .sc-token {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: #9d1f54;
+  color: #ff9dc0;
   font-weight: 600;
   vertical-align: bottom;
 }
@@ -77,15 +106,15 @@
   text-underline-offset: 3px;
 }
 .sc-unknown {
-  color: #b42318;
+  color: #ff8a80;
   text-decoration: underline wavy;
   text-underline-offset: 3px;
 }
 .sc .cm-tooltip {
   overflow: hidden;
-  border: 1px solid #e4e4e7;
+  border: 1px solid rgb(255 255 255 / 0.18);
   border-radius: 12px;
-  background: #fff;
+  background: #1c1824;
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.16);
 }
 .sc .cm-tooltip.cm-tooltip-autocomplete > ul {
@@ -97,7 +126,7 @@
 .sc .cm-tooltip-autocomplete > ul > completion-section {
   border: 0;
   padding: 8px 8px 4px;
-  color: #71717a;
+  color: #b4b4bd;
   font-size: 12px;
   opacity: 1;
 }
@@ -107,16 +136,16 @@
   gap: 10px;
   border-radius: 8px;
   padding: 5px 8px;
-  color: #18181b;
+  color: #fff;
   font-weight: 600;
 }
 .sc .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
-  background: #fce7f0;
-  color: #9d1f54;
+  background: rgb(220 57 125 / 0.35);
+  color: #fff;
 }
 .sc .cm-completionDetail {
   margin-left: auto;
-  color: #71717a;
+  color: #b4b4bd;
   font-style: normal;
   font-weight: 400;
   font-size: 12px;
@@ -128,7 +157,7 @@
   flex: none;
   overflow: hidden;
   border-radius: 8px;
-  background: #f4f4f5;
+  background: #26222e;
 }
 .sc-thumb img {
   width: 100%;

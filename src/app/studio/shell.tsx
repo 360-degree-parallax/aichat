@@ -34,13 +34,11 @@ export function Shell({
     <ToastHost>
       <div className="flex h-full flex-col">
         <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#E4E4E7] pl-4 pr-3 md:pl-5 md:pr-4">
-          <Link href="/studio" className="flex items-baseline gap-2">
-            <span className="text-[18px] font-extrabold text-[#18181B]">
-              <FeverBrand />
-            </span>
-            <span className="text-[16px] font-semibold max-sm:hidden">
-              Studio
-            </span>
+          <Link
+            href="/studio"
+            className="shrink-0 whitespace-nowrap text-[18px] font-extrabold"
+          >
+            <FeverBrand after="STUDIO" />
           </Link>
           <div className="flex min-w-0 items-center gap-2">{actions}</div>
         </header>

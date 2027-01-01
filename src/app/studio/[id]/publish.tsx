@@ -1,5 +1,6 @@
 "use client";
 import { toneNames, tones } from "../../../lib/tone";
+import { aimed, aims } from "../../../lib/taste";
 import { useState } from "react";
 import { explain, Failure } from "../../../lib/browser";
 import {
@@ -140,6 +141,38 @@ export function Publish() {
               onChange={(v) => change((d) => void (d.genre = v))}
             />
           )}
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label text="대상" />
+          <div className="flex flex-wrap gap-2">
+            {[...aims, "모두"].map((a) => {
+              const aim = aims.find((x) => d.tags.includes(x)) ?? "모두";
+              return (
+                <button
+                  key={a}
+                  type="button"
+                  aria-pressed={a === aim}
+                  onClick={() =>
+                    change(
+                      (d) =>
+                        void (d.tags = aimed(
+                          d.tags,
+                          a === "모두" ? "" : a,
+                        ).slice(0, 10)),
+                    )
+                  }
+                  className={
+                    "h-9 rounded-full px-4 font-semibold " +
+                    (a === aim
+                      ? "bg-[#18181B] text-white"
+                      : "border border-[#E4E4E7] hover:bg-[#F8F8FA]")
+                  }
+                >
+                  {a}
+                </button>
+              );
+            })}
+          </div>
         </div>
         <div className="flex flex-col gap-2">
           <Label text="작품 색" />

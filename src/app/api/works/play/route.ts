@@ -5,6 +5,7 @@ import { gatePolicy } from "../../../../lib/safety";
 import { summaryEvery } from "../../../../lib/rooms";
 import { defaultInterval } from "../../../../lib/cadence";
 import { personaText } from "../../../../lib/persona";
+import { genderLine, genders } from "../../../../lib/taste";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { owner, database } from "../../../../lib/history";
@@ -25,6 +26,7 @@ const input = identity.extend({
   personaId: z.uuid().optional(),
   // A name for this story only, used without saving a persona.
   name: field(40).min(1).optional(),
+  gender: z.enum(genders).optional(),
   preview: z.boolean().default(false),
   start: z.int().min(0).max(9).default(0),
 });
@@ -36,14 +38,18 @@ async function handlePOST(req: Request) {
   if (deniedByPolicy) return deniedByPolicy;
   const parsed = input.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
-  const { id, version, preview, start, personaId, name } = parsed.data;
-  if (personaId && name) return status(400);
+  const { id, version, preview, start, personaId, name, gender } = parsed.data;
+  if (personaId && (name || gender)) return status(400);
   if (preview) {
     const allowed = await writer(req);
     if (allowed instanceof Response) return allowed;
     if (!allowed) return status(401);
   }
-  const persona = personaId ? await personaText(user, personaId) : (name ?? "");
+  const persona = personaId
+    ? await personaText(user, personaId)
+    : name
+      ? name + genderLine(gender)
+      : "";
   if (persona === null) return status(404);
   return database().transaction(async (tx) => {
     const [work] = await tx.execute<{ version: number; content: Draft }>(

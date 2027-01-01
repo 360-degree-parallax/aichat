@@ -88,6 +88,49 @@ textarea {
 .night [class~="hover:bg-[#F8F8FA]"]:hover {
   background: #26222e;
 }
+.night [class~="text-[#27272A]"] {
+  color: #e9e6ee;
+}
+.night [class~="text-[#9D1F54]"] {
+  color: #ffb3cf;
+}
+.night [class~="bg-[#FCE7F0]"] {
+  background: linear-gradient(
+    100deg,
+    rgb(220 57 125 / 0.3),
+    rgb(155 59 214 / 0.3)
+  );
+}
+.night [class~="bg-[#FAFAFB]"] {
+  background: #100d15;
+}
+.night [class~="bg-[#A1A1AA]"] {
+  background: #5b5466;
+}
+.night [class~="bg-[#E4E4E7]"] {
+  background: rgb(255 255 255 / 0.18);
+}
+.night [class~="border-[#A1A1AA]"],
+.night [class~="border-[#C9C9CF]"] {
+  border-color: rgb(255 255 255 / 0.4);
+}
+.night [class~="border-[#F3C3D7]"] {
+  border-color: rgb(240 106 160 / 0.45);
+}
+.night [class~="ring-[#E4E4E7]"] {
+  --tw-ring-color: rgb(255 255 255 / 0.18);
+}
+/* What to press next is pink to violet on every screen. */
+.night [class~="bg-[#C42C6B]"] {
+  background: var(--fever);
+}
+.night a[class~="bg-[#C42C6B]"]:hover,
+.night button[class~="bg-[#C42C6B]"]:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+.night .st-scroll {
+  scrollbar-color: rgb(255 255 255 / 0.28) transparent;
+}
 .night input,
 .night textarea,
 .night select {

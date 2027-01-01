@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { version } from "../../lib/policy";
+import { genders, tastes, type Gender, type Taste } from "../../lib/taste";
 import {
   adult,
   Birth,
@@ -8,6 +9,8 @@ import {
   fine,
   keptDetails,
   Nickname,
+  Field,
+  Pick,
   real,
 } from "../login/details";
 import { Ask, box, main, Mark } from "../login/parts";
@@ -22,7 +25,7 @@ const tick = "M5 12.500l4.500 4.500L19 7.500";
 type Step = "papers" | "details" | "hero";
 type Suspended = { suspension?: { reason: string; until: string } };
 // What a newcomer answers once: the papers, whatever the sign-up page has not
-// asked yet, and the name of the protagonist.
+// asked yet, and who they are in a story.
 export function Join({ onDone }: { onDone: (result: Suspended) => void }) {
   const [agreed, setAgreed] = useState<string[]>([]);
   const [step, setStep] = useState<Step>("papers");
@@ -36,6 +39,8 @@ export function Join({ onDone }: { onDone: (result: Suspended) => void }) {
   const [error, setError] = useState("");
   // What people in a story call the reader. Each story can change it.
   const [hero, setHero] = usePref<string>("name", "");
+  const [gender, setGender] = usePref<Gender | "">("gender", "");
+  const [taste, setTaste] = usePref<Taste | "">("taste", "");
   useEffect(() => {
     void (async () => {
       const s = await session();
@@ -56,6 +61,7 @@ export function Join({ onDone }: { onDone: (result: Suspended) => void }) {
     })();
   }, []);
   const all = agreed.length === papers.length;
+  const chosen = !!hero.trim() && !!gender && !!taste;
   const told = adult(birth) && (account !== "new" || fine(nickname));
   const at = asks.indexOf(step);
   const place: [number, number] = [at + 1, asks.length];
@@ -213,19 +219,19 @@ export function Join({ onDone }: { onDone: (result: Suspended) => void }) {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (told && all && hero.trim() && !busy) void join();
+        if (told && all && chosen && !busy) void join();
       }}
     >
       <Ask
         step={place}
         title={
           <>
-            이야기 속 주인공 이름을
+            이야기 속 주인공을
             <br />
             정해 주세요
           </>
         }
-        note="상대가 이 이름으로 불러요. 작품마다 바꿀 수 있어요."
+        note="이름과 성별은 작품마다 바꿀 수 있어요."
         onBack={back}
         foot={
           <>
@@ -237,28 +243,53 @@ export function Join({ onDone }: { onDone: (result: Suspended) => void }) {
                 {error}
               </p>
             )}
-            <button className={main} disabled={busy || !told || !hero.trim()}>
+            <button className={main} disabled={busy || !told || !chosen}>
               시작하기
             </button>
           </>
         }
       >
-        <input
-          name="hero"
-          aria-label="주인공 이름"
-          autoComplete="off"
-          autoFocus
-          maxLength={12}
-          placeholder="주인공 이름 (12자까지)"
-          value={hero}
-          onChange={(e) => setHero(e.target.value.replace(/[|[\]{}]/g, ""))}
-          className={box}
-        />
-        {hero.trim() && (
-          <p className="mt-6 text-balance text-center font-serif text-[20px] text-[#FFDBE7]">
-            “{hero.trim()}, 기다리고 있었어요.”
-          </p>
-        )}
+        <div className="flex flex-col gap-6">
+          <Field
+            label="이름"
+            note={
+              hero.trim()
+                ? `“${hero.trim()}, 기다리고 있었어요.”`
+                : "상대가 이 이름으로 불러요."
+            }
+          >
+            <input
+              name="hero"
+              aria-label="주인공 이름"
+              autoComplete="off"
+              autoFocus
+              maxLength={12}
+              placeholder="주인공 이름 (12자까지)"
+              value={hero}
+              onChange={(e) => setHero(e.target.value.replace(/[|[\]{}]/g, ""))}
+              className={box}
+            />
+          </Field>
+          <Field label="성별" note="상대가 말과 호칭을 맞추는 데 써요.">
+            <Pick
+              label="성별"
+              options={genders}
+              value={gender}
+              onChange={setGender}
+            />
+          </Field>
+          <Field
+            label="좋아하는 이야기"
+            note="홈에서 취향에 맞는 작품을 먼저 보여 드려요."
+          >
+            <Pick
+              label="좋아하는 이야기"
+              options={tastes}
+              value={taste}
+              onChange={setTaste}
+            />
+          </Field>
+        </div>
       </Ask>
     </form>
   );

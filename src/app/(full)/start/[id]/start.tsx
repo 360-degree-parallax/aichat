@@ -7,6 +7,7 @@ import type { Account } from "../../../(reader)/frame";
 import { State, type Work } from "../../../(reader)/cards";
 import { useLoad, usePref } from "../../../session";
 import { toneOf } from "../../../../lib/tone";
+import { genders, type Gender } from "../../../../lib/taste";
 import { Art, light, Plate } from "../../../mood";
 import { Icon } from "../../../studio/ui";
 
@@ -29,6 +30,7 @@ export function Start({ id, start: wanted }: { id: string; start: number }) {
   const intro = useLoad<Intro>("works/intro?id=" + id);
   const account = useLoad<Account>("account");
   const [last, setLast] = usePref<string>("name", "");
+  const [gender, setGender] = usePref<Gender | "">("gender", "");
   const [typed, setTyped] = useState<string | null>(null);
   const [persona, setPersona] = useState<string | null>(null);
   const [place, setPlace] = useState<number | null>(null);
@@ -74,7 +76,9 @@ export function Start({ id, start: wanted }: { id: string; start: number }) {
         version: intro.data!.version,
         start,
         ...(work.tiers ? { tier } : {}),
-        ...(persona ? { personaId: persona } : { name: name.trim() }),
+        ...(persona
+          ? { personaId: persona }
+          : { name: name.trim(), ...(gender ? { gender } : {}) }),
       });
       if (!persona) setLast(name.trim());
       router.replace("/play/" + room.id);
@@ -90,7 +94,7 @@ export function Start({ id, start: wanted }: { id: string; start: number }) {
     "block pb-5 font-[family-name:var(--hand)] text-[32px] leading-[1.25] text-[var(--high)]";
   const box = (on: boolean) =>
     "min-h-12 min-w-0 rounded-xl border px-3 py-2 text-[14px] font-semibold leading-[1.35] " +
-    (on ? "border-white bg-white text-[#18181B]" : "border-white/60");
+    (on ? "border-[#FF5C9A] bg-[#DC397D]/45 text-white" : "border-white/60");
   return (
     <form
       className="night fixed inset-0 mx-auto max-w-[520px] overflow-hidden"
@@ -154,6 +158,26 @@ export function Start({ id, start: wanted }: { id: string; start: number }) {
                     }}
                     className="h-12 min-w-0 flex-1 bg-transparent text-[18px] outline-none! placeholder:text-[16px] placeholder:text-[#D4D4D8]!"
                   />
+                </div>
+              </div>
+            )}
+            {now === "name" && !persona && (
+              <div role="group" aria-labelledby="gender">
+                <p id="gender" className="pb-2.5 text-[15px] font-bold">
+                  성별
+                </p>
+                <div className="grid grid-cols-3 gap-2.5">
+                  {genders.map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      aria-pressed={g === gender}
+                      onClick={() => setGender(g)}
+                      className={box(g === gender)}
+                    >
+                      {g}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
