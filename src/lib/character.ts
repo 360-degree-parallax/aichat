@@ -36,7 +36,11 @@ const legacyBook = z
   );
 export const lorebook = legacyBook
   .max(50)
-  .refine((items) => items.every((e) => e.keywords.length <= 10));
+  .refine((items) =>
+    items.every(
+      (e) => e.keywords.length <= 10 && Array.from(e.content).length <= 500,
+    ),
+  );
 export type Lore = z.infer<typeof lorebook>;
 const delta = z.int().min(-10).max(10).default(0);
 const rule = z.strictObject({

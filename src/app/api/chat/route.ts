@@ -21,6 +21,7 @@ export const runtime = "nodejs";
 const status = (code: number) => new Response(null, { status: code });
 const input = z
   .object({
+    expectedPrice: z.int().nonnegative().optional(),
     requestId: z.uuid(),
     chatId: z.uuid().optional(),
     expectedHead: z.uuid().nullable().optional(),
@@ -59,6 +60,7 @@ export async function GET(req: Request) {
     );
     return Response.json(
       {
+        turnPrice: turnPrice(),
         room: r,
         ...(r.story ? { reader: readStory(r, rows, mode.data) } : {}),
         scene: scene(r.visuals, current(r, rows).mood, rows),
@@ -124,6 +126,11 @@ export async function POST(req: Request) {
       return status(409);
     const account = await wallet(tx, user);
     const price = turnPrice();
+    if (
+      parsed.data.expectedPrice !== undefined &&
+      parsed.data.expectedPrice !== price
+    )
+      return status(409);
     if (account.available < price) return status(402);
     const accepted =
       await tx.execute(sql`insert into generation_logs(owner_id,request_id,model,status,credits)
@@ -136,7 +143,7 @@ export async function POST(req: Request) {
         sql`update wallets set held=held+${price} where owner_id=${user}`,
       );
     await tx.execute(
-      sql`insert into chat_turns(owner_id,chat_id,request_id,parent_id,question,model) values(${user},${r.id},${requestId},${parent},${text},${model})`,
+      sql`insert into chat_turns(owner_id,summary_every,chat_id,request_id,parent_id,question,model) values(${user},${r.summary_every},${r.id},${requestId},${parent},${text},${model})`,
     );
     const [secret] =
       r.opening || r.character_id
@@ -144,7 +151,7 @@ export async function POST(req: Request) {
             sql`select prompt,lorebook,events,cast_data from chat_secrets where chat_id=${r.id}`,
           )
         : [];
-    return { r, rows, text, secret };
+    return { r, rows, text, secret, price };
   });
   if (job instanceof Response) return job;
   const { r, rows, text } = job;
@@ -223,6 +230,18 @@ export async function POST(req: Request) {
       await tx.execute(
         sql`update chats set head=${requestId} where id=${r.id} and owner_id=${user}`,
       );
+      // Include the newly completed answer at its own boundary, not one turn later.
+      rows.push({
+        request_id: requestId,
+        parent_id: rows.at(-1)?.request_id ?? null,
+        question: text,
+        answer: answer!,
+        levels: {},
+        choices,
+        summary_every: r.summary_every,
+        relation: prepared!.data.relationship,
+        active_lore: r.opening ? [] : prepared!.data.lore.map((e) => e.key),
+      });
       await enqueue(tx, r.id, rows);
       return true;
     });
@@ -300,6 +319,7 @@ export async function POST(req: Request) {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "no-store",
+      "X-Turn-Credits": String(job.price),
       "X-Chat-Id": r.id,
       "X-Turn-Id": requestId,
     },

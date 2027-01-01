@@ -1,4 +1,5 @@
 "use client";
+import { intervals, defaultInterval } from "../lib/cadence";
 import { createClient } from "@supabase/supabase-js";
 import { useEffect, useState, useRef } from "react";
 type Message = { role: "user" | "assistant"; content: string };
@@ -18,6 +19,9 @@ async function headers() {
   };
 }
 export default function Page() {
+  const [chatId, setChatId] = useState("");
+  const [interval, setIntervalTurns] = useState<number>(defaultInterval);
+  const [price, setPrice] = useState(0);
   const [mode, setMode] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
@@ -32,6 +36,9 @@ export default function Page() {
         if (!r.ok) throw Error();
         const data = await r.json();
         if (current) {
+          setChatId(data.room.id);
+          setIntervalTurns(data.room.summary_every);
+          setPrice(data.turnPrice);
           setMode(data.mode);
           setMessages(data.messages);
         }
@@ -50,6 +57,25 @@ export default function Page() {
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
   }, [messages]);
+  async function changeInterval(summaryEvery: number) {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/chats", {
+        method: "PATCH",
+        headers: await headers(),
+        body: JSON.stringify({ chatId, summaryEvery }),
+      });
+      if (!res.ok) throw Error();
+      setIntervalTurns(summaryEvery);
+    } catch {
+      setError(
+        "요약 주기를 저장하지 못했어요. 응답이 끝나면 다시 시도해 주세요.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (!text.trim() || busy || !mode) return;
@@ -62,7 +88,12 @@ export default function Page() {
       const r = await fetch("/api/chat", {
         method: "POST",
         headers: await headers(),
-        body: JSON.stringify({ text, requestId: crypto.randomUUID() }),
+        body: JSON.stringify({
+          chatId,
+          expectedPrice: price,
+          text,
+          requestId: crypto.randomUUID(),
+        }),
       });
       if (!r.ok || !r.body) throw Error(String(r.status));
       const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -77,9 +108,13 @@ export default function Page() {
       setText(text);
       setMessages(messages);
       setError(
-        err instanceof Error && err.message === "429"
-          ? "진행 중인 요청 또는 하루 100회 제한을 확인하세요."
-          : "응답 실패 · 연결과 모델 설정을 확인하세요.",
+        err instanceof Error && err.message === "402"
+          ? "사용 가능한 크레딧이 부족합니다."
+          : err instanceof Error && err.message === "409"
+            ? "요금이나 방 상태가 바뀌었습니다. 새로고침 후 다시 시도해 주세요."
+            : err instanceof Error && err.message === "429"
+              ? "진행 중인 요청 또는 하루 100회 제한을 확인하세요."
+              : "응답 실패 · 연결과 모델 설정을 확인하세요.",
       );
     } finally {
       setBusy(false);
@@ -92,6 +127,28 @@ export default function Page() {
         <a href="/login">계정</a>
         <small>{mode || "연결 대기"}</small>
       </header>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 text-sm">
+        <label>
+          기억 요약{" "}
+          <select
+            className="rounded bg-white px-2 py-1 text-slate-900"
+            value={interval}
+            disabled={busy || !chatId}
+            onChange={(e) => changeInterval(Number(e.target.value))}
+          >
+            {intervals.map((n) => (
+              <option key={n} value={n}>
+                {n}턴마다
+              </option>
+            ))}
+          </select>
+        </label>
+        {mode && (
+          <span>
+            {price ? "답변당 " + price + "크레딧 · 요약 포함" : "무료"}
+          </span>
+        )}
+      </div>
       <section className="flex-1 overflow-auto py-6" aria-label="대화">
         <div className="scene">
           <small>EP. 01　/　23:47</small>

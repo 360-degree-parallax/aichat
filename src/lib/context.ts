@@ -90,7 +90,9 @@ export async function context(
   const caching = live() && process.env.CLAUDE_CACHE !== "off";
   const blocks = cover(rows);
   const story = blocks.map((b) => b.value.summary).slice(-12);
-  const recent = rows.slice(blocks.at(-1)?.end ?? 0).slice(-12);
+  const recent = rows
+    .slice(blocks.at(-1)?.end ?? 0)
+    .slice(-Math.max(12, room.summary_every ?? 10));
   const retrieval = await searchFacts(room.id, rows, text, signal);
   const facts = retrieval.hits.map((hit) => hit.fact);
   const data = typeof privateData === "object" ? privateData : undefined;

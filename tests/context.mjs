@@ -337,3 +337,41 @@ test("B plan isolates the prompt prefix and selects only relevant lore, event an
   assert.equal(input.lore[0].content, "암호");
   assert.deepEqual(input.supporting, [privateData.cast_data[1]]);
 });
+
+test("mixed intervals preserve earlier endpoints and merge three children per level", async () => {
+  const { plan } = await import("../src/lib/hierarchy.ts");
+  const turns = [8, 5, 20, 10, 5, 5, 5, 5, 5].flatMap((summary_every) =>
+    Array.from({ length: summary_every }, () => ({ ...row(), summary_every })),
+  );
+  const levels = plan(turns);
+  assert.deepEqual(
+    levels[0].map((b) => b.end + 1),
+    [8, 13, 33, 43, 48, 53, 58, 63, 68],
+  );
+  assert.deepEqual(levels[2][0].children, [32, 52, 67]);
+  levels.forEach((blocks, i) =>
+    blocks.forEach(
+      (b) => (turns[b.end].levels[i + 1] = { summary: "ok", facts: [] }),
+    ),
+  );
+  assert.deepEqual(
+    cover(turns).map((b) => [b.level, b.start, b.end]),
+    [[3, 1, 68]],
+  );
+  assert.deepEqual(
+    cover(turns.slice(0, 34)).map((b) => b.end),
+    [33],
+  );
+});
+test("new lore content is limited to 500 code points without truncating old cards", async () => {
+  const { profile, legacyProfile } = await import("../src/lib/character.ts");
+  const card = {
+    name: "윤",
+    description: "설명",
+    lorebook: [{ key: "문", keywords: ["문"], content: "🌙".repeat(500) }],
+  };
+  assert.ok(profile.safeParse(card).success);
+  card.lorebook[0].content = "빛".repeat(501);
+  assert.equal(profile.safeParse(card).success, false);
+  assert.equal(legacyProfile.parse(card).lorebook[0].content.length, 501);
+});

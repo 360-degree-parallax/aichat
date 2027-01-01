@@ -1,6 +1,7 @@
 import { personaText } from "../../../lib/persona";
 import { database, owner } from "../../../lib/history";
-import { room, lock } from "../../../lib/rooms";
+import { defaultInterval } from "../../../lib/cadence";
+import { room, lock, summaryEvery } from "../../../lib/rooms";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
 const field = (n: number) =>
@@ -12,12 +13,13 @@ const field = (n: number) =>
 const create = z
   .object({
     title: field(80),
+    summaryEvery: summaryEvery.default(defaultInterval),
     story: z.boolean().default(false),
     character: field(20000).optional(),
     characterId: z.uuid().optional(),
     personaId: z.uuid().optional(),
     persona: field(2000).default(""),
-    pinned: field(2000).default(""),
+    pinned: field(4000).default(""),
   })
   .strict()
   .refine(
@@ -27,8 +29,9 @@ const create = z
 const edit = z
   .object({
     chatId: z.uuid(),
+    summaryEvery: summaryEvery.optional(),
     head: z.uuid().nullable().optional(),
-    pinned: field(2000).optional(),
+    pinned: field(4000).optional(),
   })
   .strict();
 const status = (code: number) => new Response(null, { status: code });
@@ -36,7 +39,7 @@ export async function GET(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
   const chats = await database().execute(
-    sql`select id,opening,story,title,head,is_default from chats where owner_id=${user} order by created_at desc`,
+    sql`select id,summary_every,opening,story,title,head,is_default from chats where owner_id=${user} order by created_at desc`,
   );
   return Response.json({ chats });
 }
@@ -55,8 +58,8 @@ export async function POST(req: Request) {
     return database().transaction(async (tx) => {
       await lock(tx, user);
       const [created] =
-        await tx.execute(sql`insert into chats(owner_id,story,title,character_card,persona,pinned,character_id,character_version,lorebook,initial_relation,relation_rules,visuals)
- select owner_id,${story},${title},concat(profile->>'name',chr(10),profile->>'description'),${persona},${pinned},id,version,profile->'lorebook',profile->'initial',profile->'rules',profile->'visuals'
+        await tx.execute(sql`insert into chats(owner_id,summary_every,story,title,character_card,persona,pinned,character_id,character_version,lorebook,initial_relation,relation_rules,visuals)
+ select owner_id,${data.data.summaryEvery},${story},${title},concat(profile->>'name',chr(10),profile->>'description'),${persona},${pinned},id,version,profile->'lorebook',profile->'initial',profile->'rules',profile->'visuals'
  from characters where id=${characterId} and owner_id=${user} returning id,character_version`);
       if (created)
         await tx.execute(
@@ -66,7 +69,7 @@ export async function POST(req: Request) {
     });
   }
   const [r] = await database().execute(
-    sql`insert into chats(owner_id,story,title,character_card,persona,pinned) values(${user},${story},${title},${character},${persona},${pinned}) returning id`,
+    sql`insert into chats(owner_id,summary_every,story,title,character_card,persona,pinned) values(${user},${data.data.summaryEvery},${story},${title},${character},${persona},${pinned}) returning id`,
   );
   return Response.json(r, { status: 201 });
 }
@@ -94,7 +97,12 @@ async function modify(req: Request) {
       );
       return status(204);
     }
-    if (head === undefined && pinned === undefined) return status(400);
+    if (
+      data.data.summaryEvery === undefined &&
+      head === undefined &&
+      pinned === undefined
+    )
+      return status(400);
     if (
       head &&
       !(
@@ -105,7 +113,7 @@ async function modify(req: Request) {
     )
       return status(404);
     await tx.execute(
-      sql`update chats set head=${head === undefined ? r.head : head},pinned=${pinned ?? r.pinned} where id=${chatId} and owner_id=${user}`,
+      sql`update chats set summary_every=${data.data.summaryEvery ?? r.summary_every},head=${head === undefined ? r.head : head},pinned=${pinned ?? r.pinned} where id=${chatId} and owner_id=${user}`,
     );
     return status(204);
   });

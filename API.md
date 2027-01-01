@@ -1,6 +1,6 @@
 # LUCID 프론트엔드 연동 명세
 
-기준 마이그레이션은 [20260113000000_prompt_budget.sql](supabase/migrations/20260113000000_prompt_budget.sql)이다. 기존 로컬 DB에는 누락된 마이그레이션을 순서대로 적용한다. 예시 데이터와 모델 설정은 [README](README.md)에 있다.
+기준 마이그레이션은 [20260114000000_cadence.sql](supabase/migrations/20260114000000_cadence.sql)이다. 기존 로컬 DB에는 누락된 마이그레이션을 순서대로 적용한다. 예시 데이터와 모델 설정은 [README](README.md)에 있다.
 
 ## 공통 규약
 
@@ -13,11 +13,11 @@
 | 요청 | 입력 | 성공 응답 |
 |---|---|---|
 | GET /chats | 없음 | chats 배열. id, title, story, opening, head, is_default |
-| POST /chats | title, character 또는 characterId, story?, persona 또는 personaId 선택, pinned? | 201 id, 캐릭터 방은 character_version 포함 |
-| PATCH /chats | chatId, head 또는 pinned 중 하나 이상 | 204. head=null은 시작점 |
+| POST /chats | title, character 또는 characterId, story?, summaryEvery?, persona 또는 personaId 선택, pinned? | 201 id, 캐릭터 방은 character_version 포함 |
+| PATCH /chats | chatId, head, pinned, summaryEvery 중 하나 이상 | 204. head=null은 시작점 |
 | DELETE /chats | chatId | 204. 생성 중이면 409 |
 | GET /chat | chatId?, mode? (novel 기본, vn 선택) | room, relationship, scene, activeLore, turns, messages, memory, mode. 스토리 방에는 reader 추가 |
-| POST /chat | requestId, chatId?, expectedHead?, text 또는 regenerate=true 또는 choice | UTF-8 텍스트 스트림. X-Chat-Id와 X-Turn-Id 헤더 |
+| POST /chat | requestId, chatId?, expectedHead?, expectedPrice?, text 또는 regenerate=true 또는 choice | UTF-8 텍스트 스트림. X-Chat-Id와 X-Turn-Id 헤더 |
 | GET /relationships | chatId | head, relationship, history |
 | PATCH /relationships | chatId, expectedHead, changes | head, relationship. 후속 턴이 있는 지점은 수정 불가 |
 | POST /memories | chatId, action=search, text 또는 chatId, action=index | search는 head, mode, hits. index는 head, indexed |
@@ -73,7 +73,7 @@ async function sendTurn(token: string, chatId: string, head: string | null,
 | POST /works | title 필수, 나머지는 [초안 스키마](src/lib/studio.ts) 참조 | 201 id, version, draft, published |
 | PATCH /works | id, version, action과 작업별 필드 | id, version, published |
 | DELETE /works | id, version | 204. 먼저 withdraw 필요 |
-| POST /works/play | id, version, preview?, start?, personaId? | 201 방 id, opening |
+| POST /works/play | id, version, preview?, start?, personaId?, summaryEvery? | 201 방 id, opening |
 | GET /library | 없음 | sessions, following. sessions의 id는 chatId |
 
 save는 draft 전체, publish는 summary와 rightsConfirmed=true, rollback은 edition을 보낸다. withdraw에는 추가 필드가 없다. preview=true는 작가의 초안 version, 일반 입장은 공개 카드의 version을 쓴다. start는 0부터 시작한다. secretPrompt는 모델에 전송되며 생성문에 반영될 수 있다. world와 cast는 독자에게 보인다.
@@ -120,7 +120,14 @@ available은 balance에서 held를 제외한 값이다. 비용 집계의 known_n
 작품 draft와 개인 캐릭터 profile의 world, secretPrompt, style, examples(문자열 최대 10개), 주인공 설명을 합산한다. 작품은 cast[0].description, 개인 캐릭터는 description을 사용한다. 각 값의 양끝 공백을 제거한 뒤 유니코드 코드 포인트로 총 20,000자까지 허용한다. 이름과 공개 소개는 별도다. 작품 상세 GET과 캐릭터 생성·편집 응답의 budget은 used, limit, remaining을 제공한다. 기존 방에는 생성 당시 판본을 유지한다.
 
 - 작품은 조연 최대 20명(각 3,000자), prologue 5,000자, starts 10개(각 scene 3,000자)를 별도로 저장한다. 최근 두 턴과 현재 입력에 이름이 등장한 조연 중 등록 순서로 최대 3명의 설명을 넣는다.
-- lorebook은 최대 50개다. key는 고유하고 keywords는 1~10개(각 50자), content는 1,000자까지다. 기존 한도 초과 개인 카드에서 다른 필드만 변경할 때는 changes에서 lorebook을 생략한다. 교체 시 새 한도가 적용된다.
+- lorebook은 최대 50개다. key는 고유하고 keywords는 1~10개(각 50자), content는 500자까지다. 기존 한도 초과 개인 카드에서 다른 필드만 변경할 때는 changes에서 lorebook을 생략한다. 교체 시 새 한도가 적용된다.
 - 현재 입력과 이전 두 턴의 질문·응답에서 키워드를 찾는다. require가 있으면 같은 턴에서 보조 키워드 하나 이상도 일치해야 한다. 현재 입력이 exclude에 해당하면 제외한다. hold(0~5)는 이전 검색 범위를 최장 5턴으로 확장한다. 조건을 통과한 상위 3개를 선택한 뒤 약 1,500토큰을 초과하면 낮은 순위부터 뺀다. 전체 입력 한도에 따라 더 줄어들 수 있다.
 - 작품 events는 같은 조건으로 평가하되 최대 50개, 각 3,000자, 최고 우선순위 한 건을 별도로 적용한다. POST /api/lorebook은 소유자만 호출한다. history는 오래된 순서로 question과 answer를 담은 최대 5개 턴이다. 반환값 entries와 event는 전체 대화 예산 적용 전의 후보이다. 실제 모델 모드에서 긴 항목의 미리보기는 Anthropic 토큰 계산 API를 사용할 수 있다.
-- persona, pinned, 저장형 페르소나 설명과 사용자 입력은 각각 2,000자다. 계정당 페르소나 30개를 초과하는 신규 생성은 409다. 기존 데이터는 보존한다.
+- persona, 저장형 페르소나 설명과 사용자 입력은 각각 2,000자다. 유저노트 pinned는 4,000자다. 계정당 페르소나 30개를 초과하는 신규 생성은 409다. 기존 데이터는 보존한다.
+
+## 턴 요금과 기억 요약
+
+- GET /chat의 turnPrice는 다음 답변의 크레딧 가격이다. 전송할 때 expectedPrice에 이 값을 넣는다. 서버 가격과 다르면 409로 차감 없이 거절한다. 성공 스트림의 X-Turn-Credits는 예약액이며 최종 차감은 GET /wallet의 ledger에서 request_id로 확인한다.
+- 선택지, 직접 입력, 재생성은 각각 답변 저장 성공 시 1턴이다. 되감기, 읽기, 요약 주기 변경, 감정 판정 및 기억 요약에는 추가 차감이 없다. 모의 모드는 무료다.
+- POST /chats, POST /works/play에서 summaryEvery에 5, 10, 20 중 하나를 넣는다. 생략하면 10이다. GET /chat은 room.summary_every로, GET /chats는 각 방의 summary_every로 반환한다. PATCH /chats에 chatId와 summaryEvery를 보내 변경한다. 이미 진행 중인 생성이 있으면 409다.
+- 변경 후 첫 답변부터 새 주기를 적용한다. 예를 들어 요약되지 않은 7턴이 있을 때 5턴으로 줄이면 다음 답변까지 8턴을 한 번에 묶는다. 이전 구간은 다시 요약하지 않는다. 원문은 전체 토큰 예산에 따라 먼저 줄어들 수 있다.

@@ -72,17 +72,16 @@ test("rooms, 80-turn recall, alternate histories and erasure", async () => {
   assert.deepEqual(
     state.memory.map((m) => [m.level, m.fromTurn, m.toTurn]),
     [
-      [3, 1, 72],
-      [1, 73, 80],
+      [2, 1, 30],
+      [2, 31, 60],
+      [1, 61, 70],
+      [1, 71, 80],
     ],
   );
   await change(state.turns[31].request_id);
   assert.deepEqual(
     (await read()).memory.map((m) => [m.level, m.fromTurn, m.toTurn]),
-    [
-      [2, 1, 24],
-      [1, 25, 32],
-    ],
+    [[2, 1, 30]],
   );
   const query = { action: "search", chatId, text: "생일" };
   const recall = async () => (await call("memories", "POST", query)).json();

@@ -1,9 +1,12 @@
+import { summaryEvery } from "../../../../lib/rooms";
+import { defaultInterval } from "../../../../lib/cadence";
 import { personaText } from "../../../../lib/persona";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { owner, database } from "../../../../lib/history";
 import { identity, problems, status, type Draft } from "../../../../lib/studio";
 const input = identity.extend({
+  summaryEvery: summaryEvery.default(defaultInterval),
   personaId: z.uuid().optional(),
   preview: z.boolean().default(false),
   start: z.int().min(0).max(9).default(0),
@@ -48,7 +51,7 @@ export async function POST(req: Request) {
         scene: scenario.scene,
       });
     const [chat] = await tx.execute(
-      sql`insert into chats(owner_id,persona,title,story,character_card,opening) values(${user},${persona},${d.title},true,${card},${JSON.stringify(opening)}::jsonb) returning id,opening`,
+      sql`insert into chats(owner_id,summary_every,persona,title,story,character_card,opening) values(${user},${parsed.data.summaryEvery},${persona},${d.title},true,${card},${JSON.stringify(opening)}::jsonb) returning id,opening`,
     );
 
     await tx.execute(
