@@ -132,3 +132,7 @@ Claude 캐시 지점은 최대 4개이며 현재 턴의 동적 입력을 포함�
 ## 27차 백업과 정합성
 
 백업 키와 Docker 권한은 별도 작업 환경에만 둔다. 원본 DB는 읽기 전용으로 다루고 격리 복구 및 원본 대조 후 검증 표시를 남긴다. 결제·대화 스키마 변경 시 scripts/release-check.sql과 tests/recovery.mjs를 함께 검토한다. 복구 후 외부 거래 대조 전까지 결제 워커를 중지한다. RECOVERY.md를 참고한다.
+
+## 28차 부하 테스트
+
+PERFORMANCE.md 기준으로 빈 로컬 lucid_load_* DB에서만 부하를 재현한다. 실결제와 외부 AI를 사용하지 않는다. 예산은 KST 일별 합계와 원장을 한 트랜잭션에서 유지하고 변경 시 budget_drift를 확인한다. DB_POOL_MAX는 프로세스별로 산정한다.

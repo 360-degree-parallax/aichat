@@ -7,8 +7,11 @@ let client: ReturnType<typeof postgres> | undefined;
 export function database() {
   const url = process.env.DATABASE_URL;
   if (!url) throw Error("Run npm run local");
+  const max = Number(process.env.DB_POOL_MAX ?? 3);
+  if (!Number.isInteger(max) || max < 1 || max > 20)
+    throw Error("Invalid DB_POOL_MAX");
   client ??= postgres(url, {
-    max: 3,
+    max,
     prepare: false,
     idle_timeout: 10,
     onnotice: () => {},
