@@ -134,7 +134,7 @@ async function handlePOST(req: Request) {
     );
 
     await tx.execute(
-      sql`insert into chat_secrets(chat_id,prompt,lorebook,events,cast_data,settings) values(${chat.id},${JSON.stringify({ plot: d.plot, secretPrompt: fill(d.secretPrompt), style: fill(d.style), examples: d.examples, world: fill(d.world), lead: cast[0] })},${conditional(d.lorebook)}::jsonb,${conditional(d.events)}::jsonb,${JSON.stringify(cast)}::jsonb,${JSON.stringify(d.stats || d.ai || d.emotions?.length ? settings : {})}::jsonb)`,
+      sql`insert into chat_secrets(chat_id,prompt,lorebook,events,cast_data,settings) values(${chat.id},${JSON.stringify({ genre: d.plot ? d.genre : undefined, plot: d.plot, secretPrompt: fill(d.secretPrompt), style: fill(d.style), examples: d.examples, world: fill(d.world), lead: cast[0] })},${conditional(d.lorebook)}::jsonb,${conditional(d.events)}::jsonb,${JSON.stringify(cast)}::jsonb,${JSON.stringify(d.stats || d.ai || d.emotions?.length ? settings : {})}::jsonb)`,
     );
     return Response.json({ ...chat, opening: shown(opening) }, { status: 201 });
   });

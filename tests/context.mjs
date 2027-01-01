@@ -40,6 +40,8 @@ test("Claude structured decision: clamp, reject invalid changes, honor author ru
   const stub = t.mock.method(globalThis, "fetch", async (_, options) => {
     const body = JSON.parse(options.body);
     const input = reply ?? {
+      cues: ["emotion=안도", "purpose=접근", "purpose=위조"],
+      actionId: 1,
       affinity: delta,
       trust: -2,
       status: null,
@@ -65,7 +67,20 @@ test("Claude structured decision: clamp, reject invalid changes, honor author ru
       usage: { input_tokens: 10, output_tokens: 8 },
     });
   });
-  const first = await judge(room, [], "안녕", signal);
+  const first = await judge(
+    room,
+    [],
+    "안녕",
+    signal,
+    undefined,
+    "",
+    [{ id: 1, intent: "인사" }],
+    undefined,
+    "만남",
+  );
+  assert.equal(stub.mock.callCount(), 1);
+  assert.deepEqual(first.cues, { emotion: ["안도"], purpose: ["접근"] });
+  assert.equal(first.actionId, 1);
   assert.deepEqual(first.relationship, {
     ...relation,
     affinity: 100,
@@ -103,7 +118,7 @@ test("Claude structured decision: clamp, reject invalid changes, honor author ru
       signal,
       undefined,
       "",
-      { actions: [{ id: 1, intent: "문 열기" }], denied },
+      { actions: [{ id: 1, intent: "문 열기" }], denied, sceneGoal: "탐색" },
       { hp: 50 },
     );
   reply = {
@@ -113,12 +128,14 @@ test("Claude structured decision: clamp, reject invalid changes, honor author ru
     mood: "안도",
     actionId: 1,
     changes: [{ id: "hp", delta: -5, value: null }],
+    cues: ["purpose=탐색"],
   };
   const both = await settle();
   assert.equal(both.log.source, "claude");
   assert.equal(both.values.hp, 45);
   assert.equal(both.relationship.trust, relation.trust + 1);
   assert.equal(both.actionId, 1);
+  assert.deepEqual(both.cues, { purpose: ["탐색"] });
   reply = { ...reply, actionId: 9 };
   assert.equal((await settle()).actionId, undefined);
   // A secret in the verdict changes nothing.
@@ -571,5 +588,77 @@ test("directed prompts preserve pinned rules and retrieve relevant cards across 
     assert.match(JSON.stringify((await build("안녕")).system), /푸른 숲/);
   } finally {
     delete process.env.PROMPT_COMPACT;
+  }
+});
+
+test("directed FEVER style is fixed, output budget honors explicit limits", async () => {
+  const { outputLimit } = await import("../src/lib/context.ts");
+  const prior = process.env.CHAT_OUTPUT_TOKENS;
+  try {
+    delete process.env.CHAT_OUTPUT_TOKENS;
+    assert.equal(outputLimit(true), 2048);
+    assert.equal(outputLimit(false), 1024);
+    process.env.CHAT_OUTPUT_TOKENS = "777";
+    assert.equal(outputLimit(true), 777);
+    process.env.CHAT_MODE = "mock";
+    const build = (guide) =>
+      context(
+        { ...room, story: true },
+        [],
+        "안녕",
+        relation,
+        signal,
+        undefined,
+        undefined,
+        "",
+        guide,
+      );
+    assert.match(
+      (await build("장면")).system[0].content,
+      /FEVER 기본 문체 v1\.2[\s\S]+서술 70~80%[\s\S]+공개 설정[\s\S]+행동의 여지/,
+    );
+    assert.doesNotMatch((await build()).system[0].content, /FEVER 기본 문체/);
+  } finally {
+    if (prior === undefined) delete process.env.CHAT_OUTPUT_TOKENS;
+    else process.env.CHAT_OUTPUT_TOKENS = prior;
+  }
+});
+
+test("65 keeps turn material out of the fixed prefix and removes its hint when absent", async () => {
+  const prior = process.env.CHAT_MODE;
+  process.env.CHAT_MODE = "mock";
+  try {
+    const build = (refs) =>
+      context(
+        room,
+        [],
+        "안녕",
+        relation,
+        signal,
+        undefined,
+        undefined,
+        "",
+        "장면",
+        undefined,
+        refs,
+        undefined,
+        new Map([["이번 장면 자료", "turn"]]),
+        65,
+      );
+    const full = await build(["문체 자료", "이번 장면 자료"]);
+    const plain = await build(["문체 자료"]);
+    assert.equal(full.system[0].content, plain.system[0].content);
+    assert.equal(full.metrics.referenceCount, 2);
+    assert.match(
+      full.system.map((b) => b.content).join(""),
+      /turn은 이번 턴에만.*"role":"turn"/,
+    );
+    assert.doesNotMatch(
+      JSON.stringify(plain.system),
+      /turn은 이번 턴에만|이번 장면 자료/,
+    );
+  } finally {
+    if (prior === undefined) delete process.env.CHAT_MODE;
+    else process.env.CHAT_MODE = prior;
   }
 });

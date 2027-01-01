@@ -1,3 +1,4 @@
+import { agency, feedback, premature } from "./prose";
 import { z } from "zod";
 import type { Relation } from "./character";
 import { normalize } from "./minds";
@@ -19,6 +20,7 @@ const trigger = z.union([
   z.strictObject({ action: key }),
 ]);
 export const quality = z.strictObject({
+  minRelationshipTurns: z.int().min(0).max(1000).optional(),
   maxStep: z.int().min(0).max(100).optional(),
   anchors: z
     .array(z.strictObject({ fact: line(120), contradictions: banned }))
@@ -158,6 +160,8 @@ export function editor(
   people: string[],
   history: Row[],
   phase?: z.infer<typeof tension>,
+  locked: string[] = [],
+  version: import("./stylePolicy").ProseVersion = 65,
 ) {
   const recent = history.slice(-6).map((r) => r.answer ?? "");
   const past = new Set(recent.flatMap(sentences));
@@ -175,6 +179,11 @@ export function editor(
   const contradictions =
     c?.anchors.flatMap((x) => x.contradictions.map(normalize)) ?? [];
   const guide = {
+    구성보정: feedback(
+      history.map((r) => r.answer ?? ""),
+      version,
+    ),
+    "진도유지(고백·재회 제안과 관계 확정 금지)": locked,
     완급: phase ? tempo[phase] : undefined,
     불변: c?.anchors.map((a) => a.fact),
     말투: voices.map((v) => [v.who, v.guide]),
@@ -186,14 +195,27 @@ export function editor(
       if (seen.has(s) || past.has(s)) return "repetition";
       seen.add(s);
     }
+    // Choices can disclose facts too. Match across formatting and line breaks.
+    const all = raw
+      .split(/\r?\n/)
+      .map((l) =>
+        l
+          .trim()
+          .replace(/^\[선택\]\s*/u, "")
+          .replace(/^\[(?:대사|독백)\|[^\]]+\]/u, ""),
+      )
+      .join("");
+    if (contradictions.length) {
+      const joined = normalize(all);
+      if (contradictions.some((x) => joined.includes(x))) return "continuity";
+    }
     for (const line of lines(raw)) {
-      const n = normalize(line);
-      if (contradictions.some((x) => n.includes(x))) return "continuity";
+      if (agency(line)) return "agency";
+      if (premature(line, locked)) return "pace";
+
       const tag = /^\[(대사|독백)\|([^\]]+)\]/u.exec(line);
       if (tag) {
         const who = tag[2].trim();
-        if (/^(?:유저|사용자|플레이어|user|player|you|너|당신)$/iu.test(who))
-          return "agency";
         const said = normalize(line.slice(tag[0].length));
         if (
           voices
@@ -203,12 +225,6 @@ export function editor(
           return "voice";
         continue;
       }
-      if (
-        /^(?:유저는|사용자는|플레이어는|당신은|너는)(?:결국|이미|이내|조용히|마침내)?(?:고백했다|결심했다|사랑에빠졌다|키스했다|대답했다|거절했다|승낙했다|동의했다|두려움을느꼈다)/u.test(
-          n,
-        )
-      )
-        return "agency";
     }
   }
   return { guide, violation };

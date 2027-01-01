@@ -181,6 +181,7 @@ export function direct(
   seed = "preview",
   relation?: History["relation"],
   tracked?: Tracked,
+  version: import("./stylePolicy").ProseVersion = 65,
 ) {
   // A turn is decided by the values the reader could see before it.
   let values: Values = tracked?.initial ?? {};
@@ -336,7 +337,7 @@ export function direct(
     }
     const result = state?.act(current.id, row.question, row.action_id);
     if (result?.status === "blocked") continue;
-    if (p.romance && !result?.failed)
+    if (!result?.failed)
       contacts.set(current.speaker, (contacts.get(current.speaker) ?? 0) + 1);
     if (hold(result)) continue;
     resolveAction(result, rel);
@@ -428,7 +429,7 @@ export function direct(
   // Labels are shared across rows. Preserve field boundaries and check
   // every string against the same disclosure policy as the full projection.
   const bond = bonds.get(current.speaker);
-  const recent = rows.slice(-6).filter((r, i, tail) => {
+  const recent = rows.slice(-10).filter((r, i, tail) => {
     const at = rows.length - tail.length + i;
     return (
       (!mind ||
@@ -438,11 +439,25 @@ export function direct(
       !denied?.(r.answer ?? "")
     );
   });
+  // Explicit romance commands remain authoritative, including their own minTurns.
+  // Only visibly dating couples may narrate an established scripted relationship.
+  const projected = love.project(people);
+  const scripted = (who: string) =>
+    p.romance?.some(
+      (r) => r.who === who && (r.kind === "confess" || r.kind === "reconcile"),
+    );
+  const locked = people.filter((who) =>
+    scripted(who)
+      ? !projected.some((row) => row[0] === who && row[1] === "dating")
+      : (contacts.get(who) ?? 0) < (p.quality?.minRelationshipTurns ?? 10),
+  );
   const cut = editor(
     p.quality,
     people,
     recent,
     progress?.free ? undefined : current.tension,
+    locked,
+    version,
   );
   const hints = threads?.view(people, index);
 
@@ -464,9 +479,7 @@ export function direct(
             : "-",
         ];
       }),
-      "연애(상대,상태,비밀,질투대상…)": p.romance
-        ? love.project(people)
-        : undefined,
+      "연애(상대,상태,비밀,질투대상…)": p.romance ? projected : undefined,
       문체: p.bible,
       금지: p.avoid,
       목표: progress?.free || progress?.ending ? undefined : current.goal,
@@ -648,6 +661,8 @@ export function direct(
   );
   return {
     qualityCheck: cut.violation,
+    paceLocked: locked.includes(current.speaker),
+    scriptedLove: !!scripted(current.speaker),
     threadAudit: threads?.audit(),
     ensemble: group,
     participants: group?.map((v) => ({

@@ -48,12 +48,17 @@ const clean = (s: string) =>
 const has = (tags: string[] | undefined, value: string) =>
   !tags?.length || tags.some((t) => clean(t) === clean(value));
 export function selectSamples(
-  pool: Sample[],
+  pool: (Sample & { bonus?: number })[],
   scene: Scene,
   state: Relation,
   text: string,
   recent: string,
   blocked: string[],
+  skip: (text: string) => boolean = () => false,
+  duplicate: (a: string, b: string) => boolean = (a, b) =>
+    clean(a) === clean(b),
+  slots?: Map<string, string>,
+  policy?: import("./stylePolicy").StylePolicy,
 ) {
   const now = clean(text),
     history = clean(recent),
@@ -106,24 +111,36 @@ export function selectSamples(
         ? 2
         : 0);
     if (!rank && s.tags?.length) continue;
-    candidates.push({ text: s.text, score: rank });
+    candidates.push({ text: s.text, score: rank + (s.bonus ?? 0) });
   }
   for (const legacy of [scene.passage, scene.fallback])
     if (legacy) candidates.push({ text: legacy, score: 1 });
   const result: string[] = [];
-  for (const item of candidates.sort((a, b) => b.score - a.score)) {
-    if (result.length === 2) break;
+  const priority = (text: string) => {
+    const role = slots?.get(text);
+    return role === "turn" ? 2 : role === "emotion" ? 1 : 0;
+  };
+  const count =
+    policy?.count ??
+    (slots && Array.from(slots.values()).includes("turn") ? 3 : 2);
+  let used = 0;
+  for (const item of candidates.sort(
+    (a, b) => priority(a.text) - priority(b.text) || b.score - a.score,
+  )) {
+    if (slots && result.some((v) => priority(v) === priority(item.text)))
+      continue;
+    if (result.length === count) break;
     const excerpt = Array.from(item.text).slice(0, 1000).join("");
     if (
+      Array.from(excerpt).length > (policy?.max ?? 1200) ||
       blocked.some((b) => item.text.includes(b)) ||
-      result.some((r) => clean(r) === clean(excerpt))
+      skip(excerpt) ||
+      result.some((r) => duplicate(r, excerpt))
     )
       continue;
-    if (
-      result.length &&
-      Array.from(result[0]).length + Array.from(excerpt).length > 1200
-    )
-      continue;
+    const size = Array.from(excerpt).length;
+    if (used + size > 1200) continue;
+    used += size;
     result.push(excerpt);
   }
   return result;

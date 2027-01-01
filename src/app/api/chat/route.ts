@@ -1,3 +1,11 @@
+import { stylePool } from "../../../lib/stylePool";
+import {
+  rankLibrary,
+  cooldown,
+  similarity,
+  fingerprint,
+} from "../../../lib/curation";
+import { profile as proseProfile } from "../../../lib/prose";
 import { paceRelation } from "../../../lib/quality";
 import { dialogue, permittedSpeech } from "../../../lib/minds";
 import { copies, selectSamples } from "../../../lib/references";
@@ -28,6 +36,7 @@ import {
 } from "../../../lib/rooms";
 import { cover, runJob, enqueue } from "../../../lib/hierarchy";
 import { activePrompts } from "../../../lib/admin";
+import { stylePolicy, activeStyle } from "../../../lib/stylePolicy";
 import { judge, judgeStats } from "../../../lib/judge";
 import { bonds } from "../../../lib/bonds";
 import { affect, diff } from "../../../lib/stats";
@@ -231,6 +240,11 @@ async function handlePOST(req: Request) {
           )
         : [];
     const tier = r.opening?.tier;
+    let curated: Awaited<ReturnType<typeof stylePool>> = {
+      genre: "",
+      pool: [],
+      history: [],
+    };
     let frozenPlot: Plot | undefined;
     let scenePlan: ReturnType<typeof direct> | undefined;
     let blocked: string[] = [];
@@ -240,9 +254,15 @@ async function handlePOST(req: Request) {
       if (!secret || parsed.data.model) return status(400);
       const {
         plot,
+        genre,
         examples = [],
         ...base
-      } = JSON.parse(secret.prompt) as { plot: Plot; examples?: string[] };
+      } = JSON.parse(secret.prompt) as {
+        plot: Plot;
+        genre?: string;
+        examples?: string[];
+      };
+      curated = await stylePool(tx, r, rows, genre);
       samples = [...plot.samples, ...examples.map((text) => ({ text }))];
       library = [
         ...samples.map((s) => s.text),
@@ -258,6 +278,7 @@ async function handlePOST(req: Request) {
         r.id,
         undefined,
         tracked(r, secret.settings as Partial<Settings>),
+        activeStyle(curated.genre),
       );
       if (scenePlan.ended)
         return Response.json({ error: "ended" }, { status: 409 });
@@ -371,6 +392,7 @@ async function handlePOST(req: Request) {
       model,
       scenePlan,
       frozenPlot,
+      curated,
       previousAction,
       blocked,
       samples,
@@ -430,6 +452,9 @@ async function handlePOST(req: Request) {
     const privateInput = scenePlan?.judgeScope?.denied(text)
       ? "[비공개]"
       : text;
+    const sceneGoal = job.curated.pool.length
+      ? scenePlan?.current.goal
+      : undefined;
     const actions = regenerate ? [] : (scenePlan?.actions ?? []);
     const denied = scenePlan?.judgeScope?.denied;
     const measured =
@@ -448,7 +473,7 @@ async function handlePOST(req: Request) {
             relationSlot = await permit("relationship", m, n, 1024);
           },
           rules.relationship,
-          scenePlan && { actions, denied },
+          scenePlan && { actions, denied, sceneGoal },
           values(r, rows),
         )
       : await judge(
@@ -464,6 +489,7 @@ async function handlePOST(req: Request) {
           rules.relationship,
           actions,
           denied,
+          sceneGoal,
         );
     await complete(
       relationSlot,
@@ -487,6 +513,19 @@ async function handlePOST(req: Request) {
               job.frozenPlot.quality.maxStep,
             );
     }
+    if (
+      scenePlan?.paceLocked &&
+      !scenePlan.scriptedLove &&
+      /연인|교제|사귀|재회|약혼|결혼|부부|애인|커플|연애|dating/i.test(
+        decision.relationship.status,
+      )
+    ) {
+      const previous = current(r, personal);
+      decision.relationship = {
+        ...decision.relationship,
+        status: previous.status,
+      };
+    }
     const actionId = regenerate ? job.previousAction : decision.actionId;
     if (
       job.frozenPlot &&
@@ -502,18 +541,13 @@ async function handlePOST(req: Request) {
         r.id,
         decision.relationship,
         tracked(r, settings),
+        activeStyle(job.curated.genre),
       );
       if (actionId && scenePlan.action) usage.actionId = actionId;
       if (scenePlan.story?.free && job.secret) job.secret.events = [];
     }
     // A relationship model cannot independently unlock a gated romance.
-    if (
-      scenePlan &&
-      job.frozenPlot?.romance?.some(
-        (x) =>
-          "minTurns" in x && x.minTurns && x.who === scenePlan!.current.speaker,
-      )
-    ) {
+    if (scenePlan && scenePlan.scriptedLove) {
       const partner = scenePlan.romance?.find(
         (x) => x.who === scenePlan!.current.speaker,
       );
@@ -542,19 +576,48 @@ async function handlePOST(req: Request) {
       : rows;
     const visibleText = scenePlan?.scope?.denied(text) ? "[비공개]" : text;
     if (scenePlan) job.blocked = [...job.frozenPlot.avoid, ...scenePlan.hidden];
-    const references = scenePlan
-      ? selectSamples(
-          scenePlan.scope
-            ? job.samples.filter((s) => !scenePlan.scope.denied(s.text))
-            : job.samples,
+    const recent = visibleRows
+      .slice(-2)
+      .flatMap((row) => [row.question, row.answer])
+      .join("\n");
+    const version = activeStyle(job.curated.genre);
+    const policy =
+      version !== 55
+        ? undefined
+        : stylePolicy(
+            job.curated.genre,
+            scenePlan?.current.tension ?? decision.cues?.tension?.[0],
+          );
+    const eligible = scenePlan
+      ? rankLibrary(
+          job.curated.pool,
           scenePlan.current,
           decision.relationship,
           visibleText,
-          visibleRows
-            .slice(-2)
-            .flatMap((r) => [r.question, r.answer])
-            .join(" "),
+          recent,
+          decision.cues,
+          policy,
+        )
+      : [];
+    const slots = new Map(
+      eligible.map((x) => [
+        x.text,
+        version === 65 && x.turnMatch ? "turn" : x.slot,
+      ]),
+    );
+    const candidates = [...job.samples, ...eligible];
+    const references = scenePlan
+      ? selectSamples(
+          candidates.filter((s) => !scenePlan.scope?.denied(s.text)),
+          scenePlan.current,
+          decision.relationship,
+          visibleText,
+          recent,
           job.blocked,
+          cooldown(job.curated.pool, job.curated.history),
+          (a, b) => similarity(a, b) >= 0.85,
+          slots,
+          policy,
         )
       : [];
     prepared = await context(
@@ -566,12 +629,17 @@ async function handlePOST(req: Request) {
       job.secret,
       selected,
       [rules.chat, r.story ? rules.story : ""].filter(Boolean).join("\n"),
-      scenePlan?.prompt,
+      scenePlan && policy
+        ? scenePlan.prompt + "\n" + policy.guide
+        : scenePlan?.prompt,
       scenePlan?.keys,
       references,
       scenePlan?.scope,
+      slots,
+      version,
       { values: stats, dice },
     );
+    if (scenePlan) usage.styleVersion = version;
     if (settings) {
       const before = values(r, rows);
       const { event, lore } = prepared.data;
@@ -588,12 +656,22 @@ async function handlePOST(req: Request) {
       };
     }
     usage.prompt = prepared.metrics;
+    if (scenePlan) {
+      // context drops examples from the tail before reducing other prompt blocks.
+      const sent = references.slice(0, prepared.metrics.referenceCount);
+      job.library.push(...sent);
+      usage.styleSlots = sent.map((v) => slots.get(v) ?? "style");
+      usage.styleKeys = sent.map(fingerprint);
+      usage.styleSamples = job.curated.pool
+        .filter((e) => sent.includes(e.draft.sample.text))
+        .map(({ id, revision }) => ({ id, revision }));
+    }
     if (live())
       chatSlot = await permit(
         "chat",
         selected,
         prepared.metrics.tokens,
-        outputLimit(),
+        outputLimit(!!scenePlan),
       );
   } catch (err) {
     await complete(relationSlot, req.signal.aborted ? "cancel" : "error");
@@ -708,13 +786,15 @@ async function handlePOST(req: Request) {
                   ? system.map((m) => m.content).join("\n\n")
                   : system,
                 messages: prompt,
-                maxOutputTokens: outputLimit(),
+                maxOutputTokens: outputLimit(!!scenePlan),
                 maxRetries: 0,
                 abortSignal: signal,
                 onError: () => {
                   failed = true;
                 },
                 onFinish: (event) => {
+                  if (scenePlan && event.finishReason === "length")
+                    usage.outputTruncated = true;
                   Object.assign(usage, event.usage, {
                     cacheRead:
                       event.usage.inputTokenDetails?.cacheReadTokens ?? 0,
@@ -771,9 +851,14 @@ async function handlePOST(req: Request) {
           chatSlot = undefined;
           // A rejected generation releases the hold without a second model call.
           if (scenePlan) {
+            usage.prose = {
+              version: version === 65 ? "1.2" : version === 57 ? "1.1" : "1.0",
+              ...proseProfile(answer),
+            };
             const reason = scenePlan.qualityCheck(answer);
-            if (reason || !valid(answer)) {
-              usage.qualityFailure = reason ?? "policy";
+            if (reason || usage.outputTruncated || !valid(answer)) {
+              usage.qualityFailure =
+                reason ?? (usage.outputTruncated ? "truncated" : "policy");
               throw Error("quality");
             }
           }
