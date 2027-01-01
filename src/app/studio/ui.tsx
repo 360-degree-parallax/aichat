@@ -610,7 +610,7 @@ export function Switch({
               : "justify-start bg-[#A1A1AA]")
         }
       >
-        <span className="h-5 w-5 rounded-full bg-white" />
+        <span className="h-5 w-5 rounded-full bg-[#fff]" />
       </button>
     </div>
   );

@@ -72,6 +72,36 @@ export const Field = ({
     )}
   </div>
 );
+export const Pick = <T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly T[];
+  value: T | "";
+  onChange: (value: T) => void;
+}) => (
+  <div role="group" aria-label={label} className="grid grid-cols-3 gap-2">
+    {options.map((o) => (
+      <button
+        key={o}
+        type="button"
+        aria-pressed={o === value}
+        onClick={() => onChange(o)}
+        className={
+          "h-13 rounded-2xl border text-[15px] font-semibold " +
+          (o === value
+            ? "border-[#FF5C9A] bg-[#DC397D]/30 text-white"
+            : "border-white/25 bg-white/10 text-white/85")
+        }
+      >
+        {o}
+      </button>
+    ))}
+  </div>
+);
 export const Nickname = ({
   value,
   onChange,

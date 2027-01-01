@@ -17,6 +17,8 @@
 - 그림의 위치와 움직임은 이미지마다 `motions`에 둔다(`lib/cue.ts`). 좌표는 화면 크기의 백분율이고 가운데가 0이다. 줄마다 붙는 명령은 글 안에 `{fx::흔들기 5 6 0.5}`, `{fx::이동 X Y 확대 초 빠르기}`, `{fx::번쩍임 색 초}`, `{fx::암전 초}`로 쓰고 바로 다음 줄에 걸린다. 독자가 화면 움직임을 끄거나 기기에서 동작 줄이기를 켜면 멈춘다.
 - 소리는 `sound.ts` 한곳에서 낸다. 음악은 `{music::이름}`, 그 배경의 음악, 작품 기본 음악 순서로 고르고, 같은 곡이면 끊지 않는다. 넘김, 선택, 지표 변화 소리는 코드로 만든다. 올리는 소리는 `assets`의 `audio`이고 4MB까지다.
 - 연출 씬은 프론티아 문법으로 쓴다(`lib/script.ts`): `이름_감정::"대사"`, `이름::'속마음'`, `{user}::"대사"`, `{bg::배경}`, `{media::그림이나 효과음}`, `{music::음악}`, `{fx::연출}`. 예전 `[종류|이름]` 표기도 읽고, 스튜디오에서 열면 새 표기로 바꾼다. 모델에는 `spoken`이 예전 표기로 바꿔 보낸다.
+- 가입 마지막 화면에서 주인공 이름, 성별, 좋아하는 이야기(여성향·남성향·둘 다)를 묻고 기기에 둔다. 성별은 회차를 시작할 때 persona에 `성별: 여성`처럼 붙고, 취향은 작품 태그 `여성향`·`남성향`과 맞춰 홈 순서만 바꾼다(`lib/taste.ts`). 맞지 않는 작품도 숨기지 않고, 순위 목록은 그대로 둔다.
+- 스튜디오도 독자 화면과 같은 `.night` 어두운 바탕을 쓴다. 분홍 바탕 `bg-[#C42C6B]`은 어디서나 핑크→보라가 되고, 스튜디오에만 필요한 색은 `studio.css`에 둔다.
 - 호감도와 신뢰도는 캐릭터별 숫자 상태값이다(`lib/bonds.ts`). 작품에 이 이름의 상태값이 있으면 사건, 장면 전환, 결말이 그 값을 읽고 따로 관리하지 않는다. 없으면 예전 관계 값을 쓴다.
 - 기획서는 제목으로 나눠 담는다(`lib/divide.ts`). 하루 일과, 스토리 설계, 사건, 결말은 `lib/plan.ts`의 `weave`가 `draft.plot`으로 엮고, 이름이나 시작 장면이 바뀌면 `follow`가 맞춘다. 읽지 못한 결말 조건은 저절로 열리지 않게 빼고 알린다.
 - 선택지는 장식이 있는 어두운 판에 한 줄씩 둔다. 고르면 그 판이 밝아진 뒤 답을 쓰기 시작한다.
@@ -26,29 +28,29 @@
 - 첫 공개는 인물 3~5명을 기준으로 한다. 작품이 6개를 넘으면 홈이 목록으로 바뀐다.
 - 로그인 화면의 포스터는 `/posters`가 로그인 없이 내보낸다. Supabase Storage의 공개 `posters` 버킷에 있는 `0.webp`~`23.webp`(300×400)를 먼저 쓰고, 없으면 공개된 작품의 표지와 인물 그림만 작게 줄인다. 그림은 저장소에 넣지 않는다.
 
-| 디자인 토큰 | 색상 | HEX |
-|---|---|---|
-| Primary | Rose Pink | `#DC397D` |
-| Primary Hover | Deep Rose | `#C42C6B` |
-| Primary Light | Soft Pink | `#FCE7F0` |
-| Background | White | `#FFFFFF` |
-| Surface | Light Gray | `#F8F8FA` |
-| Text | Charcoal | `#18181B` |
-| Secondary Text | Gray | `#71717A` |
-| Border | Light Gray | `#E4E4E7` |
+| 디자인 토큰    | 색상       | HEX       |
+| -------------- | ---------- | --------- |
+| Primary        | Rose Pink  | `#DC397D` |
+| Primary Hover  | Deep Rose  | `#C42C6B` |
+| Primary Light  | Soft Pink  | `#FCE7F0` |
+| Background     | White      | `#FFFFFF` |
+| Surface        | Light Gray | `#F8F8FA` |
+| Text           | Charcoal   | `#18181B` |
+| Secondary Text | Gray       | `#71717A` |
+| Border         | Light Gray | `#E4E4E7` |
 
 흰색과 Primary의 명암비는 4.26:1로 WCAG AA 일반 글자 기준인 4.5:1에 못 미친다. 흰 배경 위 일반 크기의 강조 글자나 흰 글자가 들어가는 버튼 배경에는 Deep Rose(5.36:1)를 사용한다. 활성 상태는 밑줄이나 아이콘으로도 표시한다.
 
 ## 기술 스택과 실행 환경
 
-| 영역 | 선택 | 실행 위치 |
-|---|---|---|
-| UI | Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui | 로컬 개발 서버와 브라우저 |
-| API | Next.js Route Handlers, Node.js 런타임, POST /api/chat | 개발 시 로컬, 운영 시 Vercel |
-| 모델 | Vercel AI SDK의 ai 및 @ai-sdk/anthropic, Zod | SDK는 서버 프로세스, 추론은 Anthropic API |
-| 데이터 | Supabase PostgreSQL, Drizzle ORM, Auth, Storage | 개발 시 Supabase CLI와 Docker, 운영 시 관리형 Supabase |
-| 비동기 작업 | PostgreSQL jobs 테이블, Supabase Cron과 Edge Functions | 로컬은 함수 직접 실행 가능, 운영은 예약 실행 |
-| 운영 | Sentry 오류 추적, PostHog 행동 분석, 국내 결제 시 토스페이먼츠 | 선택적 외부 연동, 로컬 기본 비활성화 |
+| 영역        | 선택                                                           | 실행 위치                                              |
+| ----------- | -------------------------------------------------------------- | ------------------------------------------------------ |
+| UI          | Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui        | 로컬 개발 서버와 브라우저                              |
+| API         | Next.js Route Handlers, Node.js 런타임, POST /api/chat         | 개발 시 로컬, 운영 시 Vercel                           |
+| 모델        | Vercel AI SDK의 ai 및 @ai-sdk/anthropic, Zod                   | SDK는 서버 프로세스, 추론은 Anthropic API              |
+| 데이터      | Supabase PostgreSQL, Drizzle ORM, Auth, Storage                | 개발 시 Supabase CLI와 Docker, 운영 시 관리형 Supabase |
+| 비동기 작업 | PostgreSQL jobs 테이블, Supabase Cron과 Edge Functions         | 로컬은 함수 직접 실행 가능, 운영은 예약 실행           |
+| 운영        | Sentry 오류 추적, PostHog 행동 분석, 국내 결제 시 토스페이먼츠 | 선택적 외부 연동, 로컬 기본 비활성화                   |
 
 로컬 개발에 Vercel 배포나 클라우드 DB가 필요하지 않도록 구성한다. 실제 채팅과 요약에는 네트워크와 Anthropic API 비용이 필요하다. 외부 통신 없는 테스트는 모의 모델을 사용한다. 소셜 로그인은 외부 인증 제공자에 의존한다.
 

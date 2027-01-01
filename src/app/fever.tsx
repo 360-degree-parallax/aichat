@@ -13,11 +13,11 @@ export function FeverMark({ size = 26 }: { size?: number }) {
   );
 }
 
-export function FeverBrand() {
+export function FeverBrand({ after }: { after?: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 align-middle">
       <FeverMark />
-      FEVER
+      FEVER{after && " " + after}
     </span>
   );
 }

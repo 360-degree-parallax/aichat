@@ -2,7 +2,8 @@
 import { FeverMark } from "../fever";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { short, useLoad } from "../session";
+import { byTaste } from "../../lib/taste";
+import { short, useLoad, usePref } from "../session";
 import { Icon, Pic } from "../studio/ui";
 import {
   Card,
@@ -208,6 +209,7 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
 // Up to this many works, each one gets a whole page.
 const few = 6;
 export function Home() {
+  const [taste] = usePref<string>("taste", "");
   const top = useLoad<List>("works?scope=public&sort=trending");
   const featured = useLoad<{
     works: { id: string; slot: string; chosen: boolean }[];
@@ -261,14 +263,16 @@ export function Home() {
   const row = (title: string, works?: Work[], href?: string) =>
     !!works?.length && (
       <Shelf title={title} href={href}>
-        {works.slice(0, 15).map((w) => (
-          <Card key={w.id} work={w} className={narrow} />
-        ))}
+        {byTaste(works, taste)
+          .slice(0, 15)
+          .map((w) => (
+            <Card key={w.id} work={w} className={narrow} />
+          ))}
       </Shelf>
     );
   const banner = [
     ...chosen,
-    ...works.filter((w) => !chosen.some((c) => c.id === w.id)),
+    ...byTaste(works, taste).filter((w) => !chosen.some((c) => c.id === w.id)),
   ].slice(0, 8);
   if (works.length <= few) return <Issue works={banner} />;
   return (
