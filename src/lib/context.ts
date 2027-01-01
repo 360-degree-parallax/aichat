@@ -1,3 +1,4 @@
+import { compactNarration } from "./quality";
 import { recallOwn, type Scope } from "./minds";
 import { brief } from "./brief";
 import { direction } from "./story";
@@ -119,6 +120,10 @@ export async function context(
   const recent = rows
     .slice(blocks.at(-1)?.end ?? 0)
     .slice(-Math.max(12, room.summary_every ?? 10));
+  if (sceneGuide && process.env.PROMPT_COMPACT !== "off") {
+    for (let i = 0; i < recent.length - 2; i++)
+      recent[i] = { ...recent[i], answer: compactNarration(recent[i].answer) };
+  }
   const retrieval = scope
     ? {
         mode: "speaker",

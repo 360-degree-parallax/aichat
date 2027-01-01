@@ -218,6 +218,12 @@ try {
       ],
       plot: {
         bible: "간결하게",
+        quality: {
+          maxStep: 0,
+          anchors: [
+            { fact: "역은 운영 중이다", contradictions: ["역은 폐쇄됐다"] },
+          ],
+        },
         minds: {
           facts: [{ id: "secret", text: "봉인한승차권" }],
           rules: [
@@ -431,6 +437,7 @@ try {
       const rel =
         await db`select relation->>'affinity' as score from chat_turns where chat_id=${chatId} order by id`;
       assert.equal(rel[0].score, rel[4].score);
+      assert.equal(rel[0].score, rel[2].score);
       assert.deepEqual(history.progress.world.inventory.items, [
         { item: "배지", count: 1, equipped: false },
       ]);
@@ -487,7 +494,11 @@ try {
       version: 1,
       tier: "standard",
     });
-    for (const probe of ["COPY_TWICE", "LEAK_SECRET", "WRONG_CAST"]) {
+    // Isolate failure scenarios per run so the three-failure cooldown remains active.
+    const probes = process.argv.includes("--quality")
+      ? ["AGENCY", "CONTINUITY", "REPETITION"]
+      : ["COPY_TWICE", "LEAK_SECRET", "WRONG_CAST"];
+    for (const probe of probes) {
       const before = generations;
       const requestId = crypto.randomUUID();
       const result = await fetch(root + "chat", {
@@ -504,14 +515,16 @@ try {
         .catch(() => null);
       assert.ok(!result?.includes("푸른 시계"));
       const [failed] =
-        await db`select status,answer from chat_turns where request_id=${requestId}`;
+        await db`select status,answer,usage from chat_turns where request_id=${requestId}`;
       assert.equal(generations, before + 1);
       assert.equal(failed.status, "failed");
       assert.equal(failed.answer, null);
+      if (["AGENCY", "CONTINUITY", "REPETITION"].includes(probe))
+        assert.equal(failed.usage.qualityFailure, probe.toLowerCase());
     }
     const [calls] =
       await db`select count(*)::int n from ai_spend where owner_id=${id} and stage='chat'`;
-    assert.equal(calls.n, 8);
+    assert.equal(calls.n, 5 + probes.length);
     const balance = await api("wallet");
     assert.equal(balance.available, initial - 195);
     assert.equal(balance.held, 0);
@@ -526,7 +539,9 @@ try {
       assert.equal(Number(value), 0, key);
   console.log(
     original
-      ? "PASS original: five single-generation turns, copy, secret and wrong cast rejected without retry, five charges, 195 credits, summary and reset"
+      ? process.argv.includes("--quality")
+        ? "PASS quality: agency, continuity and repetition rejected without retry or charge"
+        : "PASS original: five single-generation turns, copy, secret and wrong cast rejected without retry, five charges, 195 credits, summary and reset"
       : paid
         ? "PASS metered fixtures: 5 streamed turns, 5 judgments, summary, 60 credits, reset and integrity"
         : "PASS local fixtures: signup, consent, +5000, 5 free turns, summary, -5000, duplicate confirm/refund, integrity",

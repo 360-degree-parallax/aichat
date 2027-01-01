@@ -30,6 +30,7 @@ const consent = {
   affinity: threshold,
   trust: threshold,
   secret: z.boolean().default(false),
+  minTurns: z.int().min(0).max(1000).optional(),
 };
 export const romance = z
   .array(
@@ -123,9 +124,11 @@ export function social(rules: Rules) {
     }
     return people[(people.indexOf(s.speaker) + index) % people.length];
   }
-  function allowed(cmd: string, people: string[]) {
+  function allowed(cmd: string, people: string[], turns?: Map<string, number>) {
     const a = actions.get(cmd);
     if (!a) return true;
+    if (turns && "minTurns" in a && (turns.get(a.who) ?? 0) < (a.minTurns ?? 0))
+      return false;
     const p = get(a.who);
     if (a.kind === "rumor")
       return (
