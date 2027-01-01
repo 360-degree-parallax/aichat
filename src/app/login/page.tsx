@@ -53,13 +53,12 @@ export default function Login() {
           className="absolute -inset-x-24 -top-16 grid rotate-[-9deg] grid-cols-4 gap-3"
         >
           {Array.from({ length: 24 }, (_, i) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            // A background, so a missing cover leaves a plain card.
+            <div
               key={i}
-              src={"/posters?n=" + (i % 12)}
-              alt=""
+              style={{ backgroundImage: `url(/posters?n=${i})` }}
               className={
-                "aspect-3/4 w-full rounded-xl bg-white/5 object-cover " +
+                "aspect-3/4 w-full rounded-xl bg-white/5 bg-cover bg-center " +
                 (i % 2 ? "translate-y-10" : "")
               }
             />
