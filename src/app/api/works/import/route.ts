@@ -43,14 +43,7 @@ async function handlePOST(req: Request) {
     model = "claude-haiku-5-5";
   const denied = await database().transaction(async (tx) => {
     await lock(tx, user);
-    const no = await gate(
-      tx,
-      user,
-      network(req),
-      model,
-      verified(profile),
-      profile.created_at,
-    );
+    const no = await gate(tx, user, network(req), model, verified(profile));
     if (no) return no;
     await tx.execute(
       sql`insert into generation_logs(owner_id,request_id,model,status,credits) values(${user},${id},${model},'pending',0)`,
