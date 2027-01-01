@@ -150,7 +150,7 @@ export function direct(
     known = new Map<string, Set<string>>(),
     shared = new Set<string>();
   const bonds = new Map<string, (typeof current.bonds)[number]>();
-  const state = p.world ? createWorld(p.world, onSchedule) : undefined;
+  const state = p.world ? createWorld(p.world, onSchedule, seed) : undefined;
   const arc =
     state &&
     (p.world.beats ||
@@ -273,6 +273,7 @@ export function direct(
     action?.status !== "blocked" &&
     (current.ending || !!progress?.ending);
   const visible = state?.view();
+  const growth = visible?.growth;
   const point = mind?.project(current.speaker);
   const facts = new Set([
     ...shared,
@@ -339,6 +340,29 @@ export function direct(
         a.cost,
         a.finish,
       ]),
+      "성장(레벨,경험,피로,스트레스,부상,질병)": growth && [
+        growth.level,
+        growth.xp,
+        growth.fatigue,
+        growth.stress,
+        growth.injured,
+        growth.sick,
+      ],
+      "능력(명,수치,숙련)": growth?.stats.map((s) => [
+        s.id,
+        s.value,
+        s.mastery,
+      ]),
+      기술: growth?.skills,
+      직업: growth?.jobs,
+      승급: growth?.promotions,
+      "최근육성(일,행동,결과,상승,순위)": growth?.last && [
+        growth.last.day,
+        growth.last.command,
+        growth.last.result,
+        growth.last.gain ?? 0,
+        growth.last.rank ?? "-",
+      ],
       소지금: visible?.inventory && [
         visible.inventory.currency,
         visible.inventory.balance,

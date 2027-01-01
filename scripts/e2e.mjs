@@ -235,6 +235,21 @@ try {
         },
         world: {
           places: ["역"],
+          growth: {
+            stats: [{ id: "탐색" }],
+            activities: [
+              {
+                command: "입장",
+                effect: {
+                  kind: "train",
+                  stat: "탐색",
+                  gain: 5,
+                  chance: 100,
+                  critical: 0,
+                },
+              },
+            ],
+          },
           timetable: {
             holdDialogue: false,
             slots: [
@@ -399,6 +414,7 @@ try {
       assert.deepEqual(history.progress.world.inventory.items, [
         { item: "배지", count: 1, equipped: false },
       ]);
+      assert.equal(history.progress.world.growth.stats[0].value, 5);
       assert.equal(history.progress.world.timetable.title, "탑승");
       assert.equal(history.progress.world.minute, 487);
       assert.equal(

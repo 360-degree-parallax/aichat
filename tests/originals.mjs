@@ -1215,3 +1215,223 @@ test("timetable enforces attendance windows and switches tomorrow's template fro
   );
   assert.equal(direct(p, 0, rows, "결석").world.timetable.title, "보충수업");
 });
+
+const train41 = {
+  kind: "train",
+  stat: "검술",
+  gain: 10,
+  xp: 50,
+  chance: 100,
+  critical: 0,
+  fatigue: 0,
+  stress: 0,
+};
+const growth41 = {
+  stats: [{ id: "검술", talent: 120 }],
+  traits: [{ name: "비공개재능", stat: "검술", bonus: 30 }],
+  activities: [
+    { command: "훈련", effect: train41 },
+    {
+      command: "혹사",
+      effect: { ...train41, fatigue: 100, stress: 100, critical: 100 },
+    },
+    { command: "실패", effect: { ...train41, chance: 0 } },
+    {
+      command: "휴식",
+      effect: { kind: "rest", treat: true, fatigue: 100, stress: 100 },
+    },
+    {
+      command: "시험",
+      effect: { kind: "exam", stat: "검술", pass: 15, promotion: "기사" },
+    },
+    {
+      command: "시합",
+      effect: { kind: "contest", stat: "검술", pass: 10, top: 1 },
+    },
+  ],
+  rivals: [{ actor: "진", stat: "검술", initial: 15, daily: 2 }],
+  unlocks: [
+    {
+      kind: "skill",
+      name: "베기",
+      ability: { stat: "검술", min: 10, mastery: 1 },
+    },
+    {
+      kind: "job",
+      name: "검사",
+      ability: { stat: "검술", min: 15 },
+      promotion: "기사",
+    },
+  ],
+};
+const world41 = {
+  ...saga.world,
+  calendar: { epoch: "2027-01-31" },
+  growth: growth41,
+  rules: [
+    ...growth41.activities.map((x) => ({
+      command: x.command,
+      intent: x.command + "한다",
+      minutes: 5,
+    })),
+    { command: "다음날", minutes: 1440 },
+    { command: "졸업", requiresGrowth: { job: "검사", skill: "베기" } },
+  ],
+  beats: [
+    beat("우승", "event", {
+      action: "시합",
+      requiresGrowth: { top: 1, outcome: "pass" },
+    }),
+    beat("기사단", "ending", {
+      action: "졸업",
+      requiresGrowth: { job: "검사", promotion: "기사" },
+    }),
+  ],
+};
+const p41 = plot.parse({ ...saga, world: world41 });
+const run41 = (commands = [], text = "", id) =>
+  direct(
+    p41,
+    0,
+    commands.map((x) => row36(x)),
+    text,
+    id,
+    "room41",
+  );
+test("growth traits, diminishing returns, level, skills and weekly/monthly boundaries", () => {
+  const r = run41([], "연습할래", 1);
+  assert.deepEqual(r.world.growth, run41(["훈련"]).world.growth);
+  assert.deepEqual(r.world.growth.stats[0], {
+    id: "검술",
+    value: 15,
+    mastery: 1,
+  });
+  assert.deepEqual(r.world.growth.skills, ["베기"]);
+  assert.doesNotMatch(
+    JSON.stringify([r.world, r.prompt]),
+    /비공개재능|rivals|기사단/,
+  );
+  const next = run41(["훈련", "훈련"], "다음날").world.growth;
+  assert.equal(next.level, 2);
+  assert.equal(next.xp, 112);
+  assert.equal(next.weekly.stats[0].gain, 22);
+  assert.deepEqual(next.weekly, next.monthly);
+  assert.equal(
+    run41(["훈련", "훈련", "다음날"], "훈련").world.growth.last.gain,
+    15,
+  );
+  assert.equal(run41(Array(5).fill("훈련"), "훈련").action.status, "blocked");
+  assert.equal(run41().world.growth.xp, 0);
+});
+test("growth failure, critical, treatment and injury stop a scheduled batch", () => {
+  assert.equal(run41([], "실패").world.growth.last.result, "failure");
+  const h = run41(["혹사"]);
+  assert.equal(h.world.growth.last.result, "critical");
+  assert.ok(h.world.growth.injured && h.world.growth.sick);
+  assert.deepEqual(run41(["혹사"], "훈련").world, h.world);
+  assert.equal(run41(["혹사", "휴식"], "훈련").action.status, "applied");
+  const p = plot.parse({
+    ...saga,
+    world: {
+      ...w40,
+      growth: {
+        ...growth41,
+        unlocks: [],
+        activities: [{ command: "훈련", effect: { ...train41, fatigue: 100 } }],
+      },
+    },
+  });
+  const r = direct(p, 0, [], "예약");
+  assert.equal(r.world.timetable.left, 1);
+  assert.equal(r.world.growth.stats[0].mastery, 1);
+  assert.equal(r.world.day, 1);
+  assert.equal(r.world.variables[0].value, 1);
+});
+test("growth exams, shared ranks, independent rivals, promotion and ending", () => {
+  assert.equal(run41([], "졸업").action.status, "blocked");
+  assert.equal(run41([], "시험").world.growth.last.result, "fail");
+  assert.equal(run41(["시험", "훈련"], "시험").action.status, "blocked");
+  const r = run41(["훈련"], "시합");
+  assert.deepEqual(
+    r.world.growth.last.standings.map((s) => s.rank),
+    [1, 1],
+  );
+  assert.deepEqual(r.story.events, ["우승"]);
+  const later = run41(["훈련", "다음날"], "시합");
+  assert.equal(later.world.growth.last.rank, 2);
+  assert.equal(later.world.growth.last.result, "fail");
+  assert.equal(run41(["훈련", "시험"], "졸업").story.ending, "기사단");
+});
+test("growth validation rejects missing stats, unknown promotions and hidden competitors", () => {
+  for (const patch of [
+    { stats: [{ id: "없는항목" }] },
+    { rivals: [{ actor: "유령", stat: "검술", initial: 0, daily: 1 }] },
+    { unlocks: [{ ...growth41.unlocks[0], promotion: "없음" }] },
+  ]) {
+    assert.equal(
+      plot.safeParse({
+        ...saga,
+        world: { ...world41, growth: { ...growth41, ...patch } },
+      }).success,
+      false,
+    );
+  }
+});
+test("growth recovery follows calendar days and competition scores stay frozen", () => {
+  const halfway = run41(["혹사", ...Array(5).fill("다음날")]).world.growth;
+  assert.equal(halfway.injured, false);
+  assert.equal(halfway.sick, true);
+  const healed = run41(["혹사", ...Array(10).fill("다음날")], "훈련");
+  assert.equal(healed.action.status, "applied");
+  const rank = run41(["훈련", "시합", "다음날", "시험"]).world.growth
+    .previousContest;
+  assert.equal(rank.rank, 1);
+  assert.equal(rank.standings.find((s) => s.actor === "진").score, 15);
+});
+test("growth stochastic rolls replay from branch attempts and blocked inventory never trains", () => {
+  const p = plot.parse({
+    ...saga,
+    world: {
+      ...world41,
+      growth: {
+        ...growth41,
+        activities: growth41.activities.map((a) =>
+          a.command === "훈련"
+            ? { ...a, effect: { ...train41, chance: 50, critical: 50 } }
+            : a,
+        ),
+      },
+    },
+  });
+  const results = new Set();
+  for (let i = 0; i < 32; i++) {
+    const seed = "sample" + i;
+    const preview = direct(p, 0, [], "훈련", undefined, seed);
+    const played = direct(
+      p,
+      0,
+      [row36("대화"), row36("훈련")],
+      "",
+      undefined,
+      seed,
+    );
+    assert.deepEqual(preview.world.growth, played.world.growth);
+    results.add(preview.world.growth.last.result);
+  }
+  assert.equal(results.size, 3);
+  const trade = plot.parse({
+    ...saga,
+    world: {
+      ...world41,
+      inventory: stock39,
+      rules: world41.rules.map((r) =>
+        r.command === "훈련"
+          ? { ...r, transaction: { op: "consume", item: "꽃" } }
+          : r,
+      ),
+    },
+  });
+  const r = direct(trade, 0, [], "훈련");
+  assert.equal(r.action.status, "blocked");
+  assert.deepEqual(r.world, direct(trade, 0, [], "").world);
+});

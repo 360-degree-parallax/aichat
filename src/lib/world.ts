@@ -1,3 +1,4 @@
+import { growth, growthGate, validGrowth, develop } from "./growth";
 import { timetable, validTable, dayPlanner } from "./timetable";
 import {
   inventory,
@@ -31,6 +32,7 @@ const change = z.union([
   z.strictObject({ id: name, add: number }),
 ]);
 const rule = z.strictObject({
+  requiresGrowth: growthGate,
   needs,
   transaction,
   scene: name.optional(),
@@ -48,6 +50,7 @@ const rule = z.strictObject({
   changes: z.array(change).max(16).default([]),
 });
 const beat = z.strictObject({
+  requiresGrowth: growthGate,
   slot: name.optional(),
   needs,
   id: name,
@@ -75,6 +78,7 @@ const beat = z.strictObject({
   changes: rule.shape.changes,
 });
 export const world = z.strictObject({
+  growth: growth.optional(),
   timetable: timetable.optional(),
   inventory: inventory.optional(),
   calendar: calendar.optional(),
@@ -132,6 +136,17 @@ export function validWorld(w: World, scenes: Set<string>) {
   )
     return false;
   const beats = w.beats ?? [];
+  if (
+    (w.growth && !w.calendar) ||
+    w.rules.some((r) => r.requiresGrowth?.outcome || r.requiresGrowth?.top) ||
+    !validGrowth(
+      w.growth,
+      new Set(w.actors.filter((a) => !a.hidden).map((a) => a.id)),
+      new Set(w.rules.flatMap((r) => (r.command ? [r.command] : []))),
+      [...w.rules, ...beats].map((r) => r.requiresGrowth),
+    )
+  )
+    return false;
   if (
     !validateStock(
       w.inventory,
@@ -234,11 +249,15 @@ export function validWorld(w: World, scenes: Set<string>) {
 export function createWorld(
   w: World,
   emit: Parameters<typeof schedule>[4] = () => {},
+  seed = "preview",
 ) {
   let free = w.free ?? false;
   let clock = (w.day - 1) * 1440 + w.minute;
   const locations = new Map(w.actors.map((a) => [a.id, a.place]));
   locations.set("player", w.start);
+  const training = w.growth
+    ? develop(w.growth, seed, w.day, w.calendar!.epoch)
+    : undefined;
   const bag = w.inventory ? possessions(w.inventory, locations) : undefined;
   const defs = new Map(w.variables.map((v) => [v.id, v]));
   const values = new Map(w.variables.map((v) => [v.id, v.initial]));
@@ -252,6 +271,7 @@ export function createWorld(
     if (agenda) agenda.advance(clock + minutes, arrive);
     else arrive();
     clock += minutes;
+    training?.advance(Math.floor(clock / 1440) + 1);
   }
   const groups = new Map<string | undefined, World["rules"]>();
   for (const r of w.rules) {
@@ -268,6 +288,7 @@ export function createWorld(
     );
   }
   function act(scene: string, text: string, id?: number) {
+    training?.begin();
     if (groups.has(text.trim())) return apply(scene, text);
     if (!id && agenda && !free && !scheduleDay)
       advance(w.calendar!.turnMinutes);
@@ -286,6 +307,7 @@ export function createWorld(
     if (!rules) return;
     const r = rules.find(
       (r) =>
+        (!r.requiresGrowth || training?.allows(r.requiresGrowth)) &&
         (!r.needs || bag?.has(r.needs)) &&
         (!selected || r === selected) &&
         (!r.scene || scene === r.scene) &&
@@ -305,7 +327,8 @@ export function createWorld(
         r.when.every((c) => values.get(c.id) === c.equals),
     );
     if (!r)
-      return (scheduleDay && command) ||
+      return (command && (scheduleDay || training?.has(command))) ||
+        rules.some((x) => x.requiresGrowth) ||
         selected ||
         rules.some((x) => x.intent || x.transaction || x.needs)
         ? { status: "blocked" as const }
@@ -321,8 +344,11 @@ export function createWorld(
         : undefined;
     if (scheduleDay && r.command && !step)
       return { status: "blocked" as const };
+    if (r.command && training && !training.can(r.command))
+      return { status: "blocked" as const };
     if (r.transaction && !bag?.apply(r.transaction))
       return { status: "blocked" as const };
+    if (r.command) training?.apply(r.command);
     if (r.pace) free = r.pace === "free";
     const minutes = step?.minutes ?? (agenda && free ? 0 : r.minutes);
     advance(minutes, () => {
@@ -337,7 +363,11 @@ export function createWorld(
       plan: step?.plan,
       status: "applied" as const,
       command: r.command,
-      intent: r.intent ?? (r.transaction || step ? r.command : undefined),
+      intent:
+        r.intent ??
+        (r.transaction || step || (r.command && training?.has(r.command))
+          ? r.command
+          : undefined),
       minutes,
     };
   }
@@ -357,6 +387,7 @@ export function createWorld(
   }
   function matches(b: NonNullable<World["beats"]>[number]) {
     return (
+      (!b.requiresGrowth || training?.allows(b.requiresGrowth)) &&
       (!b.slot || scheduleDay?.title() === b.slot) &&
       (!b.needs || bag?.has(b.needs)) &&
       clock >= (b.day - 1) * 1440 + b.minute &&
@@ -380,6 +411,7 @@ export function createWorld(
       .filter((v) => privateView || (!v.hidden && visible.has(v.owner)))
       .map((v) => ({ id: v.id, owner: v.owner, value: values.get(v.id)! }));
     return {
+      ...(training ? { growth: training.view(privateView) } : {}),
       ...(scheduleDay ? { timetable: scheduleDay.view(clock) } : {}),
       ...(bag ? { inventory: bag.view(privateView) } : {}),
       ...(agenda ? { calendar: agenda.view(privateView) } : {}),

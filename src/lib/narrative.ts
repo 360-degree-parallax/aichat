@@ -5,7 +5,7 @@ type State = ReturnType<typeof createWorld>;
 
 // Room, beat and eligible attempt determine the roll. Replaying a branch
 // never consumes a new random value, including after summary compaction.
-function roll(seed: string, id: string, attempt: number) {
+export function roll(seed: string, id: string, attempt: number) {
   let h = 2166136261;
   for (const c of JSON.stringify([seed, id, attempt]))
     h = Math.imul(h ^ c.codePointAt(0)!, 16777619);

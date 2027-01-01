@@ -319,3 +319,52 @@ world에 다음처럼 설정한다. 예시는 진이 있는 장소에서 꽃을 
 - 일반 채팅은 turnMinutes를 무시한다. 기본 holdDialogue를 false로 바꾸면 시간이 정지한 채 대화로 사건과 장면을 진행할 수 있다. 기존 free 및 pace 제어와 병용하지 않는다. 장면 입장 규칙은 시간이나 플레이어 위치를 바꿀 수 없다. beats의 slot은 행동 후 도착한 구간 이름으로 판정한다. 필수 사건은 구간 종료 행동과 연결한다.
 - 작가가 정한 묶음을 실행하려면 선택에 `"plan":["훈련","훈련","취침"]`처럼 후속 명령을 최대 31개 넣는다. 유저가 해당 선택을 하면 같은 턴 안에서 순서대로 처리한다. 추가 모델 호출은 없다. 자동 실행은 다음 장면 후보가 없는 동적 장면에 사용한다. 사건 연출, 결말, 실행 실패 시 멈추고 완료한 행동은 유지한다. 후속 명령의 plan은 무시한다. 중단한 나머지는 다음 턴으로 이월하지 않는다.
 - progress.world.timetable은 현재 구간, 잔여량, 시간과 비용에 맞는 선택, 다음 시작 시각, 직전 하루의 마지막 32개 행동을 제공한다. 선택 이름은 공개 문구로 작성한다. 장소, 재고, 숨은 조건은 실행 시 별도 판정한다. 게임 시간 정지는 채팅 과금과 무관하다.
+
+## 41차 성장과 육성
+
+아래 world 예시는 검술을 수련하고 시험을 통과하면 기사 자격과 검사 직업을 얻는다. 이후 시합에서 공동 1위 이상을 달성하면 기사단 결말을 연다. 달력은 필수이고 시간표는 선택이다.
+
+```json
+{
+  "places": ["훈련장"],
+  "start": "훈련장",
+  "calendar": {"epoch": "2028-02-28"},
+  "actors": [{"id":"진","place":"훈련장"}],
+  "rules": [
+    {"command":"수련","intent":"검술 훈련을 한다","minutes":60},
+    {"command":"휴식","minutes":120},
+    {"command":"취침","minutes":1440},
+    {"command":"시험","minutes":30},
+    {"command":"시합","minutes":60,"requiresGrowth":{"skill":"베기","job":"검사"}}
+  ],
+  "growth": {
+    "stats": [{"id":"검술","talent":120}],
+    "traits": [{"name":"민첩함","stat":"검술","bonus":30}],
+    "xpPerLevel": 100,
+    "activities": [
+      {"command":"수련","effect":{"kind":"train","stat":"검술","gain":10,"xp":50,"chance":95,"critical":10,"fatigue":20,"stress":5}},
+      {"command":"휴식","effect":{"kind":"rest","fatigue":60,"stress":50,"treat":true}},
+      {"command":"시험","effect":{"kind":"exam","stat":"검술","pass":15,"promotion":"기사"}},
+      {"command":"시합","effect":{"kind":"contest","stat":"검술","pass":15,"top":1}}
+    ],
+    "rivals": [{"actor":"진","stat":"검술","initial":20,"daily":2}],
+    "unlocks": [
+      {"kind":"skill","name":"베기","ability":{"stat":"검술","min":10,"mastery":1}},
+      {"kind":"job","name":"검사","ability":{"stat":"검술","min":15},"promotion":"기사"}
+    ]
+  },
+  "beats": [
+    {"id":"기사단","kind":"ending","title":"기사단 입단","cue":"단장이 휘장을 내민다.","action":"시합","requiresGrowth":{"job":"검사","outcome":"pass","top":1}}
+  ]
+}
+```
+
+### 판정 기준
+
+- activities는 이미 등록한 command에 효과 하나를 연결한다. stats는 최대 16개다. 기본 재능 100에 해당 능력치의 trait 보너스를 더하고 0~300%로 제한한다. 예시의 수련은 150%다.
+- 훈련 성공률은 chance에서 (피로 + 스트레스) ÷ 5의 정수부를 뺀 백분율이다. 성공하면 critical 확률로 대성공한다. 획득 능력치와 경험치는 각각 기본량 × 성장률 ÷ 당일 해당 능력치 시도 순번으로 계산한다. 대성공은 두 배로 계산한 뒤 소수점을 버린다. 숙련도는 성공 1, 대성공 2가 오른다. 능력치와 숙련도 상한은 각각 10,000이다. 레벨은 1부터 100까지다.
+- 같은 능력치는 여러 명령을 합쳐 하루 5회까지 시도한다. 실패해도 시간, 재료, 피로와 시도 횟수가 소모된다. 규칙의 changes는 시도 자체에 대한 효과다. 성공 전용 보상은 사건에 action과 requiresGrowth.outcome을 함께 설정한다. success와 critical은 별개다. 일회성 사건은 기존 beats와 같이 분기에서 한 번만 발생한다.
+- 피로 100은 부상, 스트레스 100은 질병이다. 훈련·시험·시합이 제한된다. 자정마다 피로 20, 스트레스 10이 줄며 해당 수치가 0이 되면 회복된다. rest에 treat를 켜면 잔여 수치와 관계없이 치료한다. 시간표를 쓸 때 훈련만으로 진행하는 구간에는 휴식이나 구간 종료 선택도 넣는다.
+- 시험과 대회는 각 명령당 하루 1회다. pass는 기준 능력치, top은 대회 순위 상한이다. 경쟁자 점수는 시작 시점 initial에 경과 일수 × daily를 더한다. 동점은 공동 순위로 계산한다. 예를 들어 1위가 두 명이면 다음은 3위다. 참가자는 공개 배우만 허용한다. 승급 자격 promotion은 합격하면 유지된다.
+- 규칙과 사건의 requiresGrowth는 ability, level, skill, job, promotion을 모두 만족해야 통과한다. 사건에는 이번 행동의 outcome 및 top도 사용할 수 있다. 결과값은 훈련 success·critical·failure, 시험과 시합 pass·fail, 휴식 rest다. 직업과 스킬은 조건을 만족하면 자동으로 열리며 동시에 여러 개를 보유할 수 있다.
+- progress.world.growth에서 현재 성장 상태와 last를 확인한다. 시합 후 다른 활동을 하면 직전 순위표는 previousContest에 남는다. weekly와 monthly는 각각 월요일과 월초에 마감된 직전 기간의 경험치·레벨·능력치·숙련도 증감이다. 월요일이 1일이면 둘 다 마감한다. 자정을 넘기는 행동의 성과는 시작일에 반영한다. 관리자 시뮬레이션에서만 경쟁자의 현재 능력치 전체를 조회한다.
