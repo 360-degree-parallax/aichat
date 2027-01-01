@@ -43,6 +43,12 @@ function onward() {
   );
   return next.origin === location.origin ? next.pathname + next.search : "/";
 }
+const names: Record<Social, string> = { kakao: "카카오", google: "구글" };
+// Google refuses to sign anyone in inside another app's own browser.
+const inApp = () =>
+  /KAKAOTALK|NAVER\(inapp|Instagram|FBA[NV]|Line\/|; wv\)/i.test(
+    navigator.userAgent,
+  );
 // Which outside accounts the server accepts. A button that leads to an error
 // is not shown; if the server does not say, both stay.
 async function accepted(): Promise<Social[]> {
@@ -73,8 +79,20 @@ export default function Login() {
   const [note, setNote] = useState("");
   useEffect(() => {
     void accepted().then(setSocials);
-    // A mail link that no longer works comes back with the reason.
-    if (location.hash.includes("error_code=")) {
+    // Set on the way out to Kakao or Google, so coming back is told apart.
+    const from = new URLSearchParams(location.search).get("from");
+    const failed = /[#?&]error(_code)?=/.test(location.search + location.hash);
+    const back = (from === "kakao" || from === "google") && from;
+    if (back && failed) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setNote(names[back] + " 로그인을 마치지 못했어요. 다시 해 주세요.");
+      history.replaceState(
+        history.state,
+        "",
+        "/login?next=" + encodeURIComponent(onward()),
+      );
+    } else if (failed) {
+      // A mail link that no longer works comes back with the reason.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setNote("링크를 쓸 수 없어요. 메일을 다시 받아 주세요.");
       setPage("lost");
@@ -84,6 +102,9 @@ export default function Login() {
       setWho(!s ? "out" : s.user.is_anonymous ? "guest" : "in");
       setMine(s?.user.email ?? "");
       if (event === "PASSWORD_RECOVERY") setPage("new");
+      // A full load also drops everything kept from the guest before.
+      else if (back && !failed && s && !s.user.is_anonymous)
+        location.replace(onward());
     });
     return () => data.subscription.unsubscribe();
   }, []);
@@ -103,15 +124,21 @@ export default function Login() {
       setPage("sent");
     } else setNote(explain((error as { code?: string }).code));
   }
-  const social = (provider: Social) =>
-    run(
+  const social = (provider: Social) => {
+    if (provider === "google" && inApp())
+      return setNote(
+        "앱 안에서는 구글 로그인이 막혀 있어요. 크롬이나 사파리에서 열어 주세요.",
+      );
+    const back = new URLSearchParams({ from: provider, next: onward() });
+    void run(
       () =>
         auth().signInWithOAuth({
           provider,
-          options: { redirectTo: location.origin + "/" },
+          options: { redirectTo: location.origin + "/login?" + back },
         }),
       () => {},
     );
+  };
   const join = () => {
     let inside = false;
     return run(
@@ -436,7 +463,7 @@ export default function Login() {
                         type="button"
                         disabled={busy}
                         className={wide + "bg-[#FEE500] text-[#191600]"}
-                        onClick={() => void social("kakao")}
+                        onClick={() => social("kakao")}
                       >
                         <Kakao />
                         카카오로 시작하기
@@ -447,7 +474,7 @@ export default function Login() {
                         type="button"
                         disabled={busy}
                         className={wide + "bg-white text-[#18181B]"}
-                        onClick={() => void social("google")}
+                        onClick={() => social("google")}
                       >
                         <Google />
                         구글로 시작하기
