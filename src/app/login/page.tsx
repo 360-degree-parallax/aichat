@@ -112,14 +112,17 @@ export default function Login() {
         }),
       () => {},
     );
-  const join = () =>
-    run(
+  const join = () => {
+    let inside = false;
+    return run(
       async () => {
         const { data, error } = await auth().signUp({
           email,
           password,
           options: { emailRedirectTo: location.origin + onward() },
         });
+        // No session means the server wants the address confirmed first.
+        inside = !!data.session;
         // A known address comes back without an identity and gets no mail.
         return !error && data.user?.identities?.length === 0
           ? { error: { code: "user_already_exists" } }
@@ -127,11 +130,13 @@ export default function Login() {
       },
       () => {
         keepDetails({ nickname, birth });
+        if (inside) return location.replace(onward());
         setPassword("");
         setMail("join");
         setPage("sent");
       },
     );
+  };
   // A full load also drops everything kept from the guest before.
   const enter = () =>
     run(

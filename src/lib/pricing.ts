@@ -19,20 +19,16 @@ const same: Partial<Record<Model, Tier>> = {
   "claude-haiku-5-5": "light",
   "claude-sonnet-5-5": "cinematic",
 };
-export function defaultModel(): Model {
-  return (
-    claude.safeParse(process.env.ANTHROPIC_MODEL).data ?? claude.options[0]
-  );
-}
+// Stories start on the cheapest model. The reader may pick any other.
+export const first: Model = "claude-haiku-5-5";
 
 // Only persisted summaries on the selected path remove turns from the price.
 export function quote(
   rows: Step[],
-  model: Model = defaultModel(),
+  model: Model = first,
   paid = process.env.CHAT_MODE === "claude",
   interval = rows.at(-1)?.summary_every ?? 10,
   tier?: Tier,
-  picked?: Model,
 ) {
   const end = cover(rows).at(-1)?.end ?? 0;
   const ungrouped = rows.length - end;
@@ -59,12 +55,10 @@ export function quote(
     const mode = tier && same[id];
     return entry(id, mode ? { ...config, ...modes[mode] } : config);
   });
-  if (tier) prices.unshift(entry("auto", { name: "자동", ...modes[tier] }));
-  const now = tier ? (picked ?? "auto") : model;
-  const selected = prices.find((p) => p.id === now)!;
+  const selected = prices.find((p) => p.id === model)!;
   return {
     ...(tier ? { tier } : {}),
-    model: now,
+    model,
     turnPrice: selected.price,
     prices,
     unsummarizedTurns: ungrouped,

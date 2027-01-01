@@ -135,7 +135,7 @@ export function upgrade(source: Draft, id: () => string): Full {
     media: d.media ?? { folders: [], items: [] },
     motions: d.motions ?? {},
     sounds: d.sounds ?? { items: [] },
-    ai: d.ai ?? { model: "claude-sonnet-5-5", minimal: true, dice: null },
+    ai: d.ai ?? { model: "claude-haiku-5-5", minimal: true, dice: null },
     direction: d.direction ?? { view: "vn", stage: "solo", announce: true },
   };
 }

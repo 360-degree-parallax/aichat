@@ -50,8 +50,7 @@ export type Chat = {
   turnPrice: number;
   regeneratePrice: number | null;
   trial: boolean;
-  // Rooms with a written plot choose the model by themselves until the reader
-  // picks one. `model` is "auto" until then.
+  // Set when the work has a written plot.
   tier?: string;
   progress?: {
     receipt?: string;
@@ -366,7 +365,7 @@ export function useTalk<S = undefined>({
           expectedHead: now!.room.head,
           expectedPrice: fresh,
           revision,
-          ...(now!.model === "auto" ? {} : { model: now!.model }),
+          model: now!.model,
         },
         controller.signal,
       );

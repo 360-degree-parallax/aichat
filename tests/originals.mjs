@@ -281,12 +281,12 @@ test("directed edition, private simulation, conditional ending and rewind", asyn
   // The reader may pick a model for any turn.
   const opus = "claude-opus-5-5";
   assert.match(await (await send("안녕", 200, opus)).text(), /대사\|진/);
-  const [auto, picked] = await Promise.all(
+  const [start, picked] = await Promise.all(
     ["", "&model=" + opus].map(async (m) =>
       (await req("chat?quote=1&chatId=" + chatId + m)).json(),
     ),
   );
-  assert.equal(auto.model, "auto");
+  assert.equal(start.model, "claude-haiku-5-5");
   assert.equal(picked.model, opus);
   await send("더", 409);
   const state = await (await req("chat?chatId=" + chatId)).json();
