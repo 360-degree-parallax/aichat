@@ -11,10 +11,12 @@ import { Icon } from "../../../studio/ui";
 // A full page opened from the menu, over the story.
 export function Sheet({
   title,
+  back = "메뉴로 돌아가기",
   onClose,
   children,
 }: {
   title: string;
+  back?: string;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -31,7 +33,7 @@ export function Sheet({
         <button
           ref={close}
           type="button"
-          aria-label="메뉴로 돌아가기"
+          aria-label={back}
           onClick={onClose}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
         >

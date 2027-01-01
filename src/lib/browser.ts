@@ -125,6 +125,7 @@ export async function uploadImage(file: File, kind: Kind, name: string) {
 }
 const reasons: Record<string, string> = {
   busy: "앞선 대답이 아직 끝나지 않았어요.",
+  blocked: "지금은 할 수 없는 행동이에요. 크레딧은 쓰지 않았어요.",
   cooldown: "잠시 뒤에 다시 시도해 주세요.",
   guest_haiku_only: "게스트는 Haiku만 쓸 수 있어요.",
   opus_wait: "Opus는 가입하고 하루 뒤부터 쓸 수 있어요.",

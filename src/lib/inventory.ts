@@ -172,7 +172,7 @@ export function possessions(c: Config, locations: Map<string, string>) {
     if (to) counts.set(pair(to, id), amount(to, id) + n);
   }
   // All preconditions precede mutations, including both legs of barter.
-  function apply(t: NonNullable<Tx>) {
+  function plan(t: NonNullable<Tx>) {
     const id = t.item;
     if ("owner" in t) {
       if (
@@ -180,52 +180,61 @@ export function possessions(c: Config, locations: Map<string, string>) {
         !amount(t.owner, id) ||
         worn(t.owner, id) === (t.op === "equip")
       )
-        return false;
-      if (t.op === "equip") gear.set(slot(t.owner, id), id);
-      else gear.delete(slot(t.owner, id));
-      return true;
+        return;
+      return () => {
+        if (t.op === "equip") gear.set(slot(t.owner, id), id);
+        else gear.delete(slot(t.owner, id));
+      };
     }
     if ("actor" in t && locations.get(t.actor) !== locations.get(player))
-      return false;
+      return;
     const from =
       t.op === "pickup"
         ? "world"
         : t.op === "buy" || t.op === "receive"
           ? t.actor
           : player;
-    if (amount(from, id) < t.count) return false;
+    if (amount(from, id) < t.count) return;
+    let pay: (() => void) | undefined;
     if (t.op === "buy" || t.op === "sell") {
       const price = c.prices.find((x) => x.actor === t.actor && x.item === id)!;
       const cost = price[t.op] * t.count,
         payer = t.op === "buy" ? player : t.actor;
-      if (balance(payer) < cost) return false;
-      balances.set(payer, balance(payer) - cost);
-      balances.set(from, balance(from) + cost);
+      if (balance(payer) < cost) return;
+      pay = () => {
+        balances.set(payer, balance(payer) - cost);
+        balances.set(from, balance(from) + cost);
+      };
     }
-    if (t.op === "swap") {
-      if (amount(t.actor, t.take) < t.amount) return false;
-      move(t.actor, player, t.take, t.amount);
-    }
-    if (t.op === "gift") {
-      const k = pair(t.actor, id);
-      if (!given.has(k)) {
-        given.add(k);
-        const delta =
-          c.tastes.find((x) => x.actor === t.actor && x.item === id)
-            ?.affinity ?? 0;
-        bonus.set(
-          t.actor,
-          Math.max(-100, Math.min(100, (bonus.get(t.actor) ?? 0) + delta)),
-        );
+    if (t.op === "swap" && amount(t.actor, t.take) < t.amount) return;
+    return () => {
+      pay?.();
+      if (t.op === "swap") move(t.actor, player, t.take, t.amount);
+      if (t.op === "gift") {
+        const k = pair(t.actor, id);
+        if (!given.has(k)) {
+          given.add(k);
+          const delta =
+            c.tastes.find((x) => x.actor === t.actor && x.item === id)
+              ?.affinity ?? 0;
+          bonus.set(
+            t.actor,
+            Math.max(-100, Math.min(100, (bonus.get(t.actor) ?? 0) + delta)),
+          );
+        }
       }
-    }
-    move(
-      from,
-      from !== player ? player : "actor" in t ? t.actor : null,
-      id,
-      t.count,
-    );
-    return true;
+      move(
+        from,
+        from !== player ? player : "actor" in t ? t.actor : null,
+        id,
+        t.count,
+      );
+    };
+  }
+  function apply(t: NonNullable<Tx>) {
+    const run = plan(t);
+    run?.();
+    return !!run;
   }
   function view(privateView: boolean) {
     const bag = (owner: string) =>
@@ -259,6 +268,8 @@ export function possessions(c: Config, locations: Map<string, string>) {
   return {
     view,
     apply,
+    // Asks whether apply would succeed, without moving anything.
+    can: (t: NonNullable<Tx>) => !!plan(t),
     has,
     worn,
     amount,

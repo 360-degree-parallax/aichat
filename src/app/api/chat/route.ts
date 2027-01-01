@@ -261,6 +261,9 @@ async function handlePOST(req: Request) {
       );
       if (scenePlan.ended)
         return Response.json({ error: "ended" }, { status: 409 });
+      // A command that cannot be done costs nothing and leaves no turn.
+      if (!regenerate && scenePlan.action?.status === "blocked")
+        return Response.json({ error: "blocked" }, { status: 409 });
       if (scenePlan.scope) {
         const actor = secret.cast_data.find(
           (a) => a.name === scenePlan.current.speaker,
