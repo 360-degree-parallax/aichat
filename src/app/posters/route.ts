@@ -4,11 +4,26 @@ import { database } from "../../lib/history";
 import { catalog } from "../../lib/originals";
 import { protectedRoute } from "../../lib/security";
 
-// The covers behind the sign-in page. Only what is already published, and small.
+const picture = (body: BodyInit) =>
+  new Response(body, {
+    headers: {
+      "Content-Type": "image/webp",
+      "Cache-Control": "public, max-age=3600",
+    },
+  });
+
+// The pictures behind the sign-in page, small. Ours from the public posters
+// bucket come first; without one, the covers of what is already published.
 async function handleGET(req: Request) {
   const n = Number(new URL(req.url).searchParams.get("n"));
-  if (!Number.isInteger(n) || n < 0 || n > 11)
+  if (!Number.isInteger(n) || n < 0 || n > 23)
     return new Response(null, { status: 400 });
+  const ours = await fetch(
+    `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/posters/${n}.webp`,
+    { signal: AbortSignal.timeout(3000) },
+  ).catch(() => null);
+  if (ours?.ok && ours.headers.get("content-type") === "image/webp")
+    return picture(await ours.arrayBuffer());
   const rows = await database().execute<{ id: string }>(
     sql`select distinct p.id from works w join editions e on e.work_id=w.id and e.version=w.published,
  lateral (select e.content->>'cover' as id union all
@@ -25,11 +40,6 @@ async function handleGET(req: Request) {
     .flatten({ background: "#1b1420" })
     .webp({ quality: 72 })
     .toBuffer();
-  return new Response(new Uint8Array(image), {
-    headers: {
-      "Content-Type": "image/webp",
-      "Cache-Control": "public, max-age=3600",
-    },
-  });
+  return picture(new Uint8Array(image));
 }
 export const GET = protectedRoute(handleGET);

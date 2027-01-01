@@ -14,3 +14,8 @@ enabled = false
 [auth.mfa.totp]
 enroll_enabled = true
 verify_enabled = true
+[remotes.production]
+project_id = "mgmkyzkmmfnmrearpopx"
+[remotes.production.auth]
+site_url = "https://lucid-psi-bice.vercel.app"
+additional_redirect_urls = ["https://lucid-psi-bice.vercel.app/**"]
