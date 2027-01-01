@@ -34,6 +34,7 @@ async function handleGET(req: Request) {
       undefined,
       r.summary_every,
       r.opening?.tier,
+      params.get("model") ? selected.data : undefined,
     );
     const balance = await wallet(tx, user, verified(account));
     const ledger = await tx.execute(

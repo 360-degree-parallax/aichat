@@ -292,5 +292,19 @@ test("original tiers charge by persisted summary boundaries independent of route
     rows[4].levels[1] = { summary: "done", facts: [] };
     assert.equal(price(rows, "claude-sonnet-5-5"), base);
     delete rows[4].levels[1];
+    const q = quote(rows, "claude-sonnet-5-5", true, 5, tier);
+    assert.equal(q.model, "auto");
+    assert.equal(q.prices[0].price, q.turnPrice);
+    // A picked model costs the same in every mode.
+    for (const [m, b, s] of [
+      ["claude-haiku-5-5", 20, 1],
+      ["claude-sonnet-5-5", 70, 4],
+      ["claude-opus-5-5", 160, 10],
+    ]) {
+      const own = quote(rows, m, true, 5, tier, m);
+      assert.equal(own.model, m);
+      assert.equal(own.turnPrice, b + 4 * s);
+      assert.equal(q.prices.find((p) => p.id === m).price, own.turnPrice);
+    }
   }
 });

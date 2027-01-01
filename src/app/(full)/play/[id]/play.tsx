@@ -42,7 +42,7 @@ const motionNames = [
 ] as const;
 export function Talk({ id }: { id: string }) {
   const router = useRouter();
-  const [model, setModel] = usePref<string>("model", "");
+  const [model, setModel] = usePref<string>("model:" + id, "");
   const [size, setSize] = usePref<Size>("size", "normal");
   const [auto, setAuto] = usePref<Flag>("auto", "off");
   const [pace, setPace] = usePref<Pace>("pace", "1");
@@ -311,7 +311,7 @@ export function Talk({ id }: { id: string }) {
       )}
       {page === "model" && (
         <Sheet title="AI 모델 선택" onClose={() => setPage("menu")}>
-          <Models chat={chat} pick={setModel} />
+          <Models chat={chat} pick={(m) => setModel(m === "auto" ? "" : m)} />
         </Sheet>
       )}
       {page === "settings" && (
