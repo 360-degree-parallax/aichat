@@ -74,7 +74,7 @@ function Provider({ children }: { children: ReactNode }) {
 }
 const tabs: [string, string, Shape][] = [
   ["/", "홈", "home"],
-  ["/talks", "채팅", "chat"],
+  ["/talks", "챗", "chat"],
   ["/studio", "스튜디오", "pen"],
   ["/library", "보관함", "box"],
   ["/me", "마이", "user"],
@@ -107,7 +107,7 @@ function Side() {
         href="/talks"
         className="flex items-center justify-between pb-2 text-[14px] font-bold hover:text-[#C42C6B]"
       >
-        최근 채팅
+        최근 챗
         <Icon name="right" size={14} />
       </Link>
       {works.slice(0, 8).map((s) => (
@@ -175,7 +175,7 @@ function Chrome({ children }: { children: ReactNode }) {
         </Link>
         <nav aria-label="주 메뉴" className="flex h-full gap-7">
           <Link href="/" className={link(story)}>
-            스토리
+            작품
           </Link>
           <Link href="/search?sort=new" className={link(false)}>
             신작

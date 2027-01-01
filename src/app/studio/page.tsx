@@ -209,8 +209,8 @@ function List() {
             value={view}
             onChange={setView}
             options={[
-              ["vn", "비주얼노벨", "그림이 크고 대사가 한 줄씩 넘어가요"],
-              ["novel", "노벨", "아래로 내리며 소설처럼 읽어요"],
+              ["vn", "씬", "그림이 크고 대사가 한 줄씩 넘어가요"],
+              ["novel", "스토리", "아래로 내리며 소설처럼 읽어요"],
             ]}
           />
           <p className="text-[13px] text-[#71717A]">

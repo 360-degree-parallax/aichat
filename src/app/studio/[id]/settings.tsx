@@ -159,7 +159,7 @@ export function Direction() {
           className="flex gap-3 max-sm:flex-col"
         >
           <Card
-            title="비주얼노벨"
+            title="씬"
             note="그림이 크고 대사가 한 줄씩 넘어가요"
             on={view === "vn"}
             onPick={() => set({ view: "vn" })}
@@ -176,7 +176,7 @@ export function Direction() {
             </span>
           </Card>
           <Card
-            title="노벨"
+            title="스토리"
             note="아래로 내리며 소설처럼 읽어요"
             on={view === "novel"}
             onPick={() => set({ view: "novel" })}
@@ -200,7 +200,7 @@ export function Direction() {
         </div>
       </div>
       <div className="flex flex-col gap-2">
-        <Label text="캐릭터 연출" note="비주얼노벨에서만 적용돼요" />
+        <Label text="캐릭터 연출" note="씬에서만 적용돼요" />
         <div
           role="radiogroup"
           aria-label="캐릭터 연출"

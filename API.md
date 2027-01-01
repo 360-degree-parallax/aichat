@@ -16,7 +16,7 @@
 | POST /chats | title, character 또는 characterId, story?, summaryEvery?, persona 또는 personaId 선택, pinned? | 201 id, 캐릭터 방은 character_version 포함 |
 | PATCH /chats | chatId, head, pinned, summaryEvery 중 하나 이상 | 204. head=null은 시작점 |
 | DELETE /chats | chatId | 204. 생성 중이면 409 |
-| GET /chat | chatId?, model?, quote?, mode? (novel 기본, vn 선택) | room, relationship, scene, activeLore, turns, messages, memory, mode. 스토리 방에는 reader 추가 |
+| GET /chat | chatId?, model?, quote?, mode? (novel 스토리·기본, vn 씬) | room, relationship, scene, activeLore, turns, messages, memory, mode. 작품 방에는 reader 추가 |
 | POST /chat | requestId, chatId?, model?, expectedHead?, expectedPrice(Claude 필수), text 또는 regenerate=true 또는 choice | UTF-8 텍스트 스트림. X-Chat-Id와 X-Turn-Id 헤더 |
 | GET /relationships | chatId | head, relationship, history |
 | PATCH /relationships | chatId, expectedHead, changes 또는 stats | head와 relationship 또는 stats. 후속 턴이 있는 지점은 수정 불가. stats는 작가의 시험 대화 전용 |

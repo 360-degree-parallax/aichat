@@ -219,7 +219,7 @@ export function Play({
               : "text-[#52525B]")
           }
         >
-          {v === "vn" ? "비주얼노벨" : "노벨"}
+          {v === "vn" ? "씬" : "스토리"}
         </button>
       ))}
     </div>

@@ -35,7 +35,7 @@ export default function Talks() {
     );
   return (
     <div className="lg:flex lg:h-[calc(100dvh-60px)]">
-      <h1 className="sr-only">채팅</h1>
+      <h1 className="sr-only">챗</h1>
       {top.length > 0 && (
         <Faces
           people={top}

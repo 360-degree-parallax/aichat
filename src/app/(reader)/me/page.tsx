@@ -146,8 +146,8 @@ export default function Me() {
         </div>
         {option("읽는 방식", view, (v) => setView(v as typeof view), [
           ["", "작품에 맞추기"],
-          ["vn", "비주얼노벨"],
-          ["novel", "노벨"],
+          ["vn", "씬"],
+          ["novel", "스토리"],
         ])}
         {option("글자 크기", size, (v) => setSize(v as Size), sizeNames)}
         {link("알림", "/notices", unread ? unread + "개 안 읽음" : undefined)}

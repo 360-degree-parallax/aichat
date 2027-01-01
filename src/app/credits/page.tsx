@@ -214,7 +214,7 @@ export default function Credits() {
     <main className="credits20">
       <div>
         <header>
-          <a href="/">← 채팅</a>
+          <a href="/">← 챗</a>
           <strong>LUCID</strong>
           <a href="/login">계정</a>
         </header>
