@@ -1,16 +1,13 @@
 import { catalog } from "../../../lib/originals";
 import { protectedRoute } from "../../../lib/security";
-import { gatePolicy } from "../../../lib/safety";
+import { reader } from "../../../lib/safety";
 import { sql } from "drizzle-orm";
-import { owner, database } from "../../../lib/history";
+import { database } from "../../../lib/history";
 import { environment } from "../../../lib/admin";
 import { status } from "../../../lib/studio";
 async function handleGET(req: Request) {
-  const user = await owner(req);
+  const user = await reader(req);
   if (user instanceof Response) return user;
-  if (!user) return status(401);
-  const deniedByPolicy = await gatePolicy(user);
-  if (deniedByPolicy) return deniedByPolicy;
   const works = await database().execute(sql`with selected as (
  select (item->>'id')::uuid id,item->>'slot' slot,pos from jsonb_array_elements((select config from admin_versions where environment=${environment()} and section='featured' and published order by id desc limit 1)) with ordinality x(item,pos)
  where coalesce((item->>'start')::timestamptz,'-infinity')<=now() and now()<coalesce((item->>'end')::timestamptz,'infinity'))

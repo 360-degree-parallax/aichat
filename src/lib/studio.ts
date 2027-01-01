@@ -279,17 +279,21 @@ export const unready = (d: Draft) => [
   ...problems(d),
   ...(d.cover || d.posters?.length ? [] : ["cover"]),
 ];
-// The first lines of every start. Readers see them free, before they play.
+// A whole prologue, as someone reads it before they have a name.
+export function prologueOf(d: Draft, start: number) {
+  const look = lookOf(d);
+  return stage(
+    blocks(named(d.starts[start].prologue ?? d.prologue, "당신")),
+    look,
+    look.background ?? null,
+  );
+}
+// The first lines of every start, shown on the work's own page.
 export const teaser = 6;
 export function openings(d: Draft) {
   const look = lookOf(d);
-  return d.starts.map((s) => {
-    const all = stage(
-      blocks(named(s.prologue ?? d.prologue, "당신")),
-      look,
-      look.background ?? null,
-    );
-    const frames = all.slice(0, teaser);
+  return d.starts.map((s, i) => {
+    const frames = prologueOf(d, i).slice(0, teaser);
     const background = frames.find((f) => f.background)?.background ?? null;
     return {
       title: s.title,
@@ -314,8 +318,17 @@ export function pictures(d: Draft) {
     ...(d.posters ?? []),
     ...(d.media?.items ?? []).filter((m) => m.public).map((m) => m.assetId),
     ...d.cast.map((c) => c.visuals?.portrait),
-    ...openings(d).flatMap((s) =>
-      s.frames.flatMap((f) => [f.background, f.portrait, f.media]),
+    // Everyone may read the prologue, so its pictures and sounds are open.
+    ...d.starts.flatMap((_, i) =>
+      prologueOf(d, i).flatMap((f) => [
+        f.background,
+        f.portrait,
+        f.media,
+        // Built-in sounds have no file.
+        ...[f.music?.id, ...(f.sounds ?? []).map((s) => s.id)].filter((id) =>
+          d.sounds?.items.some((s) => s.assetId === id),
+        ),
+      ]),
     ),
   ];
   const all = [

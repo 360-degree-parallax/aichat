@@ -3,7 +3,7 @@ import type { Lettering } from "../../lib/logo";
 import Link from "next/link";
 import { createContext, useContext, type ReactNode } from "react";
 import { Phone } from "../phone";
-import { Session, useLoad } from "../session";
+import { Session, useLoad, useVisitor } from "../session";
 import { Icon, ToastHost } from "../studio/ui";
 
 export type Play = {
@@ -67,13 +67,16 @@ const Context = createContext<Shared>({
   reloadAccount() {},
 });
 export const useReader = () => useContext(Context);
+// Someone without an account has nothing of their own yet.
+const nothing: Library = { sessions: [], met: 0, following: [] };
 function Provider({ children }: { children: ReactNode }) {
-  const library = useLoad<Library>("library");
-  const account = useLoad<Account>("account");
+  const visitor = useVisitor();
+  const library = useLoad<Library>(visitor ? null : "library");
+  const account = useLoad<Account>(visitor ? null : "account");
   return (
     <Context.Provider
       value={{
-        library: library.data,
+        library: visitor ? nothing : library.data,
         libraryError: library.error,
         reloadLibrary: library.reload,
         account: account.data,

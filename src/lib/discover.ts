@@ -1,9 +1,11 @@
-import { modes } from "./plot";
+import { direct, modes } from "./plot";
+import { named } from "./script";
+import { initial, slots } from "./stats";
 import { catalog } from "./originals";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { database } from "./history";
-import { status, field, openings, type Draft } from "./studio";
+import { status, field, openings, prologueOf, type Draft } from "./studio";
 const filters = z.strictObject({
   scope: z.literal("public"),
   id: z.uuid().optional(),
@@ -178,6 +180,49 @@ export async function introduce(user: string, id: string) {
       ),
     ],
     locked: items.length - open.length,
+  });
+}
+// One start from its first line to its first choices, for reading before there
+// is a room. It shows what a new room would show, and nothing more.
+export async function prologue(user: string, id: string, start: number) {
+  const [row] = await database().execute<{ content: Draft }>(
+    sql`select e.content from works w join editions e on e.work_id=w.id and e.version=w.published where w.id=${id} and ${catalog(sql`w.owner_id`)} and not w.suspended and not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id)`,
+  );
+  const d = row?.content;
+  const scenario = d?.starts[start];
+  if (!scenario) return status(404);
+  const list = slots(d.stats, d.cast);
+  const values = initial(list);
+  const world = d.plot
+    ? direct(d.plot, start, [], "", undefined, id, undefined, {
+        slots: list,
+        initial: values,
+      }).world
+    : undefined;
+  return Response.json({
+    title: d.title,
+    tone: d.tone ?? null,
+    scene: scenario.title,
+    frames: prologueOf(d, start).map((f, i) => ({ id: "opening." + i, ...f })),
+    choices: (scenario.choices ?? [])
+      .filter(Boolean)
+      .map((c) => named(c, "당신")),
+    stats: list
+      .filter((s) => s.visible)
+      .map(({ id, name, who, type, unit, min, max, pinned, lead }) => ({
+        id,
+        name,
+        who,
+        type,
+        unit,
+        min,
+        max,
+        visible: true,
+        pinned,
+        lead,
+        value: values[id] ?? null,
+      })),
+    world,
   });
 }
 // Ways into the catalog, counted over what is published right now.

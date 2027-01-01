@@ -6,7 +6,7 @@ registerHooks({
     return next(s.startsWith("./") && !/\.\w+$/.test(s) ? s + ".ts" : s, c);
   },
 });
-const { split } = await import("../src/lib/scene.ts");
+const { arrivals, split } = await import("../src/lib/scene.ts");
 const { blocks, stage } = await import("../src/lib/script.ts");
 const look = {
   cast: [
@@ -68,4 +68,18 @@ test("an answer goes on in the same place with the same people", () => {
     ...show('진::"늦었어."', 0),
   ];
   assert.deepEqual(seen(frames), ["역 윤기본!", "그림", "역 윤기본 진기본!"]);
+});
+test("without a stage each full picture comes once, where it first comes on", () => {
+  const text =
+    '{bg::역}\n밤이다.\n{media::그림}\n불이 켜졌다.\n조용하다.\n윤::"봐."\n{media::그림}\n윤::"또."';
+  assert.deepEqual(arrivals(split(show(text))), [
+    null,
+    "그림",
+    null,
+    null,
+    null,
+  ]);
+  // An answer that asks for it again gets it again.
+  const later = show("{media::그림}\n다시 켜졌다.", 0);
+  assert.equal(arrivals(split([...show(text), ...later])).at(-1), "그림");
 });

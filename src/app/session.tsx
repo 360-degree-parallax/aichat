@@ -1,7 +1,10 @@
 "use client";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useState,
   useSyncExternalStore,
@@ -9,26 +12,54 @@ import {
 } from "react";
 import { auth, call, confirmPolicy } from "../lib/browser";
 
-// Readers start as guests once they have confirmed their age and the terms.
+// Whether someone is here without an account.
+const Visit = createContext(false);
+export const useVisitor = () => useContext(Visit);
+// What anyone may see. The first answer in a story is what takes an account.
+const open = ["/works", "/search", "/authors", "/talks", "/library", "/start"];
 export function Session({ children }: { children: ReactNode }) {
-  const [state, set] = useState<"loading" | "ready" | "failed">("loading");
+  const [state, set] = useState<"loading" | "ready" | "visitor" | "failed">(
+    "loading",
+  );
   const [attempt, setAttempt] = useState(0);
+  const path = usePathname();
   useEffect(() => {
     let on = true;
     (async () => {
       const { data } = await auth().getSession();
-      if (!data.session) {
-        // The guest account is made there, after the age and terms check.
-        confirmPolicy();
-        return;
-      }
-      if (on) set("ready");
+      if (on) set(data.session ? "ready" : "visitor");
     })().catch(() => on && set("failed"));
     return () => {
       on = false;
     };
   }, [attempt]);
   if (state === "ready") return children;
+  if (state === "visitor")
+    return path === "/" ||
+      open.some((p) => path === p || path.startsWith(p + "/")) ? (
+      <Visit value>{children}</Visit>
+    ) : (
+      <div className="night flex min-h-[70dvh] flex-col items-center justify-center gap-5 p-6 text-center">
+        <p className="font-serif text-[20px] font-semibold">
+          가입하면 볼 수 있어요
+        </p>
+        <div className="flex gap-2">
+          <Link
+            href="/login"
+            className="flex h-12 items-center rounded-full border border-white/35 px-6 font-semibold text-white"
+          >
+            로그인하기
+          </Link>
+          <button
+            type="button"
+            className="h-12 rounded-full bg-(image:--fever) px-6 font-bold text-white"
+            onClick={() => confirmPolicy(path)}
+          >
+            가입하기
+          </button>
+        </div>
+      </div>
+    );
   return (
     <div className="flex min-h-[60dvh] flex-col items-center justify-center gap-3 p-6 text-center">
       {state === "loading" ? (

@@ -13,6 +13,7 @@ import { call, explain, Failure, request, useImage } from "../lib/browser";
 import type { Detail } from "../lib/rooms";
 import { colors } from "../lib/cue";
 import {
+  arrivals,
   shownIn,
   split,
   type Leaf,
@@ -416,7 +417,9 @@ export function useTalk<S = undefined>({
   };
 }
 // "DAY 3 (수) · 아침 점검", and what the reader can do to move on.
-export function today(chat: Chat | null) {
+export function today(
+  chat: (Pick<Chat, "progress"> & { reader: { turns: unknown[] } }) | null,
+) {
   const now = chat?.progress?.world;
   if (!now?.timetable) return {};
   const weekday = now.calendar && "월화수목금토일"[now.calendar.weekday - 1];
@@ -1006,6 +1009,44 @@ function Scenery({
     </div>
   );
 }
+// The same full picture, set between the lines.
+function Plate({
+  id,
+  leaf,
+  still,
+  line,
+  opacity,
+}: {
+  id: string;
+  // The last page read that still shows it.
+  leaf: Leaf;
+  still: boolean;
+  // Set when no words came with it.
+  line?: number;
+  opacity: number;
+}) {
+  const url = useImage(id);
+  return (
+    <div
+      aria-hidden
+      data-line={line}
+      style={{ opacity }}
+      className="relative my-2 aspect-[5/6] max-h-[calc(var(--tall)*0.5)] w-full overflow-hidden rounded-2xl bg-black/25 transition-opacity duration-500"
+    >
+      {url && (
+        <Moving
+          motion={leaf.motion}
+          spot={leaf.spot}
+          first={leaf.first}
+          move={leaf.move}
+          still={still}
+        >
+          <Picture url={url} face={false} />
+        </Moving>
+      )}
+    </div>
+  );
+}
 const said = (f: Shown) =>
   f.kind === "player"
     ? "— " + f.text
@@ -1055,6 +1096,10 @@ export function Book(p: Common) {
   const list = useMemo(() => split(p.frames), [p.frames]);
   const [own, setOwn] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
+  // On a stage with places and people, or as a story with pictures between.
+  const [reading, setReading] = usePref<"stage" | "story">("reading", "stage");
+  const story = reading === "story";
+  const comes = useMemo(() => (story ? arrivals(list) : []), [list, story]);
   const last = Math.max(0, list.length - 1);
   const now = Math.max(
     0,
@@ -1148,7 +1193,7 @@ export function Book(p: Common) {
         { duration: 420, easing: "cubic-bezier(.22,.8,.3,1)" },
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [now, leaf?.turn]);
+  }, [now, leaf?.turn, story]);
   // The picture and the choices change the room there is for words.
   useEffect(() => {
     const el = log.current;
@@ -1186,8 +1231,23 @@ export function Book(p: Common) {
         aria-hidden
         className="pointer-events-none absolute inset-0 z-20 opacity-0"
       />
-      <div className="absolute inset-x-0 top-0 z-10 px-3 pt-2.5">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-2.5 [&_button]:pointer-events-auto [&_.st-strip]:pointer-events-auto">
         <Top {...p} />
+        <div className="mt-2 flex justify-end">
+          <button
+            type="button"
+            aria-label={story ? "무대로 보기" : "스토리로 보기"}
+            title={story ? "무대로 보기" : "스토리로 보기"}
+            onClick={() => {
+              // The lines move to other places, so nothing slides up to them.
+              stood.current = null;
+              setReading(story ? "stage" : "story");
+            }}
+            className="mood-glass flex h-11 w-11 items-center justify-center rounded-full"
+          >
+            <Icon name={story ? "image" : "book"} size={20} />
+          </button>
+        </div>
         <Gauges
           meters={p.meters}
           speaker={leaf?.lines.findLast((f) => f.portrait)?.speaker}
@@ -1215,7 +1275,12 @@ export function Book(p: Common) {
           forward();
         }}
       >
-        {leaf && (
+        {leaf && story && (
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-[5] h-[54%]">
+            <Gains gains={open ? [] : p.gains} />
+          </div>
+        )}
+        {leaf && !story && (
           <Scenery
             leaf={leaf}
             gains={open ? [] : p.gains}
@@ -1228,7 +1293,10 @@ export function Book(p: Common) {
         ) : (
           <div
             ref={log}
-            className="mood-log st-strip min-h-0 flex-1 overflow-y-auto overscroll-contain"
+            className={
+              "mood-log st-strip min-h-0 flex-1 overflow-y-auto overscroll-contain " +
+              (story ? "mt-[58px]" : "")
+            }
             onScroll={(e) => {
               const y = e.currentTarget.scrollTop;
               if (y >= home(now) - 24) turnTo(false);
@@ -1249,8 +1317,8 @@ export function Book(p: Common) {
                   (asking || !end ? "pb-1" : "pb-[72px]")
                 }
               >
-                {list.slice(0, now + 1).flatMap((l, i) =>
-                  l.lines.map((f) => {
+                {list.slice(0, now + 1).flatMap((l, i) => {
+                  const words = l.lines.map((f) => {
                     const before = list[i - 1];
                     return (
                       <Line
@@ -1268,8 +1336,23 @@ export function Book(p: Common) {
                         }
                       />
                     );
-                  }),
-                )}
+                  });
+                  const id = comes[i];
+                  if (!id) return words;
+                  let to = i;
+                  while (to < now && list[to + 1].scene.cg === id) to++;
+                  return [
+                    <Plate
+                      key={"picture " + i}
+                      id={id}
+                      leaf={list[to]}
+                      still={still}
+                      line={words.length ? undefined : i}
+                      opacity={looking || to === now ? 1 : 0.4}
+                    />,
+                    ...words,
+                  ];
+                })}
                 {end && p.busy && (
                   <p role="status" className="animate-pulse opacity-80">
                     이어지는 이야기를 쓰고 있어요

@@ -5,11 +5,12 @@ import type { Frame } from "../../../../lib/script";
 import { call, explain, Failure } from "../../../../lib/browser";
 import type { Account } from "../../../(reader)/frame";
 import { State, type Work } from "../../../(reader)/cards";
-import { useLoad, usePref } from "../../../session";
+import { useLoad, usePref, useVisitor } from "../../../session";
 import { toneOf } from "../../../../lib/tone";
 import { genders, type Gender } from "../../../../lib/taste";
 import { Art, light, Plate } from "../../../mood";
 import { Icon, Pic } from "../../../studio/ui";
+import { Taste } from "./taste";
 
 type Intro = {
   version: number;
@@ -33,17 +34,19 @@ function Once({ run }: { run: () => void }) {
   }, [run]);
   return null;
 }
-// Coming from home, a reader whose name is known goes straight to the prologue.
-// Anyone else only gives a name first.
-export function Start({
-  id,
-  start: wanted,
-  direct,
-}: {
+type Entering = {
   id: string;
   start: number;
   direct?: boolean;
-}) {
+  // Back from signing up, with an answer already given.
+  resume?: boolean;
+};
+export function Entry(p: Entering) {
+  return useVisitor() ? <Taste id={p.id} start={p.start} /> : <Start {...p} />;
+}
+// Coming from home, a reader whose name is known goes straight to the prologue.
+// Anyone else only gives a name first.
+function Start({ id, start: wanted, direct, resume }: Entering) {
   const router = useRouter();
   const list = useLoad<{ works: Work[] }>("works?scope=public&id=" + id);
   const intro = useLoad<Intro>("works/intro?id=" + id);
@@ -101,7 +104,7 @@ export function Start({
           : { name: name.trim(), ...(gender ? { gender } : {}) }),
       });
       if (!persona) setLast(name.trim());
-      router.replace("/play/" + room.id);
+      router.replace("/play/" + room.id + (resume ? "?resume=1" : ""));
     } catch (e) {
       if (e instanceof Failure && e.status === 409) {
         intro.reload();

@@ -1,6 +1,6 @@
-import { writer } from "../../../lib/originals";
+import { catalog, writer } from "../../../lib/originals";
 import { protectedRoute } from "../../../lib/security";
-import { gatePolicy } from "../../../lib/safety";
+import { gatePolicy, reader } from "../../../lib/safety";
 import sharp from "sharp";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -32,12 +32,12 @@ const upload = labels.extend({
 });
 const identity = z.strictObject({ id: z.uuid().toLowerCase() });
 async function handleGET(req: Request) {
-  const user = req.method === "GET" ? await owner(req) : await writer(req);
+  const id = new URL(req.url).searchParams.get("id");
+  const user = id === null ? await owner(req) : await reader(req);
   if (user instanceof Response) return user;
   if (!user) return status(401);
-  const deniedByPolicy = await gatePolicy(user);
+  const deniedByPolicy = id === null ? await gatePolicy(user) : null;
   if (deniedByPolicy) return deniedByPolicy;
-  const id = new URL(req.url).searchParams.get("id");
   if (id === null)
     return Response.json({
       assets: await database().execute(
@@ -49,7 +49,7 @@ async function handleGET(req: Request) {
     sql`select kind,encode(content,'base64') as data from assets a where id=${id} and (owner_id=${user}
  or exists(select 1 from chats where owner_id=${user} and media @> to_jsonb(a.id::text))
  or exists(select 1 from editions e join works w on w.id=e.work_id and w.published=e.version
- where e.assets @> to_jsonb(a.id::text) and not w.suspended and not blocked(w.owner_id,${user})))`,
+ where e.assets @> to_jsonb(a.id::text) and ${catalog(sql`w.owner_id`)} and not w.suspended and not blocked(w.owner_id,${user})))`,
   );
   if (!row) return status(404);
   const data = Buffer.from(row.data, "base64");

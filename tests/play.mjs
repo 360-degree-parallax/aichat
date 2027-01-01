@@ -246,7 +246,8 @@ test("author-defined stats gate events once, stay editable in tests and hide rul
   assert.equal(intro.scenes[0].frames[1].speaker, "재하");
   assert.ok(intro.locked > 0);
   assert.ok(!intro.gallery.includes(photo));
-  await api("assets?id=" + song, "GET", undefined, 404, reader);
+  // The prologue plays it, and a prologue is open to everyone.
+  await api("assets?id=" + song, "GET", undefined, 200, reader);
   assert.doesNotMatch(
     JSON.stringify(intro),
     /숨은|믿으면|비밀 세계|검은 차|의뢰인|경호원/,
