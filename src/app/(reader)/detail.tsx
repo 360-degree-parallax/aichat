@@ -90,8 +90,8 @@ export function Views({
     >
       {(
         [
-          ["vn", "그림", "image"],
-          ["novel", "글", "text"],
+          ["vn", "씬", "image"],
+          ["novel", "스토리", "text"],
         ] as const
       ).map(([v, name, icon]) => (
         <button
