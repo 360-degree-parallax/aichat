@@ -70,7 +70,7 @@ async function handlePOST(req: Request) {
     );
 
     await tx.execute(
-      sql`insert into chat_secrets(chat_id,prompt,lorebook,events,cast_data) values(${chat.id},${JSON.stringify({ plot: d.plot, secretPrompt: d.secretPrompt, style: d.style, examples: d.examples, world: d.world, lead: d.cast[0] })},${JSON.stringify(d.lorebook ?? [])}::jsonb,${JSON.stringify(d.events ?? [])}::jsonb,${JSON.stringify(d.cast)}::jsonb)`,
+      sql`insert into chat_secrets(chat_id,prompt,lorebook,events,cast_data) values(${chat.id},${JSON.stringify({ genre: d.plot ? d.genre : undefined, plot: d.plot, secretPrompt: d.secretPrompt, style: d.style, examples: d.examples, world: d.world, lead: d.cast[0] })},${JSON.stringify(d.lorebook ?? [])}::jsonb,${JSON.stringify(d.events ?? [])}::jsonb,${JSON.stringify(d.cast)}::jsonb)`,
     );
     return Response.json(chat, { status: 201 });
   });

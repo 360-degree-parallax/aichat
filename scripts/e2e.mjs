@@ -182,6 +182,12 @@ try {
     terms: true,
     privacy: true,
   });
+  if (process.argv.includes("--library")) {
+    assert.ok(!paid && !gotrue);
+    const { libraryFlow } = await import("./e2e-library.mjs");
+    const { draft } = await importStudio();
+    await libraryFlow({ api, request, db, headers, id, creator, root, draft });
+  }
   const initial = (await api("wallet")).available;
   let orderId;
   if (paid) assert.equal((await api("payments")).mode, null);
@@ -494,7 +500,8 @@ try {
       version: 1,
       tier: "standard",
     });
-    const records = await db`select usage from chat_turns where chat_id=${chatId} and status='complete'`;
+    const records =
+      await db`select usage from chat_turns where chat_id=${chatId} and status='complete'`;
     assert.equal(records.length, 5);
     for (const { usage } of records) {
       assert.equal(usage.prose.version, "1.0");

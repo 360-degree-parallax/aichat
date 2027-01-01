@@ -1,3 +1,10 @@
+import { stylePool } from "../../../lib/stylePool";
+import {
+  rankLibrary,
+  cooldown,
+  similarity,
+  fingerprint,
+} from "../../../lib/curation";
 import { profile as proseProfile } from "../../../lib/prose";
 import { paceRelation } from "../../../lib/quality";
 import { dialogue, permittedSpeech } from "../../../lib/minds";
@@ -211,6 +218,10 @@ async function handlePOST(req: Request) {
           )
         : [];
     const tier = r.opening?.tier;
+    let curated: Awaited<ReturnType<typeof stylePool>> = {
+      pool: [],
+      history: [],
+    };
     let frozenPlot: Plot | undefined;
     let scenePlan: ReturnType<typeof direct> | undefined;
     let blocked: string[] = [];
@@ -220,9 +231,15 @@ async function handlePOST(req: Request) {
       if (!secret || parsed.data.model) return status(400);
       const {
         plot,
+        genre,
         examples = [],
         ...base
-      } = JSON.parse(secret.prompt) as { plot: Plot; examples?: string[] };
+      } = JSON.parse(secret.prompt) as {
+        plot: Plot;
+        genre?: string;
+        examples?: string[];
+      };
+      curated = await stylePool(tx, r, rows, genre);
       samples = [...plot.samples, ...examples.map((text) => ({ text }))];
       library = [
         ...samples.map((s) => s.text),
@@ -346,6 +363,7 @@ async function handlePOST(req: Request) {
       model,
       scenePlan,
       frozenPlot,
+      curated,
       previousAction,
       blocked,
       samples,
@@ -485,19 +503,30 @@ async function handlePOST(req: Request) {
       : rows;
     const visibleText = scenePlan?.scope?.denied(text) ? "[비공개]" : text;
     if (scenePlan) job.blocked = [...job.frozenPlot.avoid, ...scenePlan.hidden];
-    const references = scenePlan
-      ? selectSamples(
-          scenePlan.scope
-            ? job.samples.filter((s) => !scenePlan.scope.denied(s.text))
-            : job.samples,
+    const recent = visibleRows
+      .slice(-2)
+      .flatMap((row) => [row.question, row.answer])
+      .join("\n");
+    const eligible = scenePlan
+      ? rankLibrary(
+          job.curated.pool,
           scenePlan.current,
           decision.relationship,
           visibleText,
-          visibleRows
-            .slice(-2)
-            .flatMap((r) => [r.question, r.answer])
-            .join(" "),
+          recent,
+        )
+      : [];
+    const candidates = [...job.samples, ...eligible];
+    const references = scenePlan
+      ? selectSamples(
+          candidates.filter((s) => !scenePlan.scope?.denied(s.text)),
+          scenePlan.current,
+          decision.relationship,
+          visibleText,
+          recent,
           job.blocked,
+          cooldown(job.curated.pool, job.curated.history),
+          (a, b) => similarity(a, b) >= 0.85,
         )
       : [];
     prepared = await context(
@@ -515,6 +544,15 @@ async function handlePOST(req: Request) {
       scenePlan?.scope,
     );
     usage.prompt = prepared.metrics;
+    if (scenePlan) {
+      // context drops examples from the tail before reducing other prompt blocks.
+      const sent = references.slice(0, prepared.metrics.referenceCount);
+      job.library.push(...sent);
+      usage.styleKeys = sent.map(fingerprint);
+      usage.styleSamples = job.curated.pool
+        .filter((e) => sent.includes(e.draft.sample.text))
+        .map(({ id, revision }) => ({ id, revision }));
+    }
     if (live())
       chatSlot = await permit(
         "chat",
