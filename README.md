@@ -1,5 +1,5 @@
 # LUCID(루시드)
-한 회차를 비주얼노벨과 일반 노벨로 이어 읽는 AI 채팅 서비스의 기획 저장소.
+한 회차를 씬(SCENE)과 스토리(STORY)로 이어 읽고, 챗(CHAT)에서 인물과 대화하는 서비스.
 
 - [기능과 플레이 예시](features.md)
 - [작가 스튜디오와 프론티아 비교](studio.md) · 00은 현장 확인, 28은 노벨과 드라마 비교 및 적용 기준
@@ -8,7 +8,7 @@
 
 검색 가능한 studio.html은 내려받아 브라우저에서 연다. 원고 수정 후 Pandoc과 Python 3이 설치된 환경에서 `python3 render.py`로 갱신한다. 실제 계정의 초안 주소와 원고는 저장하지 않는다.
 
-## 로컬 채팅 시작
+## 로컬 챗 시작
 
 Node.js 24 LTS와 실행 중인 Docker가 필요하다. 저장소 루트에서 실행한다.
 
@@ -157,12 +157,12 @@ PostgreSQL에 pgvector 확장이 필요하다. Supabase 로컬 DB는 기존 설�
 
 GET /api/chat?chatId=UUID 의 scene.portrait과 scene.background는 방 생성 시점의 설정으로 계산한다. 현재 감정에 맞는 표정이 없으면 기본 인물을 사용한다. 현재 분기에서 키워드를 포함한 가장 최근 사용자 발화를 찾고 여러 규칙이 맞으면 배열 순서를 따른다. 기본 이미지도 없으면 null이다. 이미지 데이터는 Claude에 보내지 않는다.
 
-### 스토리 방과 두 가지 읽기 모드
+### 작품 방의 씬과 스토리
 
-20260108000000_story.sql을 적용한다. 기존 방은 일반 채팅으로 유지된다.
+20260108000000_story.sql을 적용한다. 기존 방은 챗으로 유지된다.
 
 1. POST /api/chats 요청에 `"story": true`를 추가한다. characterId를 쓰면 캐릭터의 표정과 배경도 함께 고정된다. 직접 입력한 character의 첫 줄은 대표 화자 이름으로 사용한다.
-2. POST /api/chat으로 첫 발화를 보낸다. 스트림은 연출 태그가 포함된 원문이다. 완료 후 GET /api/chat?chatId=UUID&mode=vn 또는 mode=novel로 reader를 읽는다. 기본값은 novel이다. 활성 분기의 전체 턴을 반환하며 모드 전환에는 추가 생성 비용이 없다.
+2. POST /api/chat으로 첫 발화를 보낸다. 스트림은 연출 태그가 포함된 원문이다. 완료 후 GET /api/chat?chatId=UUID&mode=vn 또는 mode=novel로 reader를 읽는다. API에서 vn은 씬, novel은 스토리다. 기본값은 novel이다. 활성 분기의 전체 턴을 반환하며 모드 전환에는 추가 생성 비용이 없다.
 3. reader.turns의 각 턴은 stage에 배경과 대표 인물 이미지를 담는다. vn의 frames와 novel의 paragraphs는 같은 id, kind, speaker, text를 공유한다. frames의 portrait는 대표 화자만 표시한다. 다른 화자는 이름으로 구분한다. paragraphs의 display는 따옴표와 화자명을 포함한다. 모든 문자열은 일반 텍스트로 렌더링한다.
 4. reader.choices에서 선택하면 POST /api/chat에 아래 형식으로 보낸다. choice는 0부터 시작하며 expectedHead는 조회한 room.head다. 서버에서 저장된 선택 문구를 찾아 발화로 사용한다. 이미 분기가 이동했거나 해당 선택지가 없으면 409를 반환한다.
 

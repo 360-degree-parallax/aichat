@@ -234,7 +234,7 @@ export default function Page() {
   return (
     <main className="mx-auto flex h-dvh max-w-2xl flex-col px-5 py-6">
       <header className="flex flex-wrap gap-2 items-center justify-between border-b border-white/15 pb-5">
-        <strong className="text-xl tracking-widest">LUCID(루시드)</strong>
+        <strong className="text-xl tracking-widest">LUCID(루시드) · 챗</strong>
         <a href="/safety">신고·차단</a>
         <a href="/credits">충전</a>
         <a href="/creator">작가 통계</a>
@@ -318,7 +318,7 @@ export default function Page() {
           </button>
         )}
       </div>
-      <section className="flex-1 overflow-auto py-6" aria-label="대화">
+      <section className="flex-1 overflow-auto py-6" aria-label="챗 대화">
         {opening ? (
           <div className="scene">
             <a href="/">← 메인</a>
