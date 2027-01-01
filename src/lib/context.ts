@@ -205,7 +205,9 @@ export async function context(
   const system = body.system.map((b, i) => ({
     role: "system" as const,
     content: b.text,
-    providerOptions: caching && i < 2 ? cache : undefined,
+    // Reuse the summary prefix even when the recent history window slides.
+    // Fixed instructions, profile, optional summaries, final complete pair (max 4).
+    providerOptions: caching && i < 3 ? cache : undefined,
   }));
   const prompt = body.messages.map((m, i) => ({
     ...m,
@@ -221,6 +223,7 @@ export async function context(
       checks,
       budget,
       caching,
+      cacheBreakpoints: caching ? system.length + Number(recent.length > 0) : 0,
       retrieval: retrieval.mode,
       recentTurns: recent.length,
       storyBlocks: story.length,

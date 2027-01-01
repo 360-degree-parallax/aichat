@@ -194,6 +194,7 @@ async function claim(tx: Tx, chat?: string) {
         model,
         Buffer.byteLength(JSON.stringify(source) + extra) + 2048,
         2200,
+        end_id,
       ))
     )
       return defer(60);

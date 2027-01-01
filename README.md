@@ -356,3 +356,7 @@ returning end_id;
 2. GOOGLE_VERTEX_PROJECT와 GOOGLE_VERTEX_LOCATION을 지정한다. 기본 global 외에 us, eu를 허용한다. 모델별 지원 위치와 데이터 처리 지역을 확인한다. 기존 CHAT_MODE=claude가 유료 실행 스위치다. 기본 모델과 관계·요약은 Anthropic 설정을 유지하므로 ANTHROPIC_API_KEY도 필요하다.
 3. VERTEX_PRICES에 모델 ID별 base와 step을 정수 크레딧으로 지정한다. MODEL_RATES_USD에는 동일 ID로 백만 토큰당 input, output, read, write를 추가한다. 실제 계약 단가로 입력한다. .env.example에는 [25차 권장 판매가와 손익](PRICING.md)을 반영했다. 프로젝트·판매가·원가가 누락된 모델은 숨기고 요청도 거부한다. mock 모드에서는 모의 응답만 제공한다.
 4. 허용 ID는 gemini-3.8-flash, gemini-3.5-flash, gemini-3.5-flash-lite, gemini-3.1-flash-lite, gemini-4-argon, gemini-4-carbon, gemini-4-hydrogen, gemini-4-neon이다. [모델 수명 주기](https://docs.cloud.google.com/gemini/platform/models/model-versions)와 프로젝트 접근 권한을 대조한다. 본문은 Vertex 스트리밍을 사용한다. 입력 예산은 UTF-8 바이트로 보수적으로 추정하므로 긴 한국어 대화가 일찍 잘릴 수 있다. Claude 토큰 계산·캐싱 옵션은 Gemini에 보내지 않는다. 완료 후 SDK 사용량으로 추론과 캐시를 집계한다. 다른 공급자로 자동 재시도하지 않는다.
+
+### 26차 캐시와 모델 손익
+
+웹과 기억 워커를 업데이트하기 전에 20260126000000_model_metrics.sql을 적용한다. 기존 ai_spend의 토큰과 모델 연결을 채우므로 대량 데이터 환경에서는 점검 시간에 실행한다. 과거 무료분과 유료분을 추정하여 채우지 않는다. Claude는 고정 지침, 프로필, 저장된 요약, 마지막 완료 대화까지 최대 4개 캐시 지점을 사용한다. 현재 입력·검색 결과·관계 상태는 마지막 캐시 지점 뒤에 둔다. CLAUDE_CACHE=off로 비활성화한다. Vertex는 공급자의 자동 캐시 사용량을 집계한다. [관리자 지표와 산식](ADMIN.md)을 참고한다.

@@ -41,6 +41,10 @@ async function api(path: string, body?: unknown) {
 }
 const fmt = (n: number) =>
   Number(n).toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+const metric = (v: number | null, suffix = "") =>
+  v == null ? "—" : fmt(v) + suffix;
+const stageLabel = (s: string) =>
+  ({ chat: "답변", relationship: "관계", summary: "요약" })[s] ?? s;
 const when = (v: string) =>
   new Date(v).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
 const day = (ago = 0) =>
@@ -77,7 +81,24 @@ type Report = {
   spend: { daily: number; monthly: number };
   limits: { day: number; month: number };
   reservations: { held: number; released: number };
+  sampledAt: string;
+  economics: {
+    response_model: string | null;
+    turns: number;
+    paid: number | null;
+    legacy: number;
+    unknown: number;
+    running: number;
+    turn_cost: number | null;
+    turn_margin: number | null;
+    margin_pct: number | null;
+  }[];
   models: {
+    measured: number;
+    cache_write: number | null;
+    output_total: number | null;
+    call_hit_pct: number | null;
+    token_hit_pct: number | null;
     model: string;
     stage: string;
     calls: number;
@@ -127,7 +148,7 @@ function Table({
   rows,
 }: {
   columns: string;
-  rows: (string | number)[][];
+  rows: React.ReactNode[][];
 }) {
   return (
     <div className="scroll">
@@ -167,7 +188,10 @@ function Monitor({
     [error, fail] = useState("");
   useEffect(() => {
     let current = true;
-    const load = () =>
+    let loading = false;
+    const load = () => {
+      if (loading || document.hidden) return;
+      loading = true;
       api("operations?from=" + from + "&to=" + to)
         .then((d) => {
           if (current) {
@@ -180,11 +204,17 @@ function Monitor({
             set(undefined);
             fail(e.message);
           }
+        })
+        .finally(() => {
+          loading = false;
         });
+    };
     load();
-    const timer = worker ? setInterval(load, 15000) : undefined;
+    const timer = setInterval(load, 15000);
+    document.addEventListener("visibilitychange", load);
     return () => {
       current = false;
+      document.removeEventListener("visibilitychange", load);
       clearInterval(timer);
     };
   }, [from, to, tick, worker]);
@@ -233,6 +263,9 @@ function Monitor({
         )}
         <button onClick={() => refresh(tick + 1)}>새로고침</button>
       </div>
+      {data?.sampledAt && (
+        <small>15초 자동 갱신 · 최근 조회 {when(data.sampledAt)} KST</small>
+      )}
       {error && <p role="alert">{error}</p>}
       {data && worker && q && (
         <>
@@ -398,18 +431,76 @@ function Monitor({
                 })}
               </section>
               <section id="cost">
-                <h2>모델별 원가와 사용량</h2>
+                <h2>답변 모델별 손익 · 원/턴</h2>
+                <p>
+                  완료 턴 기준 · 무료 턴 포함 · 판정과 요약, 실패 비용까지 합산
+                  · 진행 중인 호출은 완료 후 반영
+                </p>
                 <Table
-                  columns="모델|단계|호출|실패|평균 ms|캐시 읽기|차감 C|원가 ₩|예약 ₩|미확정"
+                  columns="답변 모델|완료 턴|유료 사용 ₩|턴당 원가 ₩|턴당 마진 ₩|마진율|진행 중|원가 미상|유료분 미상"
+                  rows={data.economics.map((m) => [
+                    m.response_model ?? "미배정",
+                    fmt(m.turns),
+                    Number(m.legacy) ? "—" : metric(m.paid),
+                    metric(m.turn_cost),
+                    m.turn_margin == null ? (
+                      "—"
+                    ) : (
+                      <strong
+                        style={{
+                          color:
+                            Number(m.turn_margin) < 0 ? "#DC397D" : "inherit",
+                        }}
+                      >
+                        {fmt(m.turn_margin)}
+                      </strong>
+                    ),
+                    metric(m.margin_pct, "%"),
+                    fmt(m.running),
+                    fmt(Number(m.unknown) - Number(m.running)),
+                    fmt(m.legacy),
+                  ])}
+                />
+                <p>
+                  유료 충전분 사용액에서 부가세와 결제 수수료 3%, 사용량 기반 AI
+                  원가를 뺀 추정치입니다. 현금 마감과 별개이며 요약은 마지막
+                  턴의 모델에 귀속됩니다. 미확정 원가나 유료분은 — 로
+                  표시합니다.
+                </p>
+              </section>
+              <section>
+                <h2>실측 토큰과 캐시</h2>
+                <p>
+                  입력에는 캐시 읽기와 쓰기가 포함됩니다. 호출 적중률은 캐시를
+                  읽은 호출 비율, 토큰 적중률은 전체 입력 중 캐시로 읽은
+                  비율입니다.
+                </p>
+                <Table
+                  columns="호출 모델|단계|집계/호출|입력|출력|캐시 읽기|캐시 쓰기|호출 적중률|토큰 적중률"
                   rows={data.models.map((m) => [
                     m.model,
-                    m.stage,
+                    stageLabel(m.stage),
+                    m.measured + " / " + m.calls,
+                    metric(m.input_total),
+                    metric(m.output_total),
+                    metric(m.cache_read),
+                    metric(m.cache_write),
+                    metric(m.call_hit_pct, "%"),
+                    metric(m.token_hit_pct, "%"),
+                  ])}
+                />
+              </section>
+              <section>
+                <h2>호출 비용과 지연</h2>
+
+                <Table
+                  columns="모델|단계|호출|실패|평균 ms|차감 C|원가 ₩|예약 ₩|미확정"
+                  rows={data.models.map((m) => [
+                    m.model,
+                    stageLabel(m.stage),
                     m.calls,
                     m.failures,
                     m.average_ms ?? "—",
-                    Number(m.input_total)
-                      ? fmt((100 * m.cache_read) / m.input_total) + "%"
-                      : "—",
                     m.credits,
                     fmt(m.known_krw),
                     fmt(m.reserved_krw),

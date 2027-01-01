@@ -61,6 +61,41 @@ test("admin roles, conflict detection, activation and scheduled placement", asyn
       "admin/operations?from=2025-01-01&to=2025-01-02",
     );
     assert.equal(stats.traffic.turns, 0);
+    const model = "metric-" + crypto.randomUUID();
+    try {
+      for (const [stage, cost, charged, paid] of [
+        ["chat", 10, 100, 80],
+        ["chat", 10, 20, 0],
+        ["relationship", 2, null, null],
+        ["summary", 4, null, null],
+      ]) {
+        await db`insert into ai_spend(owner_id,request_id,stage,model,created_at,fx,reserved,actual,success,response_model,token_counts,charged,paid_krw)
+     values(${mod},${crypto.randomUUID()},${stage},${stage === "chat" ? model : "helper"},'2025-01-01 10:00+09',1000,50000000,${cost * 1000000},true,${model},${db.json({ input: 50, read: paid === 80 ? 100 : 0, write: 10, output: 25 })},${charged},${paid})`;
+      }
+      const inspect = () =>
+        api(m, "admin/operations?from=2025-01-01&to=2025-01-02");
+      const report = await inspect();
+      const row = report.economics.find((x) => x.response_model === model);
+      assert.equal(Number(row.turn_cost), 13);
+      assert.equal(Number(row.paid), 80);
+      assert.ok(
+        Math.abs(Number(row.turn_margin) - (80 / 1.1 - 2.4 - 26) / 2) < 1e-6,
+      );
+      const usage = report.models.find((x) => x.model === model);
+      assert.equal(Number(usage.input_total), 220);
+      assert.equal(Number(usage.output_total), 50);
+      assert.equal(Number(usage.call_hit_pct), 50);
+      assert.ok(Math.abs(Number(usage.token_hit_pct) - 10000 / 220) < 1e-6);
+      await db`update ai_spend set actual=null where response_model=${model} and stage='summary'`;
+      assert.equal(
+        (await inspect()).economics.find((x) => x.response_model === model)
+          .turn_margin,
+        null,
+      );
+    } finally {
+      await db`delete from ai_spend where response_model=${model}`;
+    }
+
     await api(
       m,
       "admin/operations",

@@ -198,3 +198,7 @@ available은 balance에서 held를 제외한 값이다. 비용 집계의 known_n
 - 관리자 API는 추가 인증이 필요하면 403과 mfa_required를 반환한다. /admin에서 TOTP 인증 후 갱신된 토큰으로 요청한다.
 - 일반 요청 한도 초과는 429와 Retry-After 60, 제한 저장소 장애는 503이다. 결제 재요청에는 기존 주문 ID를 유지한다.
 - 채팅과 지갑의 prices에는 설정이 완료된 Vertex 모델도 포함된다. model과 expectedPrice는 기존 견적을 사용한다. 게스트는 Haiku 제한을 유지한다.
+
+## 26차 관리자 집계
+
+GET /api/admin/operations의 analytics 권한 응답에 sampledAt과 economics를 추가했다. economics는 response_model별 turns, paid, legacy, running, unknown(진행 포함), turn_cost, turn_margin, margin_pct를 제공한다. models는 호출 모델·단계별 measured, hits, input_total, output_total, cache_read, cache_write, call_hit_pct, token_hit_pct를 포함한다. PostgreSQL numeric과 bigint는 문자열로 반환될 수 있다. null은 미상 또는 분모 없음이다. ADMIN.md에 집계 기준을 정리했다.

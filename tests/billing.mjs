@@ -79,7 +79,22 @@ test("credit settlement charges completed turns once and releases failed and abo
         await tx.execute(
           sql`update wallets set held=held+${price} where owner_id=${user}`,
         );
+        if (state === "complete") {
+          await tx.execute(
+            sql`insert into payment_orders(owner_id,request_id,mode,state,amount,remaining,approved_at) values(${user},${crypto.randomUUID()},'live','paid',5000,40,now())`,
+          );
+          await tx.execute(
+            sql`insert into ai_spend(owner_id,request_id,model,stage,reserved,fx) values(${user},${id},'fixture','chat',1,1400)`,
+          );
+        }
         assert.equal(await settle(tx, user, id, state, {}), true);
+        if (state === "complete") {
+          const [m] = await tx.execute(
+            sql`select charged,paid_krw from ai_spend where owner_id=${user} and request_id=${id}`,
+          );
+          assert.equal(m.charged, 90);
+          assert.equal(m.paid_krw, 40);
+        }
         assert.equal(await settle(tx, user, id, state, {}), false);
         const balance = await wallet(tx, user, true);
         assert.equal(balance.available, 910);
@@ -198,7 +213,12 @@ test("live access, trial upgrade, budget holds and emergency pause", async (t) =
       process.env.AI_IP_RPM = "3";
       assert.equal((await gate(tx, user, ip, model, true, now)).status, 429);
       const id = crypto.randomUUID();
-      const hold = () => reserve(tx, user, id, "summary", model, 1000, 200);
+      const endpoint = crypto.randomUUID();
+      await tx.execute(
+        sql`insert into generation_logs(owner_id,request_id,status,model,credits) values(${user},${endpoint},'complete','gemini-3.8-flash',55)`,
+      );
+      const hold = () =>
+        reserve(tx, user, id, "summary", model, 1000, 200, endpoint);
       await tx.execute(sql`update ai_control set paused=true`);
       assert.equal(await hold(), false);
       await tx.execute(sql`update ai_control set paused=false`);
@@ -225,6 +245,11 @@ test("live access, trial upgrade, budget holds and emergency pause", async (t) =
         { inputTokens: 100, outputTokens: 20 },
         crypto.randomUUID(),
       );
+      const [summary] = await tx.execute(
+        sql`select response_model,token_counts from ai_spend where owner_id=${user} and request_id=${id}`,
+      );
+      assert.equal(summary.response_model, "gemini-3.8-flash");
+      assert.equal(summary.token_counts.output, 20);
       assert.ok(
         Math.abs((await totals(tx)).daily - before.daily - 0.028) < 0.000001,
       );

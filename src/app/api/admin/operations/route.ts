@@ -72,21 +72,40 @@ async function operations(req: Request) {
     );
     const spend = await totals(tx);
     const cap = limits();
-    const models = await tx.execute(sql`with usage as (
- select model,stage,count(*) filter(where success=false) failures,count(*) calls,count(*) filter(where success) successes,
- count(*) filter(where actual is null) unknown,
- sum(coalesce(actual,0)*fx::numeric)/1e9 known_krw,
- sum(case when actual is null then reserved*fx::numeric else 0 end)/1e9 reserved_krw,
- avg(extract(epoch from (finished_at-created_at))*1000)::int average_ms
- from ai_spend where ${period} group by model,stage
- ), credits as (
- select model,sum(credits) charged from generation_logs where status='complete' and ${period} group by model
- ), cache as (
- select model,stage,sum((tokens->>'read')::bigint) cache_read,sum((tokens->>'input')::bigint+(tokens->>'write')::bigint+(tokens->>'read')::bigint) input_total from model_attempts where ${period} group by model,stage
- )
- select usage.*,coalesce(charged,0) credits,cache_read,input_total
- from usage left join credits on credits.model=usage.model and usage.stage='chat'
- left join cache on cache.model=usage.model and cache.stage=usage.stage order by usage.model,usage.stage`);
+    const summary = await tx.execute(sql`
+    with calls as (
+      select model,stage,response_model,actual,fx,reserved,success,charged,paid_krw,
+        (finished_at is null and actual is null and success is null and created_at>now()-interval '2 minutes') inflight,
+        extract(epoch from (finished_at-created_at))*1000 ms,
+        (token_counts->>'input')::bigint normal,
+        (token_counts->>'read')::bigint cached,
+        (token_counts->>'write')::bigint written,
+        (token_counts->>'output')::bigint emitted
+      from ai_spend where ${period}
+    ), grouped as (
+      select grouping(stage) as by_response,model,stage,response_model,
+        count(*) filter(where success=false) failures,count(*) calls,count(*) filter(where success) successes,
+        count(*) filter(where actual is null) unknown,count(*) filter(where inflight) running,
+        count(*) filter(where charged is not null) turns,
+        count(*) filter(where charged is not null and paid_krw is null) legacy,
+        coalesce(sum(charged),0) credits, sum(paid_krw) paid,
+        sum(coalesce(actual,0)*fx::numeric)/1e9 known_krw,
+        sum(case when actual is null then reserved*fx::numeric else 0 end)/1e9 reserved_krw,
+        avg(ms)::int average_ms,
+        count(cached) measured,count(*) filter(where cached>0) hits,
+        sum(cached) cache_read,sum(written) cache_write,sum(emitted) output_total,
+        sum(normal+cached+written) input_total
+      from calls group by grouping sets ((model,stage),(response_model))
+    )
+    select *,
+      100.0*cache_read/nullif(input_total,0) token_hit_pct,
+      100.0*hits/nullif(measured,0) call_hit_pct,
+      case when unknown=running then known_krw/nullif(turns,0) end turn_cost,
+      case when legacy=0 and unknown=running then (paid/1.1-paid*0.03-known_krw)/nullif(turns,0) end turn_margin,
+      case when legacy=0 and unknown=running then 100*(paid/1.1-paid*0.03-known_krw)/nullif(paid,0) end margin_pct
+      from grouped order by response_model,model,stage`);
+    const models = summary.filter((m) => !m.by_response);
+    const economics = summary.filter((m) => m.by_response);
     // Credits are not cash receipts. Include all auxiliary costs once in the scenario.
     const credits = Number(traffic.charged);
     const cost = models.reduce(
@@ -115,6 +134,8 @@ async function operations(req: Request) {
         limits: cap,
         spend,
         models,
+        economics,
+        sampledAt: new Date().toISOString(),
         scenario,
         events,
         reservations,

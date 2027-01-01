@@ -375,3 +375,30 @@ test("new lore content is limited to 500 code points without truncating old card
   assert.equal(profile.safeParse(card).success, false);
   assert.equal(legacyProfile.parse(card).lorebook[0].content.length, 501);
 });
+
+test("Claude caches summaries across changing inputs and leaves Vertex unmarked", async (t) => {
+  Object.assign(process.env, {
+    CHAT_MODE: "claude",
+    CLAUDE_CACHE: "on",
+    CHAT_INPUT_TOKENS: "40000",
+  });
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ input_tokens: 6000 }),
+  );
+  const turns = Array.from({ length: 9 }, row);
+  turns[7].levels[1] = { summary: "약속", facts: [] };
+  const get = (input, model) =>
+    context(room, turns, input, relation, signal, undefined, model);
+  const a = await get("첫 요청", "claude-sonnet-5-5"),
+    b = await get("다른 질문", "claude-sonnet-5-5");
+  assert.deepEqual(a.system, b.system);
+  assert.equal(a.metrics.cacheBreakpoints, 4);
+  assert.equal(
+    a.system[2].providerOptions.anthropic.cacheControl.type,
+    "ephemeral",
+  );
+  assert.equal(a.messages.at(-1).providerOptions, undefined);
+  const v = await get("다른 질문", "gemini-3.8-flash");
+  assert.equal(v.metrics.cacheBreakpoints, 0);
+  assert.ok([...v.system, ...v.messages].every((m) => !m.providerOptions));
+});

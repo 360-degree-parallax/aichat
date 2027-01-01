@@ -93,6 +93,7 @@ export async function reserve(
   model: string,
   input: number,
   output: number,
+  turnId: string = id,
 ) {
   const [control] = await tx.execute(
     sql`select paused from ai_control for update`,
@@ -115,7 +116,7 @@ export async function reserve(
   const { daily, monthly } = await totals(tx);
   if (daily + cost > day || monthly + cost > month) return deny("budget");
   const added = await tx.execute(
-    sql`insert into ai_spend(owner_id,request_id,stage,model,fx,reserved) values(${user},${id},${stage},${model},${fx},${reserved}) on conflict do nothing returning id`,
+    sql`insert into ai_spend(owner_id,request_id,stage,model,fx,reserved,response_model) values(${user},${id},${stage},${model},${fx},${reserved},coalesce((select model from generation_logs where owner_id=${user} and request_id=${turnId}),case when ${stage}::text='chat' then ${model}::text end)) on conflict do nothing returning id`,
   );
   if (!added.length) return false;
   for (const [period, total, limit] of [
