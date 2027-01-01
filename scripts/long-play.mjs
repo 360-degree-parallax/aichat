@@ -32,11 +32,10 @@ const cost = (id, i, o, read = 0, write = 0) => {
   return (n * fx) / 1e9;
 };
 const h = (i, o) => cost("claude-haiku-5-5", i, o);
-// Expected value assuming authored turns evenly distributed by cycle position.
-// Every completed turn is judged and summarized. Each generated turn has 5% extra calls.
+// All turns generated. Model extra body calls at 0%, 5% and 10%.
 const { plan } = await import("../src/lib/hierarchy.ts");
 console.log(
-  "turns,input,interval,authored_pct,mode,price,cost,margin,margin_pct,total_cost,leaf,parent,root",
+  "turns,input,interval,retry_pct,mode,price,cost,margin,margin_pct,total_cost,leaf,parent,root",
 );
 for (const turns of [100, 500, 1000])
   for (const n of [5, 10, 20]) {
@@ -72,8 +71,8 @@ for (const turns of [100, 500, 1000])
                 ? sonnet
                 : 0.2 * sonnet + 0.8 * (mode === tier ? flash : haiku)) / n;
         }
-        for (const pct of [0, 10, 20, 40, 60, 80, 90, 100]) {
-          const avg = aux + body * 1.05 * (1 - pct / 100);
+        for (const pct of [0, 5, 10]) {
+          const avg = aux + body * (1 + pct / 100);
           const margin = price / 1.1 - price * 0.03 - avg;
           console.log(
             [

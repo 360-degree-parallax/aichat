@@ -209,6 +209,9 @@ try {
       cast: [{ name: "윤슬", description: "역무원" }],
       plot: {
         bible: "간결하게",
+        samples: [
+          { text: "푸른 시계가 서서히 멈췄다", situations: ["서울역"] },
+        ],
         starts: ["a"],
         scenes: [
           {
@@ -272,7 +275,8 @@ try {
       assert.equal(history.progress.ended, true);
       const [row] =
         await db`select count(*)::int n from ai_spend where owner_id=${id} and model='authored' and actual=0`;
-      assert.equal(row.n, 2);
+      assert.equal(row.n, 0);
+      assert.equal(history.turns.length, 5);
     }
     const wallet = await api("wallet");
     assert.equal(wallet.available, initial - (original ? 195 : 60));
@@ -280,7 +284,7 @@ try {
     const calls =
       await db`select stage,count(*)::int n from ai_spend where owner_id=${id} and success and actual>0 and token_counts is not null group by stage`;
     assert.deepEqual(Object.fromEntries(calls.map((x) => [x.stage, x.n])), {
-      chat: original ? 4 : 5,
+      chat: original ? 6 : 5,
       relationship: 5,
       summary: 1,
     });
@@ -295,6 +299,34 @@ try {
     for (const kind of ["topup", "refund"])
       assert.equal(final.ledger.filter((x) => x.kind === kind).length, 1);
   }
+  if (original) {
+    const id2 = await api("works/play", {
+      id: play.opening.workId,
+      version: 1,
+      tier: "standard",
+    });
+    const requestId = crypto.randomUUID();
+    const result = await fetch(root + "chat", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        chatId: id2.id,
+        expectedPrice: 35,
+        requestId,
+        text: "서울역 COPY_TWICE",
+      }),
+    })
+      .then((r) => r.text())
+      .catch(() => null);
+    assert.ok(!result?.includes("푸른 시계"));
+    const [failed] =
+      await db`select status,answer from chat_turns where request_id=${requestId}`;
+    assert.equal(failed.status, "failed");
+    assert.equal(failed.answer, null);
+    const balance = await api("wallet");
+    assert.equal(balance.available, initial - 195);
+    assert.equal(balance.held, 0);
+  }
   const checks = (
     await db
       .unsafe(await readFile("scripts/release-check.sql", "utf8"))
@@ -305,7 +337,7 @@ try {
       assert.equal(Number(value), 0, key);
   console.log(
     original
-      ? "PASS original: two authored turns, three generated turns, one retry, five charges, 195 credits, summary and reset"
+      ? "PASS original: five generated turns, one copy blocked and rewritten, five charges, 195 credits, summary and reset"
       : paid
         ? "PASS metered fixtures: 5 streamed turns, 5 judgments, summary, 60 credits, reset and integrity"
         : "PASS local fixtures: signup, consent, +5000, 5 free turns, summary, -5000, duplicate confirm/refund, integrity",

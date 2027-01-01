@@ -40,6 +40,13 @@ globalThis.fetch = async (resource, init) => {
         ],
       });
     }
+    const input = JSON.stringify(req.messages.at(-1));
+    const n = input.match(/서울역 ([1-5])/)?.[1];
+    const retry = input.includes("새로운 문장");
+    const fixture = JSON.stringify(req.system).includes(
+      "푸른 시계가 서서히 멈췄다",
+    );
+    const refuse = JSON.stringify(req.messages).includes("COPY_TWICE");
     const events = [
       { type: "message_start", message: msg },
       {
@@ -52,9 +59,15 @@ globalThis.fetch = async (resource, init) => {
         index: 0,
         delta: {
           type: "text_delta",
-          text: JSON.stringify(req.messages.at(-1)).includes("새로운 문장")
-            ? "서울역으로 가요"
-            : "서울역에서 만나요",
+          text: refuse
+            ? "푸른 시계가 서서히 멈췄다"
+            : retry
+              ? fixture
+                ? "푸른 시계가 서서히 멈췄다"
+                : "서울역으로 가요"
+              : n === "2" && fixture
+                ? "푸른 시계가 서서히 멈췄다"
+                : "서울역에서 만나요 " + n,
         },
       },
       { type: "content_block_stop", index: 0 },

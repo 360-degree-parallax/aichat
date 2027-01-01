@@ -1,3 +1,4 @@
+import { copies, selectSamples } from "../../../lib/references";
 import { direct, acceptable, routeModel, type Plot } from "../../../lib/plot";
 import { vertexPricing } from "../../../lib/vertex";
 import { acquire, complete, Overload } from "../../../lib/traffic";
@@ -189,13 +190,24 @@ async function handlePOST(req: Request) {
     const tier = r.opening?.tier;
     let scenePlan: ReturnType<typeof direct> | undefined;
     let blocked: string[] = [];
+    let samples: Plot["samples"] = [];
+    let library: string[] = [];
     if (tier && r.opening) {
       if (!secret || parsed.data.model) return status(400);
-      const { plot, ...base } = JSON.parse(secret.prompt) as { plot: Plot };
+      const {
+        plot,
+        examples = [],
+        ...base
+      } = JSON.parse(secret.prompt) as { plot: Plot; examples?: string[] };
+      samples = [...plot.samples, ...examples.map((text) => ({ text }))];
+      library = [
+        ...samples.map((s) => s.text),
+        ...plot.scenes.flatMap((s) => [s.passage ?? "", s.fallback ?? ""]),
+      ];
       scenePlan = direct(plot, r.opening.start, rows, text);
       if (scenePlan.ended)
         return Response.json({ error: "ended" }, { status: 409 });
-      secret.prompt = JSON.stringify(base);
+      secret.prompt = JSON.stringify({ ...base, examples: [] });
       blocked = [...plot.avoid, ...scenePlan.hidden];
     }
     const selected =
@@ -286,6 +298,8 @@ async function handlePOST(req: Request) {
       model,
       scenePlan,
       blocked,
+      samples,
+      library,
     };
   });
   if (job instanceof Response) return job;
@@ -302,7 +316,7 @@ async function handlePOST(req: Request) {
   const usage: Record<string, unknown> = {
     promptVersion: version,
     tier: r.opening?.tier,
-    authored: !!scenePlan?.passage,
+
     trial: live() && !verified(profile),
   };
   let chatStarted = false;
@@ -326,19 +340,10 @@ async function handlePOST(req: Request) {
       throw err;
     }
   }
-  let prepared:
-    | Awaited<ReturnType<typeof context>>
-    | {
-        data: {
-          relationship: ReturnType<typeof current>;
-          lore: never[];
-          facts: never[];
-        };
-        system: never[];
-        messages: never[];
-        metrics: { tokens: number };
-      }
-    | undefined;
+  let prepared: Awaited<ReturnType<typeof context>> | undefined;
+  const valid = (answer: string) =>
+    acceptable(answer, rows.at(-1)?.answer, job.blocked) &&
+    !copies(answer, job.library);
   try {
     const lead = job.secret?.cast_data[0];
     const decision = await judge(
@@ -357,27 +362,34 @@ async function handlePOST(req: Request) {
     );
     relationSlot = undefined;
     usage.judgment = decision.log;
-    prepared = scenePlan?.passage
-      ? {
-          data: { relationship: decision.relationship, lore: [], facts: [] },
-          system: [],
-          messages: [],
-          metrics: { tokens: 0 },
-        }
-      : await context(
-          r,
-          rows,
-          text,
+    const references = scenePlan
+      ? selectSamples(
+          job.samples,
+          scenePlan.current,
           decision.relationship,
-          signal,
-          job.secret,
-          selected,
-          [rules.chat, r.story ? rules.story : ""].filter(Boolean).join("\n"),
-          scenePlan?.prompt,
-          scenePlan?.keys,
-        );
+          text,
+          rows
+            .slice(-2)
+            .flatMap((r) => [r.question, r.answer])
+            .join(" "),
+          job.blocked,
+        )
+      : [];
+    prepared = await context(
+      r,
+      rows,
+      text,
+      decision.relationship,
+      signal,
+      job.secret,
+      selected,
+      [rules.chat, r.story ? rules.story : ""].filter(Boolean).join("\n"),
+      scenePlan?.prompt,
+      scenePlan?.keys,
+      references,
+    );
     usage.prompt = prepared.metrics;
-    if (live() && !scenePlan?.passage)
+    if (live())
       chatSlot = await permit(
         "chat",
         selected,
@@ -452,10 +464,6 @@ async function handlePOST(req: Request) {
  active_lore=${JSON.stringify(state === "complete" ? (r.opening ? [] : (prepared?.data.lore.map((e) => e.key) ?? [])) : [])}::jsonb,usage=${JSON.stringify(usage)}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
       );
       if (!current || !done.length) state = "aborted";
-      if (live() && scenePlan?.passage && state === "complete")
-        await tx.execute(
-          sql`insert into ai_spend(owner_id,request_id,stage,model,response_model,fx,reserved,actual,success,finished_at) values(${user},${requestId},'chat','authored',${model},1,1,0,true,now())`,
-        );
       const settled = await settle(tx, user, requestId, state, usage);
       if (!settled && state === "complete") throw Error("Missing reservation");
       if (state !== "complete") return false;
@@ -498,7 +506,7 @@ async function handlePOST(req: Request) {
       void (async () => {
         try {
           let failed = false;
-          chatStarted = live() && !scenePlan?.passage;
+          chatStarted = live();
           const generate = (retry: boolean) =>
             chatStarted
               ? streamText({
@@ -506,15 +514,25 @@ async function handlePOST(req: Request) {
                     ? vertexModel(model)
                     : createAnthropic({ apiKey })(model),
                   system: model.startsWith("gemini-")
-                    ? system.map((m) => m.content).join("\n\n")
-                    : system,
+                    ? system
+                        .filter(
+                          (m) =>
+                            !retry || !m.content.startsWith("문체 참고용 예문"),
+                        )
+                        .map((m) => m.content)
+                        .join("\n\n")
+                    : retry
+                      ? system.filter(
+                          (m) => !m.content.startsWith("문체 참고용 예문"),
+                        )
+                      : system,
                   messages: retry
                     ? [
                         ...prompt,
                         {
                           role: "user" as const,
                           content:
-                            "같은 장면을 반복 없이 새로운 문장으로 작성한다. 비공개 정보와 금지 표현을 사용하지 않는다.",
+                            "같은 장면을 반복 없이 새로운 문장으로 작성한다. 예문의 문구나 사건, 비공개 정보와 금지 표현을 사용하지 않는다.",
                         },
                       ]
                     : prompt,
@@ -533,8 +551,10 @@ async function handlePOST(req: Request) {
                     });
                   },
                 }).textStream
-              : scenePlan?.passage
-                ? [scenePlan.passage]
+              : scenePlan
+                ? [
+                    `창밖의 불빛이 흔들렸다. (${rows.length + 1})\n[대사|${scenePlan.current.speaker}] 잠시만요.`,
+                  ]
                 : r.story
                   ? [
                       "바람이 창문을 흔들었다.\n[대사|" +
@@ -557,17 +577,8 @@ async function handlePOST(req: Request) {
           if (failed || !answer.trim()) throw Error();
           await complete(chatSlot, "ok");
           chatSlot = undefined;
-          if (
-            scenePlan &&
-            !acceptable(answer, rows.at(-1)?.answer, job.blocked)
-          ) {
-            const fallback = scenePlan.current.fallback;
-            if (
-              fallback &&
-              acceptable(fallback, rows.at(-1)?.answer, job.blocked)
-            )
-              answer = fallback;
-            else if (chatStarted) {
+          if (scenePlan && !valid(answer)) {
+            if (chatStarted) {
               const attempt = crypto.randomUUID();
               chatSlot = await permit(
                 "chat",
@@ -586,8 +597,7 @@ async function handlePOST(req: Request) {
               if (failed || !answer.trim()) throw Error("retry failed");
               await complete(chatSlot, "ok");
               chatSlot = undefined;
-              if (!acceptable(answer, rows.at(-1)?.answer, job.blocked))
-                throw Error("quality");
+              if (!valid(answer)) throw Error("quality");
             } else throw Error("quality");
             usage.repaired = true;
           }

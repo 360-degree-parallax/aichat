@@ -1,3 +1,4 @@
+import { sample } from "./references";
 import { z } from "zod";
 import type { Relation } from "./character";
 const line = (max: number) =>
@@ -63,10 +64,7 @@ export const plot = z
     starts: z.array(key).min(1).max(10),
     bible: line(1200),
     avoid: keys,
-    samples: z
-      .array(z.strictObject({ tags: keys, text: line(500) }))
-      .max(50)
-      .default([]),
+    samples: z.array(sample).max(200).default([]),
     scenes: z.array(scene).min(1).max(100),
   })
   .refine((p) => {
@@ -139,23 +137,10 @@ export function direct(p: Plot, start: number, rows: History[], text: string) {
     }
   }
   const facts = new Set([...shared, ...(known.get(current.speaker) ?? [])]);
-  const examples = p.samples
-    .map((s) => ({
-      s,
-      score: s.tags.filter(
-        (t) =>
-          [current.id, current.chapter, current.speaker].includes(t) ||
-          text.includes(t),
-      ).length,
-    }))
-    .filter((x) => x.score || !x.s.tags.length)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 2)
-    .map((x) => x.s.text);
   const prompt = JSON.stringify({
     문체: p.bible,
     금지: p.avoid,
-    예문: examples,
+
     화자: current.speaker,
     화자관계: bonds.get(current.speaker),
     목표: current.goal,
@@ -181,7 +166,6 @@ export function direct(p: Plot, start: number, rows: History[], text: string) {
       ...current.plant,
     ].join(" "),
     hidden,
-    passage: turn === 0 ? current.passage : undefined,
   };
 }
 export function routeModel(

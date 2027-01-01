@@ -1,3 +1,17 @@
+import { registerHooks } from "node:module";
+
+// Node 24 strips TypeScript but requires explicit extensions outside Next.
+registerHooks({
+  resolve(specifier, context, next) {
+    if (
+      specifier.startsWith("./") &&
+      context.parentURL?.includes("/src/lib/") &&
+      !specifier.endsWith(".ts")
+    )
+      return next(specifier + ".ts", context);
+    return next(specifier, context);
+  },
+});
 import { accept } from "./helpers/consent.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -19,7 +33,8 @@ async function login() {
   return data.session.access_token;
 }
 import postgres from "postgres";
-import { plot, direct, routeModel, acceptable } from "../src/lib/plot.ts";
+const { plot, direct, routeModel, acceptable } =
+  await import("../src/lib/plot.ts");
 const story = {
   starts: ["platform"],
   bible: "짧은 문장",
@@ -62,7 +77,7 @@ const story = {
 test("plot replay isolates character memories, routes and rejects bad graphs", () => {
   const p = plot.parse(story);
   const a = direct(p, 0, [], "표");
-  assert.match(a.prompt, /종잇장/);
+  assert.doesNotMatch(a.prompt, /종잇장/);
   assert.doesNotMatch(a.prompt, /봉인된 정체/);
   assert.ok(!acceptable("봉인된 정체", undefined, a.hidden));
   assert.ok(!acceptable("반복 문장입니다.\n반복 문장입니다.", undefined, []));
@@ -153,8 +168,8 @@ test("directed edition, private simulation, conditional ending and rewind", asyn
       code,
     );
   const first = await send("탄다");
-  assert.match(await first.text(), /열차가 섰다/);
-  assert.equal(await (await send("안녕")).text(), "바다가 펼쳐졌다.");
+  assert.doesNotMatch(await first.text(), /열차가 섰다/);
+  assert.match(await (await send("안녕")).text(), /대사\|진/);
   await send("더", 409);
   const state = await (await req("chat?chatId=" + chatId)).json();
   assert.equal(state.progress.ended, true);
@@ -164,5 +179,47 @@ test("directed edition, private simulation, conditional ending and rewind", asyn
   );
   await req("chats", { chatId, head: null }, reader, "PATCH", 204);
   await (await send("기다린다")).text();
-  assert.equal(await (await send("안녕")).text(), "역에 남았다.");
+  assert.match(await (await send("안녕")).text(), /대사\|윤/);
+});
+
+import { selectSamples, copies } from "../src/lib/references.ts";
+test("sample ranking, hard eligibility, legacy migration, copy guard", () => {
+  const state = { mood: "질투", status: "연인", affinity: 65, trust: 51 };
+  const match = {
+    text: "바람이 멈추자 그가 쥐고 있던 찻잔이 비로소 내려왔다.",
+    moods: ["질투"],
+    statuses: ["연인"],
+    situations: ["동창"],
+    minTrust: 50,
+    minAffinity: 60,
+    scenes: ["platform"],
+    speakers: ["윤"],
+  };
+  const pool = [
+    { text: "기본" },
+    match,
+    { ...match, text: "거절", minAffinity: 70 },
+  ];
+  const pick = (s, q) => selectSamples(pool, story.scenes[0], s, q, "", []);
+  assert.deepEqual(pick(state, "동창과 약속이 있어"), [
+    match.text,
+    story.scenes[0].passage,
+  ]);
+  for (const change of [{ trust: 49 }, { mood: "슬픔" }, { status: "친구" }])
+    assert.ok(!pick({ ...state, ...change }, "동창").includes(match.text));
+  assert.ok(!pick(state, "산책").includes(match.text));
+  assert.ok(
+    copies("그 순간, 바람이 멈추자 그가 쥐고있던 찻잔이 비로소! 내려왔다", [
+      match.text,
+    ]),
+  );
+  assert.ok(copies("대답했다.\n[선택] 열차가 섰다!", ["열차가 섰다."]));
+  assert.ok(!copies("그가 잠시 손을 멈췄다.", [match.text]));
+  const samples = Array.from({ length: 200 }, () => ({
+    text: "가".repeat(1000),
+  }));
+  assert.ok(plot.safeParse({ ...story, samples }).success);
+  assert.ok(
+    !plot.safeParse({ ...story, samples: [...samples, match] }).success,
+  );
 });
