@@ -15,6 +15,7 @@ import {
 } from "./cards";
 import { Bell, byWork, useReader } from "./frame";
 import { Faces } from "./faces";
+import { Issue } from "./issue";
 
 type List = { works: Work[] };
 export type Topics = {
@@ -23,7 +24,7 @@ export type Topics = {
   genres: { name: string; n: number }[];
 };
 const Facts = ({ work: w }: { work: Work }) => (
-  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] lg:text-[15px]">
+  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
     <span className="flex items-center gap-1">
       <Icon name="chat" size={16} />
       {short(w.plays)}
@@ -84,12 +85,10 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
       </button>
     </div>
   );
-  const w = works[now];
-  const fill = "st-fade absolute! inset-0 h-full w-full bg-[#0A080E]!";
   return (
     <section aria-label="추천 작품" className="overflow-hidden">
-      <div className="lg:pt-3.5">
-        <div className="flex h-14 items-center justify-between pl-4 pr-2 lg:hidden">
+      <div className="">
+        <div className="flex h-14 items-center justify-between pl-4 pr-2">
           <div className="flex gap-3.5 text-[21px] font-bold">
             <h1>작품</h1>
             <Link href="/search?sort=new" className="text-[#71717A]">
@@ -109,7 +108,7 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
         </div>
         <nav
           aria-label="작품 모아 보기"
-          className="st-strip flex gap-[18px] overflow-x-auto whitespace-nowrap px-4 text-[16px] lg:gap-6 lg:px-9"
+          className="st-strip flex gap-[18px] overflow-x-auto whitespace-nowrap px-4 text-[16px]"
         >
           <span
             aria-current="page"
@@ -133,37 +132,8 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
           ))}
         </nav>
       </div>
-      <div className="relative mx-9 mt-5 h-[520px] overflow-hidden rounded-[24px] bg-[#0A080E] text-white max-lg:hidden">
-        <div className="absolute inset-0 scale-125 blur-[48px] brightness-[.55]">
-          <Pic key={w.id} id={w.cover} alt="" className={fill} />
-        </div>
-        <div className="absolute inset-y-0 right-0 w-[62%] [mask-image:linear-gradient(to_right,transparent,#000_42%)]">
-          <Pic
-            key={w.id}
-            id={w.cover}
-            alt=""
-            position="50% 12%"
-            className={fill}
-          />
-        </div>
-        <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(10,8,14,.55),rgba(10,8,14,0)_60%)]" />
-        <div className="absolute inset-y-0 left-12 flex w-[44%] flex-col items-start justify-center gap-3.5">
-          {w.exclusive && <Only />}
-          <h2 className="line-clamp-2 text-[60px] font-bold leading-[1.15] tracking-[-1.5px]">
-            {w.title}
-          </h2>
-          <p className="line-clamp-2 text-[18px]">{w.intro}</p>
-          <Facts work={w} />
-        </div>
-        <Link
-          href={"/works/" + w.id}
-          aria-label={w.title + " 자세히 보기"}
-          className="absolute inset-0 rounded-[24px] outline-offset-[-4px]! focus-visible:outline-white!"
-        />
-        <div className="absolute bottom-6 left-12">{controls}</div>
-      </div>
       <div
-        className="relative mx-auto mt-3 aspect-[3/4] w-[min(78%,340px)] lg:hidden"
+        className="relative mx-auto mt-3 aspect-[3/4] w-[min(78%,340px)]"
         onTouchStart={(e) => {
           start.current = e.touches[0].clientX;
         }}
@@ -227,10 +197,12 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
           );
         })}
       </div>
-      <div className="mt-2 flex justify-center lg:hidden">{controls}</div>
+      <div className="mt-2 flex justify-center">{controls}</div>
     </section>
   );
 }
+// Up to this many works, each one gets a whole page.
+const few = 6;
 export function Home() {
   const top = useLoad<List>("works?scope=public&sort=trending");
   const featured = useLoad<{
@@ -248,7 +220,7 @@ export function Home() {
   const rookies = useLoad<List>("works?scope=public&sort=played&rookie=1");
   const loved = useLoad<List>("works?scope=public&sort=popular");
   const topics = useLoad<Topics>("works/topics");
-  const { library } = useReader();
+  const { library, account } = useReader();
   const waiting = byWork(library?.sessions ?? []).filter(
     (s) => s.last?.portrait,
   );
@@ -263,12 +235,16 @@ export function Home() {
         <h1 className="text-[20px] font-bold text-[#18181B]">
           아직 공개된 이야기가 없어요
         </h1>
-        <Link
-          href="/studio"
-          className="flex h-11 items-center rounded-full bg-[#C42C6B] px-5 font-semibold text-white"
-        >
-          첫 이야기 만들기
-        </Link>
+        {account?.studio ? (
+          <Link
+            href="/studio"
+            className="flex h-11 items-center rounded-full bg-[#C42C6B] px-5 font-semibold text-white"
+          >
+            첫 이야기 만들기
+          </Link>
+        ) : (
+          "곧 첫 이야기로 찾아올게요."
+        )}
       </State>
     );
   // Works chosen by the operators come first, in their order.
@@ -289,8 +265,9 @@ export function Home() {
     ...chosen,
     ...works.filter((w) => !chosen.some((c) => c.id === w.id)),
   ].slice(0, 8);
+  if (works.length <= few) return <Issue works={banner} />;
   return (
-    <div className="flex flex-col gap-8 pb-10 lg:gap-9">
+    <div className="flex flex-col gap-8 pb-10">
       <Banner
         works={banner}
         genres={topics.data?.genres.map((g) => g.name) ?? []}
@@ -309,11 +286,9 @@ export function Home() {
       )}
       {row("LUCID가 고른 이야기", from("pick"))}
       {waiting.length > 0 && (
-        <section className="flex flex-col gap-3 px-4 lg:px-9">
+        <section className="flex flex-col gap-3 px-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-[18px] font-bold lg:text-[20px]">
-              답을 기다리는 사람
-            </h2>
+            <h2 className="text-[18px] font-bold">답을 기다리는 사람</h2>
             <Link
               href="/talks"
               className="flex h-11 items-center gap-0.5 text-[13px] text-[#71717A]"
@@ -324,7 +299,7 @@ export function Home() {
           </div>
           <Faces
             people={waiting.slice(0, 4)}
-            className="h-[240px] overflow-hidden rounded-[14px] lg:h-[300px]"
+            className="h-[240px] overflow-hidden rounded-[14px]"
           />
         </section>
       )}
@@ -344,16 +319,18 @@ export function Home() {
         loved.data?.works,
         "/search?sort=popular",
       )}
-      <Link
-        href="/studio"
-        className="mx-4 flex items-center justify-between rounded-[14px] bg-[#FCE7F0] px-5 py-5 text-[#9D1F54] lg:mx-9"
-      >
-        <span>
-          <b className="block text-[16px]">한 줄이면 첫 장면이 열려요</b>
-          <span className="text-[14px]">스튜디오에서 바로 만들어 보세요</span>
-        </span>
-        <Icon name="right" size={20} />
-      </Link>
+      {account?.studio && (
+        <Link
+          href="/studio"
+          className="mx-4 flex items-center justify-between rounded-[14px] bg-[#FCE7F0] px-5 py-5 text-[#9D1F54]"
+        >
+          <span>
+            <b className="block text-[16px]">한 줄이면 첫 장면이 열려요</b>
+            <span className="text-[14px]">스튜디오에서 바로 만들어 보세요</span>
+          </span>
+          <Icon name="right" size={20} />
+        </Link>
+      )}
     </div>
   );
 }

@@ -1,7 +1,10 @@
 "use client";
 import Link from "next/link";
+import { toneOf } from "../../../../lib/tone";
+import { light } from "../../../mood";
 import { useState } from "react";
 import { call, explain } from "../../../../lib/browser";
+import { Names, usePages } from "../../../flip";
 import { useLoad } from "../../../session";
 import { Icon, Pic, useToast } from "../../../studio/ui";
 import type { Chat, Meter } from "../../../talk";
@@ -47,6 +50,14 @@ export function Book({ id }: { id: string }) {
   const [chosen, choose] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [part, setPart] = useState(0);
+  const facts = [...(data?.memory ?? [])].reverse().flatMap((m) =>
+    m.facts.map((text) => ({
+      text,
+      note: m.fromTurn + "~" + m.toTurn + "턴",
+    })),
+  );
+  const pages = usePages(facts, 5);
   if (!data) return <State error={error} retry={reload} />;
   // Only people the reader has met are listed.
   const people = new Map<string, Person>();
@@ -71,12 +82,6 @@ export function Book({ id }: { id: string }) {
   const shown = stats.filter((m) =>
     person?.name === me ? !m.who : m.who === person?.name,
   );
-  const facts = [...data.memory].reverse().flatMap((m) =>
-    m.facts.map((text) => ({
-      text,
-      note: m.fromTurn + "~" + m.toTurn + "턴",
-    })),
-  );
   const pinned = draft ?? data.room.pinned;
   const back = (
     <Link
@@ -88,17 +93,21 @@ export function Book({ id }: { id: string }) {
     </Link>
   );
   return (
-    <div className="flex flex-col lg:flex-row-reverse lg:gap-9 lg:px-9 lg:py-8">
-      <div className="relative aspect-square overflow-hidden bg-[#18181B] text-white lg:w-[min(430px,42%)] lg:shrink-0 lg:self-start lg:rounded-[14px]">
+    <div
+      style={light(toneOf(data.room.opening.workId, data.room.opening.tone))}
+      className="flex flex-col"
+    >
+      <div className="mood-graded relative h-[calc(var(--tall)*0.46)] overflow-hidden text-white">
         <Pic
           id={person?.portrait ?? data.reader.openingFrames.at(-1)?.background}
           alt=""
-          className="h-full w-full bg-[#3F3F46]!"
+          position="50% 8%"
+          className="h-full w-full bg-[#3F3F46]! bg-transparent! mix-blend-multiply"
         />
-        <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(10,8,14,.5),rgba(10,8,14,0)_25%,rgba(10,8,14,0)_50%,rgba(10,8,14,.9))] lg:hidden" />
-        <div className="absolute left-1 top-1 lg:hidden">{back}</div>
-        <div className="absolute inset-x-4 bottom-3.5 lg:hidden">
-          <h1 className="text-[28px] font-bold leading-tight">
+        <div className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_45%,color-mix(in_srgb,var(--deep)_70%,transparent)_75%,#0A080E)]" />
+        <div className="absolute left-1 top-1">{back}</div>
+        <div className="absolute inset-x-4 bottom-3.5">
+          <h1 className="mood-title w-fit text-[46px]">
             {person?.name ?? data.room.title}
           </h1>
           {person?.said && (
@@ -106,14 +115,8 @@ export function Book({ id }: { id: string }) {
           )}
         </div>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-5 px-4 py-4 lg:p-0">
+      <div className="flex min-w-0 flex-1 flex-col gap-5 px-4 py-4">
         <div className="flex items-center justify-between gap-4">
-          <div className="hidden min-w-0 items-center lg:flex">
-            <span className="-ml-3">{back}</span>
-            <h1 className="truncate text-[26px] font-bold">
-              {person?.name ?? data.room.title}
-            </h1>
-          </div>
           {list.length > 1 && (
             <div
               role="radiogroup"
@@ -131,7 +134,9 @@ export function Book({ id }: { id: string }) {
                   onClick={() => choose(p.name)}
                   className={
                     "h-12 w-12 shrink-0 overflow-hidden rounded-full " +
-                    (p === person ? "ring-2 ring-[#DC397D] ring-offset-2" : "")
+                    (p === person
+                      ? "ring-2 ring-[var(--high)] ring-offset-2"
+                      : "")
                   }
                 >
                   {p.portrait ? (
@@ -146,13 +151,20 @@ export function Book({ id }: { id: string }) {
             </div>
           )}
         </div>
-        {person?.said && (
-          <p className="rounded-xl bg-[#F8F8FA] px-4 py-3.5 max-lg:hidden">
-            “{person.said}”
+        <div className="border-b border-[#E4E4E7]">
+          <Names names={["상태", "기억", "부탁"]} at={part} go={setPart} />
+        </div>
+        {!shown.length && part === 0 && (
+          <p className="text-[14px] text-[#71717A]">
+            아직 보여 드릴 상태가 없어요.
           </p>
         )}
-        {shown.length > 0 && (
-          <div className="grid grid-cols-2 gap-x-5 gap-y-4">
+        {part === 0 && shown.length > 0 && (
+          <div
+            className={
+              "grid grid-cols-2 gap-x-5 gap-y-4 " + (part === 0 ? "" : "hidden")
+            }
+          >
             {shown.map((m, i) => (
               <Bar
                 key={m.id}
@@ -162,11 +174,11 @@ export function Book({ id }: { id: string }) {
             ))}
           </div>
         )}
-        <section>
+        <section className={part === 1 ? "" : "hidden"}>
           <h2 className="pb-1 text-[17px] font-bold">함께 기억하는 일</h2>
           {facts.length ? (
             <ul>
-              {facts.map((f, i) => (
+              {pages.shown.map((f, i) => (
                 <li
                   key={i}
                   className="flex items-center justify-between gap-4 border-b border-[#F4F4F5] py-3"
@@ -183,9 +195,10 @@ export function Book({ id }: { id: string }) {
               대화 {data.room.summary_every}번마다 중요한 일을 여기에 정리해요.
             </p>
           )}
+          {pages.controls}
         </section>
         <form
-          className="flex flex-col gap-2 pb-6"
+          className={"flex flex-col gap-2 pb-6 " + (part === 2 ? "" : "hidden")}
           onSubmit={async (e) => {
             e.preventDefault();
             setBusy(true);

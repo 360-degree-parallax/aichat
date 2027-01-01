@@ -10,17 +10,17 @@ import {
 } from "react";
 import { call, explain } from "../../../../lib/browser";
 import { intervals } from "../../../../lib/cadence";
+import { toneOf } from "../../../../lib/tone";
+import { light } from "../../../mood";
 import { State } from "../../../(reader)/cards";
-import { Views } from "../../../(reader)/detail";
 import { sizeNames, sizes, usePref, type Size } from "../../../session";
 import { Icon, Select, Square, type Shape } from "../../../studio/ui";
-import { Lines, Novel, read, useTalk, Visual } from "../../../talk";
+import { Book, Lines, read, useTalk } from "../../../talk";
 
 const none: never[] = [];
 export function Talk({ id }: { id: string }) {
   const router = useRouter();
   const [model, setModel] = usePref<string>("model", "");
-  const [view, setView] = usePref<"vn" | "novel" | "">("view", "");
   const [size, setSize] = usePref<Size>("size", "normal");
   const [menu, setMenu] = useState(false);
   const [past, setPast] = useState(false);
@@ -39,7 +39,16 @@ export function Talk({ id }: { id: string }) {
       const next = await read(id, model || undefined);
       setRoom({ id });
       setChat(next);
-      if (!opened.current) setAt(next.reader.turns.length ? Infinity : 0);
+      // A room opens on the first page of its newest turn.
+      if (!opened.current)
+        setAt(
+          next.reader.turns.length
+            ? next.reader.openingFrames.length +
+                next.reader.turns
+                  .slice(0, -1)
+                  .reduce((n, t) => n + t.frames.length, 0)
+            : 0,
+        );
       opened.current = true;
     } catch (e) {
       setFailed(e);
@@ -65,21 +74,19 @@ export function Talk({ id }: { id: string }) {
         불러오는 중이에요
       </State>
     );
-  const shown = view || chat.play.view;
   const { opening } = chat.room;
   const turns = chat.reader.turns.length;
   const time = chat.play.stats.find((m) => m.type === "time")?.value;
-  const dark = shown === "vn";
   const shared = {
     frames: talk.frames,
     pos: talk.pos,
-    ended: talk.ended,
+    setAt,
     busy,
     title: chat.room.title,
     sub: time ? String(time) : opening.scenario.title,
     meters: chat.play.stats,
-    choices: talk.ended && !busy && turns ? chat.reader.choices : [],
-    flash: talk.flash,
+    choices: !busy && turns ? chat.reader.choices : [],
+    gains: talk.gains,
     text: talk.text,
     setText: talk.setText,
     sendText: () => {
@@ -91,18 +98,36 @@ export function Talk({ id }: { id: string }) {
     onExit: () => router.push("/library?work=" + opening.workId),
     exitLabel: "보관함으로",
     empty: "",
+    finish:
+      chat.progress?.ended && !busy ? (
+        <div className="flex flex-col gap-3">
+          <p className="font-serif text-[20px] font-bold">
+            이 이야기는 여기서 끝나요
+          </p>
+          <div className="flex gap-2">
+            <Link
+              href={"/works/" + opening.workId}
+              className="flex h-[52px] items-center rounded-xl border border-white/50 px-4 font-semibold"
+            >
+              작품 소개
+            </Link>
+            <Link
+              href={"/start/" + opening.workId}
+              className="flex h-[52px] flex-1 items-center justify-center rounded-xl bg-[#C42C6B] font-bold text-white"
+            >
+              다른 결말 보러 가기
+            </Link>
+          </div>
+        </div>
+      ) : undefined,
     tools: (
       <>
-        <Views value={shown} onChange={setView} dark={dark} />
         <button
           type="button"
           aria-label="더 보기"
           aria-expanded={menu}
           onClick={() => setMenu(!menu)}
-          className={
-            "flex h-10 w-10 items-center justify-center rounded-full " +
-            (dark ? "bg-[#0A080E]/55" : "bg-[#F1F1F4]")
-          }
+          className={"flex h-10 w-10 items-center justify-center rounded-full"}
         >
           <Icon name="more" size={18} />
         </button>
@@ -127,21 +152,15 @@ export function Talk({ id }: { id: string }) {
   };
   return (
     <main
-      className="@container fixed inset-0 bg-white"
-      style={{ "--say": sizes[size] ?? 1 } as CSSProperties}
+      className="night @container fixed inset-0 bg-white"
+      style={
+        {
+          ...light(toneOf(opening.workId, opening.tone)),
+          "--say": sizes[size] ?? 1,
+        } as CSSProperties
+      }
     >
-      {shown === "vn" ? (
-        <Visual
-          {...shared}
-          solo={chat.play.stage === "solo"}
-          auto={talk.auto}
-          setAuto={talk.setAuto}
-          advance={() => !talk.ended && setAt(talk.pos + 1)}
-          onPast={() => setPast(true)}
-        />
-      ) : (
-        <Novel {...shared} />
-      )}
+      <Book {...shared} />
       {!!(talk.error || failed) && (
         <div
           role="alert"
@@ -175,8 +194,34 @@ export function Talk({ id }: { id: string }) {
           />
           <section
             aria-label="더 보기"
-            className="st-fade st-scroll absolute right-4 top-[62px] z-30 flex max-h-[calc(100%-80px)] w-[280px] flex-col overflow-y-auto rounded-2xl bg-white p-2 text-[#18181B] shadow-[0_8px_30px_rgba(0,0,0,.3)] @3xl:right-6"
+            className="st-fade st-scroll absolute right-4 top-[62px] z-30 flex max-h-[calc(100%-80px-var(--dock))] w-[280px] flex-col overflow-y-auto rounded-2xl bg-white p-2 text-[#18181B] shadow-[0_8px_30px_rgba(0,0,0,.3)] @3xl:right-6"
           >
+            <div className="flex flex-col gap-2 px-3 pb-3 pt-2">
+              <b className="truncate">{chat.room.title}</b>
+            </div>
+            <button
+              type="button"
+              className={item}
+              onClick={() => {
+                setMenu(false);
+                setPast(true);
+              }}
+            >
+              <Icon name="text" size={18} />
+              지난 대화
+            </button>
+            <button
+              type="button"
+              aria-pressed={talk.auto}
+              className={item}
+              onClick={() => {
+                talk.setAuto(!talk.auto);
+                setMenu(false);
+              }}
+            >
+              <Icon name={talk.auto ? "pause" : "play"} size={18} />
+              {talk.auto ? "자동 넘김 멈추기" : "자동으로 넘기기"}
+            </button>
             {link("/book/" + id, "book", "수첩")}
             {link("/news/" + id, "flag", "소식")}
             {link("/works/" + opening.workId, "info", "작품 소개")}
@@ -206,17 +251,19 @@ export function Talk({ id }: { id: string }) {
             </button>
             <div className="my-2 border-t border-[#E4E4E7]" />
             <div className="flex flex-col gap-3 px-3 pb-3 pt-1">
-              <Select
-                label="AI 모델"
-                value={chat.model}
-                onChange={setModel}
-                options={chat.prices
-                  .filter((p) => !chat.trial || p.id === chat.model)
-                  .map((p) => [
-                    p.id,
-                    p.name + (p.price ? " · " + p.price + "크레딧" : ""),
-                  ])}
-              />
+              {!chat.tier && (
+                <Select
+                  label="AI 모델"
+                  value={chat.model}
+                  onChange={setModel}
+                  options={chat.prices
+                    .filter((p) => !chat.trial || p.id === chat.model)
+                    .map((p) => [
+                      p.id,
+                      p.name + (p.price ? " · " + p.price + "크레딧" : ""),
+                    ])}
+                />
+              )}
               <Select
                 label="기억 정리"
                 value={chat.room.summary_every}
@@ -252,7 +299,7 @@ export function Talk({ id }: { id: string }) {
               onClick={() => setPast(false)}
             />
           </div>
-          <div className="mx-auto max-w-[640px] px-4 pb-8">
+          <div className="mx-auto max-w-[640px] px-4 pb-[calc(var(--dock)+32px)]">
             <Lines frames={talk.frames.slice(0, talk.pos + 1)} />
           </div>
         </div>

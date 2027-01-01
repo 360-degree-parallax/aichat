@@ -1,3 +1,4 @@
+import { writes } from "../../../lib/originals";
 import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
 import { lockPair } from "../../../lib/rooms";
@@ -59,6 +60,7 @@ async function handleGET(req: Request) {
   return Response.json({
     id: user,
     profile: profile ?? null,
+    studio: await writes(user),
     personas,
     blocks,
     hiddenWorks: await db.execute(

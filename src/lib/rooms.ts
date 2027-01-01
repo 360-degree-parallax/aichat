@@ -12,6 +12,7 @@ export type Room = {
   opening: {
     tier?: import("./plot").Tier;
     workId: string;
+    tone?: string;
     version: number;
     preview: boolean;
     start: number;

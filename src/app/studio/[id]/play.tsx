@@ -4,13 +4,13 @@ import { call, explain, Failure } from "../../../lib/browser";
 import type { Screen } from "../../../lib/review";
 import { blocks, lookOf, named, stage } from "../../../lib/script";
 import { coerce, initial, label, slots } from "../../../lib/stats";
+import { toneOf } from "../../../lib/tone";
 import type { Full } from "../../../lib/upgrade";
+import { light } from "../../mood";
 import {
-  Lines,
-  Novel,
+  Book,
   read,
   useTalk,
-  Visual,
   type Chat,
   type Meter,
   type Shown,
@@ -30,12 +30,10 @@ export function Play({
   setBig: (big: boolean) => void;
 }) {
   const { d, work, flush, launch, setLaunch, go, reload } = useEditor();
-  const [view, setView] = useState(d.direction.view);
   const [seed, setSeed] = useState<Record<string, number | string>>(
     () => launch?.values ?? {},
   );
   const [sheet, setSheet] = useState(false);
-  const [past, setPast] = useState(false);
   const [folded, setFolded] = useState(false);
   // What the editor asked for when it opened this panel.
   const [first] = useState(() => ({
@@ -64,16 +62,14 @@ export function Play({
     text,
     setText,
     setAt,
-    auto,
     setAuto,
     busy,
     error,
     setError,
-    flash,
+    gains,
     frames,
     pos,
     frame,
-    ended,
     abort,
     pending,
     tell,
@@ -169,9 +165,6 @@ export function Play({
       .catch(tell);
   }
 
-  const advance = () => {
-    if (!ended) setAt(pos + 1);
-  };
   const sendText = () => {
     if (text.trim()) void send({ text: text.trim() });
   };
@@ -179,17 +172,20 @@ export function Play({
   const time = meters.find((m) => m.type === "time" && m.visible)?.value;
   const title = d.title || "제목 없음";
   const sub = time ? String(time) : d.starts[start]?.title;
-  const choices = ended && !busy && turns ? (chat?.reader.choices ?? []) : [];
+  const choices = !busy && turns ? (chat?.reader.choices ?? []) : [];
   const shared = {
     frames,
     pos,
-    ended,
+    setAt: (n: number) => {
+      setAuto(false);
+      setAt(n);
+    },
     busy,
     title,
     sub,
     meters,
     choices,
-    flash,
+    gains,
     text,
     setText,
     sendText,
@@ -199,31 +195,6 @@ export function Play({
     empty: "왼쪽 연출 씬에 첫 줄을 쓰면 여기에 나와요.",
     onExit: big ? () => setBig(false) : undefined,
   };
-  const switcher = (
-    <div
-      role="radiogroup"
-      aria-label="보기 방식"
-      className="flex shrink-0 rounded-[10px] bg-[#F4F4F5] p-0.5"
-    >
-      {(["vn", "novel"] as const).map((v) => (
-        <button
-          key={v}
-          type="button"
-          role="radio"
-          aria-checked={v === view}
-          onClick={() => setView(v)}
-          className={
-            "h-[30px] rounded-lg px-[11px] text-[13px] " +
-            (v === view
-              ? "bg-white font-bold text-[#18181B] shadow-sm"
-              : "text-[#52525B]")
-          }
-        >
-          {v === "vn" ? "씬" : "스토리"}
-        </button>
-      ))}
-    </div>
-  );
   const tools = (
     <>
       <button
@@ -272,7 +243,7 @@ export function Play({
             : "flex h-12 shrink-0 items-center justify-between border-b border-[#E4E4E7] px-2.5"
         }
       >
-        {switcher}
+        <b className={"text-[14px] " + (big ? "md:hidden" : "")}>플레이</b>
         <div className="flex items-center gap-1.5">
           {tools}
           <Square
@@ -289,19 +260,11 @@ export function Play({
           )}
         </div>
       </div>
-      <div className="@container relative min-h-0 flex-1">
-        {view === "vn" ? (
-          <Visual
-            {...shared}
-            solo={d.direction.stage === "solo"}
-            auto={auto}
-            setAuto={setAuto}
-            advance={advance}
-            onPast={() => setPast(true)}
-          />
-        ) : (
-          <Novel {...shared} />
-        )}
+      <div
+        className="@container relative min-h-0 flex-1 bg-[#0C0A0F] text-white"
+        style={light(toneOf(work.id, d.tone))}
+      >
+        <Book {...shared} />
         {(stale || error) && (
           <div
             role={error ? "alert" : "status"}
@@ -315,22 +278,6 @@ export function Play({
             >
               {error ? "닫기" : "처음부터"}
             </button>
-          </div>
-        )}
-        {past && (
-          <div className="st-scroll absolute inset-0 z-20 overflow-y-auto bg-white">
-            <div className="sticky top-0 flex h-12 items-center justify-between bg-white pl-4 pr-2">
-              <b>지난 대화</b>
-              <Square
-                icon="x"
-                label="닫기"
-                bare
-                onClick={() => setPast(false)}
-              />
-            </div>
-            <div className="mx-auto max-w-[640px] px-4 pb-6">
-              <Lines frames={frames.slice(0, pos + 1)} />
-            </div>
           </div>
         )}
       </div>

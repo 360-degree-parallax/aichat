@@ -1,9 +1,12 @@
 "use client";
 import Link from "next/link";
+import { toneOf } from "../../../lib/tone";
+import { Art, light } from "../../mood";
 import { useEffect, useState, type ReactNode } from "react";
 import { auth, call, explain, Failure } from "../../../lib/browser";
+import { Names } from "../../flip";
 import { ago, sizeNames, useLoad, usePref, type Size } from "../../session";
-import { Area, Dialog, Icon, Input, Pic, useToast } from "../../studio/ui";
+import { Area, Dialog, Icon, Input, useToast } from "../../studio/ui";
 import { State } from "../cards";
 import { byWork, useReader, type Account } from "../frame";
 
@@ -28,9 +31,9 @@ const row =
 export default function Me() {
   const { library, account, accountError, reloadAccount } = useReader();
   const wallet = useLoad<Wallet>("wallet");
-  const [view, setView] = usePref<"vn" | "novel" | "">("view", "");
   const [size, setSize] = usePref<Size>("size", "normal");
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [part, setPart] = useState(0);
   const [guest, setGuest] = useState<boolean | null>(null);
   useEffect(() => {
     void auth()
@@ -92,29 +95,51 @@ export default function Me() {
       {end(note)}
     </Link>
   );
+  const hero = library?.sessions[0];
+  const mine = (
+    <>
+      {link("알림", "/notices", unread ? unread + "개 안 읽음" : undefined)}
+      {open("이야기 속 나", "self", account.personas.length + "명")}
+      {link("좋아한 작품", "/search?shelf=liked")}
+      {link("찜한 작품", "/search?shelf=bookmarked")}
+      {account.studio && link("스튜디오", "/studio")}
+      {account.studio && link("작가 통계", "/creator")}
+    </>
+  );
+  const reading = (
+    <>
+      {option("글자 크기", size, (v) => setSize(v as Size), sizeNames)}
+    </>
+  );
+  const settings = (
+    <>
+      {guest && open("크레딧 내역", "credit")}
+      {open("차단한 사람", "blocks", account.blocks.length || undefined)}
+      {link("충전과 환불", "/credits")}
+      {link("이용 안내와 신고 결과", "/safety")}
+      {link("로그인 계정", "/login", guest ? "게스트" : undefined)}
+      {open("탈퇴하기", "leave")}
+    </>
+  );
   return (
-    <div className="mx-auto flex max-w-[900px] flex-col gap-5 px-4 py-4 lg:mx-0 lg:flex-row lg:gap-14 lg:px-9 lg:py-8">
-      <div className="w-[302px] shrink-0 self-center rounded-[32px] bg-[#17151F] p-2.5 text-white shadow-[0_0_0_1px_#C9C9C9,0_16px_40px_rgba(0,0,0,.18)] lg:self-start">
-        <div className="relative aspect-square overflow-hidden rounded-3xl bg-[#27272A]">
-          <Pic
-            id={library?.sessions[0]?.cover}
-            alt=""
-            className="h-full w-full bg-[#27272A]!"
-          />
-          <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0)_38%,rgba(0,0,0,.8))]" />
-          <h1 className="absolute inset-x-3.5 bottom-3 truncate text-[20px] font-bold">
-            {name}
-          </h1>
+    <div className="mx-auto flex max-w-[900px] flex-col gap-5 px-5 py-4">
+      <header
+        style={light(hero ? toneOf(hero.work_id, hero.tone) : "rose")}
+        className="relative -mx-5 -mt-4 flex h-[calc(var(--tall)*0.4)] min-h-[250px] flex-col justify-end overflow-hidden px-5 pb-4 text-center text-white"
+      >
+        <Art id={hero?.cover} position="50% 12%" />
+        <div className="relative">
+          <h1 className="mood-title truncate text-[46px]">{name}</h1>
+          <dl className="mood-plate mt-3 grid grid-cols-3 px-4 py-3">
+            {facts.map(([k, v]) => (
+              <div key={k}>
+                <dt className="text-[13px]">{k}</dt>
+                <dd className="text-[24px] leading-[1.2]">{v}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
-        <dl className="flex flex-col gap-2 p-2.5 pt-3.5 text-[14px]">
-          {facts.map(([k, v]) => (
-            <div key={k} className="flex justify-between">
-              <dt className="text-[#CFCFCF]">{k}</dt>
-              <dd className="font-bold">{v}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
+      </header>
       <div className="min-w-0 flex-1">
         {account.profile?.bio && (
           <p className="pb-4 text-[#71717A]">{account.profile.bio}</p>
@@ -144,23 +169,15 @@ export default function Me() {
             이름 바꾸기
           </button>
         </div>
-        {option("읽는 방식", view, (v) => setView(v as typeof view), [
-          ["", "작품에 맞추기"],
-          ["vn", "씬"],
-          ["novel", "스토리"],
-        ])}
-        {option("글자 크기", size, (v) => setSize(v as Size), sizeNames)}
-        {link("알림", "/notices", unread ? unread + "개 안 읽음" : undefined)}
-        {open("이야기 속 나", "self", account.personas.length + "명")}
-        {link("좋아한 작품", "/search?shelf=liked")}
-        {link("찜한 작품", "/search?shelf=bookmarked")}
-        {link("작가 통계", "/creator")}
-        {guest && open("크레딧 내역", "credit")}
-        {open("차단한 사람", "blocks", account.blocks.length || undefined)}
-        {link("충전과 환불", "/credits")}
-        {link("이용 안내와 신고 결과", "/safety")}
-        {link("로그인 계정", "/login", guest ? "게스트" : undefined)}
-        {open("탈퇴하기", "leave")}
+        <Names names={["나", "설정"]} at={part} go={setPart} />
+        {part === 0 ? (
+          mine
+        ) : (
+          <>
+            {reading}
+            {settings}
+          </>
+        )}
       </div>
       {sheet === "name" && (
         <Profile

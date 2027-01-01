@@ -1,5 +1,12 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { call, explain, Failure, request, useImage } from "../lib/browser";
 import type { Detail } from "../lib/rooms";
 import { blocks, stage, type Frame, type Look } from "../lib/script";
@@ -20,11 +27,16 @@ export type Meter = {
   lead: boolean;
   value: Value;
 };
+// What one answer did to a value.
+export type Gain = { meter: Meter; from: Value };
 export type Chat = {
   model: string;
   turnPrice: number;
   regeneratePrice: number | null;
   trial: boolean;
+  // Rooms with a written plot choose the model by themselves.
+  tier?: string;
+  progress?: { ended: boolean };
   prices: { id: string; name: string; price: number }[];
   room: {
     id: string;
@@ -34,6 +46,7 @@ export type Chat = {
     summary_every: number;
     opening: {
       workId: string;
+      tone?: string;
       version: number;
       start: number;
       scenario: { title: string };
@@ -82,6 +95,21 @@ export function Image({
   ) : null;
 }
 // Remembers how everyone looked, so a streaming answer can be staged too.
+// A whole picture on any screen. Its own blur fills what is left over.
+export const Still = ({ id, alt }: { id: string; alt: string }) => (
+  <>
+    <Image
+      id={id}
+      alt=""
+      className="absolute inset-0 h-full w-full scale-110 object-cover blur-xl brightness-75"
+    />
+    <Image
+      id={id}
+      alt={alt}
+      className="absolute inset-0 h-full w-full object-contain"
+    />
+  </>
+);
 function lookFrom(frames: Frame[]): Look {
   const cast = new Map<string, NonNullable<Look["cast"]>[number]>();
   for (const f of frames) {
@@ -128,7 +156,7 @@ export function useTalk<S = undefined>({
     null,
   );
   const [error, setError] = useState("");
-  const [flash, setFlash] = useState("");
+  const [gains, setGains] = useState<Gain[]>([]);
   const abort = useRef<AbortController | null>(null);
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => () => abort.current?.abort(), []);
@@ -184,10 +212,10 @@ export function useTalk<S = undefined>({
     return () => clearTimeout(t);
   }, [auto, ended, pos, frame]);
   useEffect(() => {
-    if (!flash) return;
-    const t = setTimeout(() => setFlash(""), 3500);
+    if (!gains.length) return;
+    const t = setTimeout(() => setGains([]), 4800);
     return () => clearTimeout(t);
-  }, [flash]);
+  }, [gains]);
   const tell = (e: unknown) => setError(describe(e));
   function clear() {
     abort.current?.abort();
@@ -259,7 +287,7 @@ export function useTalk<S = undefined>({
           requestId: crypto.randomUUID(),
           expectedHead: now!.room.head,
           expectedPrice: fresh,
-          model: now!.model,
+          ...(now!.tier ? {} : { model: now!.model }),
         },
         controller.signal,
       );
@@ -277,20 +305,11 @@ export function useTalk<S = undefined>({
       setChat(next);
       setLive(null);
       if (next.play.announce && next.play.changes.length)
-        setFlash(
-          next.play.changes
-            .map((c) => {
-              const s = next.play.stats.find((s) => s.id === c.id);
-              if (!s) return "";
-              const n = Number(c.to) - Number(c.from ?? 0);
-              return (
-                label(s) +
-                " " +
-                (s.type === "number" ? (n > 0 ? "+" : "") + n : c.to)
-              );
-            })
-            .filter(Boolean)
-            .join(" · "),
+        setGains(
+          next.play.changes.flatMap((c) => {
+            const meter = next.play.stats.find((s) => s.id === c.id);
+            return meter ? [{ meter, from: c.from }] : [];
+          }),
         );
       onSaved?.();
     } catch (e) {
@@ -344,7 +363,7 @@ export function useTalk<S = undefined>({
     busy,
     error,
     setError,
-    flash,
+    gains,
     frames,
     pos,
     frame,
@@ -360,13 +379,13 @@ export function useTalk<S = undefined>({
 export type Common = {
   frames: Shown[];
   pos: number;
-  ended: boolean;
+  setAt: (n: number) => void;
   busy: boolean;
   title: string;
   sub?: string;
   meters: Meter[];
   choices: string[];
-  flash: string;
+  gains: Gain[];
   text: string;
   setText: (text: string) => void;
   sendText: () => void;
@@ -378,8 +397,10 @@ export type Common = {
   // Controls at the end of the title row.
   tools?: ReactNode;
   empty?: string;
+  // Shown in place of the answer box once the story has ended.
+  finish?: ReactNode;
 };
-export function Composer({
+function Composer({
   dark,
   text,
   setText,
@@ -431,63 +452,94 @@ export function Composer({
     </div>
   );
 }
-// The pinned row shows one meter per stat: the speaker's own, when there is one.
-export function Meters({
-  meters,
-  speaker,
-  dark,
-}: {
-  meters: Meter[];
-  speaker?: string | null;
-  dark?: boolean;
-}) {
-  const keys = [
-    ...new Set(
-      meters
-        .filter((m) => m.visible && m.pinned >= 0 && m.type !== "time")
-        .sort((a, b) => a.pinned - b.pinned)
-        .map((m) => m.id.split(":")[0]),
-    ),
-  ];
-  if (!keys.length) return null;
+const show = (m: Meter, value = m.value) =>
+  value === null
+    ? "–"
+    : m.type === "number"
+      ? Number(value).toLocaleString("ko")
+      : String(value);
+const share = (m: Meter, value: Value) =>
+  m.type === "number" && m.min !== null && m.max !== null
+    ? Math.min(
+        100,
+        Math.max(0, ((Number(value ?? m.min) - m.min) / (m.max - m.min)) * 100),
+      )
+    : null;
+// Counts up or down to a new number.
+function Tick({ value }: { value: number }) {
+  const [now, set] = useState(value);
+  const shown = useRef(value);
+  useEffect(() => {
+    const from = shown.current;
+    if (from === value) return;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const began = performance.now();
+    let id = requestAnimationFrame(function step(t) {
+      const k = still ? 1 : Math.min(1, Math.max(0, (t - began) / 1100));
+      shown.current = Math.round(from + (value - from) * (1 - (1 - k) ** 3));
+      set(shown.current);
+      if (k < 1) id = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [value]);
+  return now.toLocaleString("ko");
+}
+// The moment a value moves, written over the picture.
+function Gains({ gains }: { gains: Gain[] }) {
+  const list = gains
+    .filter((g) => g.meter.visible)
+    .sort((a, b) => a.meter.pinned - b.meter.pinned)
+    .slice(0, 3);
+  const one = list.length === 1;
+  if (!list.length) return null;
   return (
-    <div className="flex flex-wrap gap-1.5">
-      {keys.map((key) => {
-        const all = meters.filter((m) => m.id.split(":")[0] === key);
-        const m = all.find((m) => m.who === speaker) ?? all[0];
-        const full =
-          m.type === "number" && m.min !== null && m.max !== null
-            ? ((Number(m.value ?? m.min) - m.min) / (m.max - m.min)) * 100
-            : null;
+    <div role="status" className="mood-gain">
+      {list.map(({ meter: m, from }, i) => {
+        const moved =
+          m.type === "number" ? Number(m.value) - Number(from ?? 0) : null;
+        const before = share(m, from);
+        const after = share(m, m.value);
+        const down = moved !== null && moved < 0;
         return (
           <div
-            key={key}
+            key={m.id}
             className={
-              "max-w-full rounded-lg px-2.5 py-1.5 text-[12px] " +
-              (m.lead ? "min-w-[150px] " : "") +
-              (dark ? "bg-[#0A080E]/70 text-white" : "bg-[#F4F4F5]")
+              "flex min-w-0 flex-col items-center " + (down ? "down" : "")
             }
+            style={{ "--i": i } as CSSProperties}
           >
-            <div className="flex justify-between gap-3">
-              <span className="truncate">{label(m)}</span>
-              <b className="truncate">
-                {m.value === null ? "–" : m.value + m.unit}
-              </b>
-            </div>
-            {full !== null && (
-              <div
-                className={
-                  "mt-1 h-1 overflow-hidden rounded-full " +
-                  (dark ? "bg-white/30" : "bg-[#D4D4D8]")
-                }
+            <span
+              className={
+                "mood-over max-w-full text-[14px]! " +
+                (one ? "" : "before:hidden after:hidden")
+              }
+            >
+              <span className="truncate">{m.name}</span>
+            </span>
+            <span
+              className={"mood-title " + (one ? "text-[62px]" : "text-[42px]")}
+            >
+              {moved === null
+                ? show(m)
+                : (down ? "−" : "+") + Math.abs(moved).toLocaleString("ko")}
+            </span>
+            {before !== null && after !== null && (
+              <span
+                aria-hidden
+                className="relative mt-1 block h-1 w-24 overflow-hidden rounded-full bg-white/25"
               >
-                <div
-                  className={
-                    dark ? "h-full bg-[#F06AA0]" : "h-full bg-[#DC397D]"
-                  }
-                  style={{ width: full + "%" }}
+                <i
+                  className="absolute inset-y-0 left-0 bg-[var(--high)]/70"
+                  style={{ width: Math.min(before, after) + "%" }}
                 />
-              </div>
+                <i
+                  className="mood-fill absolute inset-y-0"
+                  style={{
+                    left: Math.min(before, after) + "%",
+                    width: Math.max(2, Math.abs(after - before)) + "%",
+                  }}
+                />
+              </span>
             )}
           </div>
         );
@@ -495,217 +547,115 @@ export function Meters({
     </div>
   );
 }
-export function Top({
-  title,
-  sub,
-  onExit,
-  exitLabel = "편집으로",
-  tools,
-  dark,
-}: Common & { dark?: boolean }) {
+// A few numbers in the title row. A tap shows all of them.
+function Gauges({
+  meters,
+  speaker,
+  open,
+  setOpen,
+  gains,
+}: {
+  gains: Gain[];
+  meters: Meter[];
+  speaker?: string | null;
+  open: boolean;
+  setOpen: (on: boolean) => void;
+}) {
+  const all = meters
+    .filter((m) => m.visible && m.pinned >= 0 && m.type !== "time")
+    .sort((a, b) => a.pinned - b.pinned);
+  // Of a value everyone has, the row shows the speaker's own.
+  const row = [...new Set(all.map((m) => m.id.split(":")[0]))]
+    .map((key) => {
+      const same = all.filter((m) => m.id.split(":")[0] === key);
+      return same.find((m) => m.who === speaker) ?? same[0];
+    })
+    .sort((a, b) => +(b.type === "number") - +(a.type === "number"))
+    .slice(0, 3);
+  if (!row.length) return null;
+  const moved = (m: Meter) => gains.some((g) => g.meter.id === m.id);
+  const bar = (m: Meter, className: string) => {
+    const full = share(m, m.value);
+    return full === null ? null : (
+      <span
+        className={
+          "block h-[3px] overflow-hidden rounded-full bg-white/25 " + className
+        }
+      >
+        <span
+          className="block h-full rounded-full bg-[var(--high)] transition-[width] duration-1000"
+          style={{ width: full + "%" }}
+        />
+      </span>
+    );
+  };
   return (
-    <div className="flex h-9 min-w-0 items-center gap-2.5">
-      {onExit && (
-        <button
-          type="button"
-          aria-label={exitLabel}
-          className="pointer-events-auto"
-          onClick={onExit}
-        >
-          <Icon name="left" size={24} />
-        </button>
-      )}
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] font-bold leading-[1.3]">
-          {title}
-        </div>
-        <div
-          className={
-            "truncate text-[12px] leading-[1.3] " +
-            (dark ? "text-[#D4D4D8]" : "text-[#71717A]")
-          }
-        >
-          {sub}
-        </div>
-      </div>
-      {tools && (
-        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
-          {tools}
+    <div className="absolute inset-x-[60px] top-2.5 flex flex-col items-center">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={
+          "상태값, " + row.map((m) => label(m) + " " + show(m)).join(", ")
+        }
+        onClick={() => setOpen(!open)}
+        className="mood-glass flex h-11 max-w-full items-center gap-4 rounded-full px-5"
+      >
+        {row.map((m) => (
+          <span
+            key={m.id}
+            className={
+              "flex min-w-0 flex-col gap-[3px] " + (moved(m) ? "mood-glow" : "")
+            }
+          >
+            <span className="flex items-baseline gap-1.5 leading-none">
+              <span className="truncate text-[11px] text-white/80">
+                {m.name}
+              </span>
+              <b className="truncate text-[15px] tabular-nums">
+                {m.type === "number" && m.value !== null ? (
+                  <Tick value={Number(m.value)} />
+                ) : (
+                  show(m)
+                )}
+              </b>
+            </span>
+            {bar(m, "")}
+          </span>
+        ))}
+      </button>
+      {open && (
+        <div className="st-fade st-strip absolute -inset-x-9 top-[54px] flex max-h-[50cqh] flex-col gap-3.5 overflow-y-auto rounded-2xl border border-white/15 bg-[#17141D] p-5">
+          {all.map((m) => (
+            <div key={m.id} className="flex flex-col gap-1.5 text-[14px]">
+              <span className="flex justify-between gap-4">
+                <span className="min-w-0 truncate text-white/80">
+                  {label(m)}
+                </span>
+                <b className="tabular-nums">
+                  {show(m)}
+                  {m.value !== null && m.unit}
+                </b>
+              </span>
+              {bar(m, "w-full")}
+            </div>
+          ))}
         </div>
       )}
     </div>
   );
 }
-export function Visual(
-  p: Common & {
-    solo: boolean;
-    auto: boolean;
-    setAuto: (on: boolean) => void;
-    advance: () => void;
-    onPast: () => void;
-  },
-) {
-  const { frames, pos, ended, busy, choices, solo } = p;
-  const frame = frames[pos];
-  // Everyone who has spoken since the background last changed stays on stage.
-  const people = useMemo(() => {
-    const list: { name: string; portrait: string }[] = [];
-    for (let i = pos; i >= 0 && list.length < (solo ? 1 : 3); i--) {
-      const f = frames[i];
-      if (f.background !== frame.background) break;
-      if (f.portrait && !list.some((x) => x.name === f.speaker))
-        list.push({ name: f.speaker!, portrait: f.portrait });
-    }
-    return solo ? list : list.sort((a, b) => (a.name < b.name ? -1 : 1));
-  }, [frames, pos, solo, frame?.background]);
-  const talk =
-    frame?.kind === "dialogue" ||
-    frame?.kind === "monologue" ||
-    frame?.kind === "player";
+function Top({ title, sub, onExit, exitLabel = "편집으로", tools }: Common) {
   return (
-    <div className="absolute inset-0 overflow-clip bg-[#18181B] text-white">
-      <Image
-        id={frame?.background}
-        alt=""
-        className="absolute inset-0 h-full w-full object-cover"
-      />
-      {frame?.media ? (
-        <Image
-          id={frame.media}
-          alt={frame.text}
-          className="absolute inset-0 h-full w-full object-contain"
-        />
-      ) : solo ? (
-        people[0] && (
-          <Image
-            id={people[0].portrait}
-            alt={people[0].name}
-            className="absolute -left-[19%] top-[16.5%] w-[138%] max-w-none @3xl:left-1/2 @3xl:top-[7.5%] @3xl:w-[min(630px,80cqh)] @3xl:-translate-x-1/2"
-          />
-        )
-      ) : (
-        people.map((x, i) => (
-          <Image
-            key={x.name}
-            id={x.portrait}
-            alt={x.name}
-            className={
-              "absolute top-[26%] w-[86%] max-w-none -translate-x-1/2 transition-[filter] @3xl:top-[10%] @3xl:w-[min(560px,44%)] " +
-              (talk && x.name !== frame.speaker ? "brightness-50" : "")
-            }
-            style={{ left: ((i + 1) / (people.length + 1)) * 100 + "%" }}
-          />
-        ))
+    <div className="flex h-9 items-center justify-between drop-shadow-[0_0_5px_#000]">
+      {onExit && (
+        <button type="button" aria-label={exitLabel} onClick={onExit}>
+          <Icon name="left" size={24} />
+        </button>
       )}
-      <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(10,8,20,.6),rgba(10,8,20,0)_16%),linear-gradient(to_bottom,rgba(10,8,20,0)_36%,rgba(10,8,20,.8)_64%,rgba(10,8,20,.95))]" />
-      {!ended && (
-        <button
-          type="button"
-          aria-label="다음"
-          className="absolute inset-0 outline-offset-[-3px]!"
-          onClick={p.advance}
-        />
-      )}
-      <div className="pointer-events-none absolute inset-x-4 top-3.5 flex flex-col gap-2 @3xl:inset-x-6">
-        <div className={p.tools ? "" : "self-start"}>
-          <Top {...p} dark />
-        </div>
-        <Meters
-          meters={p.meters}
-          speaker={talk ? frame.speaker : people[0]?.name}
-          dark
-        />
-        {p.flash && (
-          <div
-            role="status"
-            className="st-fade self-start rounded-lg bg-[#FCE7F0] px-2.5 py-1.5 text-[13px] font-bold text-[#9D1F54]"
-          >
-            {p.flash}
-          </div>
-        )}
-      </div>
-      <div className="pointer-events-none absolute inset-x-4 bottom-4 mx-auto flex max-w-[640px] flex-col gap-3.5 @3xl:bottom-6">
-        <div
-          className="st-scroll max-h-[38cqh] overflow-y-auto"
-          aria-live="polite"
-        >
-          {frame ? (
-            !frame.media && (
-              <>
-                {talk && (
-                  <div className="text-[15px] font-bold text-[#FCE7F0]">
-                    {frame.speaker}
-                  </div>
-                )}
-                <div
-                  className={
-                    "text-[calc(20px*var(--say,1))] font-semibold leading-[1.5] @3xl:text-[calc(22px*var(--say,1))] " +
-                    (frame.kind === "monologue" ? "text-[#E4E4E7]" : "")
-                  }
-                >
-                  {frame.kind === "monologue"
-                    ? "(" + frame.text + ")"
-                    : frame.text}
-                </div>
-              </>
-            )
-          ) : (
-            <p className="text-[16px]">{p.empty}</p>
-          )}
-        </div>
-        {ended && choices.length > 0 && (
-          <div className="pointer-events-auto flex flex-col gap-2">
-            {choices.map((c, i) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => p.onChoice(i)}
-                className="min-h-12 rounded-xl border border-white/40 bg-[#141022]/80 px-4 py-2 text-left text-[15px] font-semibold hover:bg-[#2B2440] @3xl:min-h-11"
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-        )}
-        {ended && frame && (
-          <div className="pointer-events-auto">
-            <Composer {...p} dark />
-          </div>
-        )}
-        <div className="pointer-events-auto flex items-center justify-between border-t border-white/25 pt-3 text-[13px] text-[#D4D4D8]">
-          <div className="flex gap-4">
-            <button
-              type="button"
-              className="flex items-center gap-1"
-              onClick={p.onPast}
-            >
-              <Icon name="book" />
-              지난 대화
-            </button>
-            <button
-              type="button"
-              aria-pressed={p.auto}
-              className={
-                "flex items-center gap-1 " +
-                (p.auto ? "font-bold text-white" : "")
-              }
-              onClick={() => p.setAuto(!p.auto)}
-            >
-              <Icon name={p.auto ? "pause" : "play"} size={14} />
-              자동
-            </button>
-          </div>
-          <span>
-            {!ended
-              ? "눌러서 다음"
-              : busy
-                ? "대답을 쓰고 있어요"
-                : p.price
-                  ? "대답 " + p.price + "크레딧"
-                  : ""}
-          </span>
-        </div>
-      </div>
+      <h1 className="sr-only">
+        {title} {sub}
+      </h1>
+      {tools}
     </div>
   );
 }
@@ -717,9 +667,9 @@ export function Lines({
   images?: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-[18px] text-[calc(17px*var(--say,1))] leading-[1.8]">
+    <div className="text-[calc(17px*var(--say,1))] leading-[1.8]">
       {frames.map((f, i) => (
-        <div key={i}>
+        <div key={i} className="mb-[18px] last:mb-0">
           {images &&
             !f.media &&
             f.background &&
@@ -763,77 +713,268 @@ export function Lines({
     </div>
   );
 }
-export function Novel(p: Common) {
-  const box = useRef<HTMLDivElement>(null);
-  const count = p.frames.length;
-  const first = useRef(true);
-  const follow = useRef(false);
-  useEffect(() => {
-    // Opening a prologue starts at its top. Later turns follow the newest line.
-    if (first.current) {
-      first.current = false;
-      if (p.frames.at(-1)?.turn === -1) return;
-    }
-    if (p.frames.at(-1)?.turn !== -1) {
-      follow.current = true;
-      box.current?.scrollTo({ top: box.current.scrollHeight });
-    }
-  }, [count, p.frames]);
-  // Pictures and choices change the height later, so the end stays in view.
-  useEffect(() => {
-    const size = new ResizeObserver(() => {
-      if (follow.current)
-        box.current?.scrollTo({ top: box.current.scrollHeight });
+type Scene = { cg: string | null; back: string | null; face: string | null };
+type Leaf = {
+  turn: number;
+  from: number;
+  to: number;
+  scene: Scene;
+  lines: Shown[];
+};
+const weigh = (l: Leaf) => l.lines.reduce((n, f) => n + f.text.length + 26, 0);
+// A few lines to a page, and a new page whenever the picture changes.
+function split(frames: Shown[], answer: boolean) {
+  const list: Leaf[] = [];
+  let scene: Scene = { cg: null, back: null, face: null };
+  for (const [i, f] of frames.entries()) {
+    const was = scene;
+    let now = list.at(-1);
+    // A full picture lasts for its own turn, then the speaker returns.
+    if (now && now.turn !== f.turn && (was.face || was.back))
+      scene = { ...scene, cg: null };
+    if (f.background && f.background !== scene.back)
+      scene = { cg: null, back: f.background, face: null };
+    if (f.media) scene = { ...scene, cg: f.media };
+    if (f.portrait) scene = { ...scene, face: f.portrait };
+    const moved =
+      scene.cg !== was.cg ||
+      (!scene.cg &&
+        (scene.back !== was.back || (was.face && scene.face !== was.face)));
+    if (
+      !now ||
+      now.turn !== f.turn ||
+      (moved && (now.lines.length || (f.media && now.scene.cg))) ||
+      (now.lines.length && weigh(now) + f.text.length > 190)
+    )
+      list.push((now = { turn: f.turn, from: i, to: i, scene, lines: [] }));
+    now.to = i;
+    now.scene = scene;
+    if (!f.media) now.lines.push(f);
+  }
+  // The choices need room under the last words.
+  const end = list.at(-1);
+  if (answer && end && end.lines.length > 1 && weigh(end) > 60) {
+    list.push({
+      ...end,
+      from: end.to,
+      lines: end.lines.splice(-1),
     });
-    size.observe(box.current!);
-    size.observe(box.current!.firstElementChild!);
-    return () => size.disconnect();
-  }, []);
+    end.to--;
+  }
+  return list;
+}
+// One picture: the moment itself, or else the speaker in the work's own light.
+function Scenery({ scene, gains }: { scene: Scene; gains: Gain[] }) {
+  const face = scene.cg ? null : scene.face;
+  const id = scene.cg ?? face ?? scene.back;
   return (
-    <div className="absolute inset-0 flex flex-col bg-white">
-      <div className="flex flex-col gap-2 px-4 py-3.5 @3xl:px-6">
+    // It gives way when the choices need the room.
+    <div className="relative -mt-[64px] min-h-[36%] flex-[0_1_54%]">
+      {id && (
+        <div
+          aria-hidden
+          className={
+            "mood-cut absolute inset-0 overflow-hidden" +
+            (face ? " mood-graded" : "")
+          }
+        >
+          <Image
+            key={id}
+            id={id}
+            alt=""
+            className={
+              "absolute inset-0 w-full object-cover " +
+              // The light falls through white and through nothing alike.
+              (face
+                ? "top-[50px]! h-full object-[50%_6%] mix-blend-multiply"
+                : "st-fade h-full object-[50%_12%]")
+            }
+          />
+        </div>
+      )}
+      <Gains gains={gains} />
+    </div>
+  );
+}
+// The talk is a small book: a picture on top, a few lines under it, turned by a tap.
+export function Book(p: Common) {
+  const { setAt } = p;
+  const answer = !p.busy;
+  const list = useMemo(() => split(p.frames, answer), [p.frames, answer]);
+  const [own, setOwn] = useState<number | null>(null);
+  const [open, setOpen] = useState(false);
+  const from = useRef<number | null>(null);
+  const swiped = useRef(false);
+  const last = Math.max(0, list.length - 1);
+  const now = Math.max(
+    0,
+    list.findLastIndex((l) => l.from <= p.pos),
+  );
+  const leaf = list[now];
+  const end = now === last;
+  const to = (i: number) => {
+    const next = list[Math.min(last, Math.max(0, i))];
+    if (next) setAt(next.to);
+  };
+  const [picked, setPicked] = useState<number | null>(null);
+  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(waiting.current), []);
+  // The chosen line lights up before the story answers it.
+  const pick = (i: number) => {
+    if (picked !== null) return;
+    setPicked(i);
+    waiting.current = setTimeout(() => {
+      setPicked(null);
+      p.onChoice(i);
+    }, 550);
+  };
+  const say = "font-serif text-[calc(17px*var(--say,1))] ";
+  return (
+    <div className="mood-paper absolute inset-0 mx-auto flex max-w-[430px] flex-col pb-[var(--dock)]">
+      <div className="relative z-10 px-4 pt-3.5">
         <Top {...p} />
-        <Meters meters={p.meters} />
-        {p.flash && (
+        <Gauges
+          meters={p.meters}
+          speaker={leaf?.lines.findLast((f) => f.portrait)?.speaker}
+          gains={p.gains}
+          open={open}
+          setOpen={setOpen}
+        />
+      </div>
+      <div
+        role="group"
+        aria-label="본문. 왼쪽과 오른쪽 화살표로 넘겨요"
+        tabIndex={0}
+        className="st-strip -mt-[50px] flex min-h-0 flex-1 touch-pan-y flex-col overflow-y-auto pt-[64px] outline-offset-[-3px]"
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "ArrowRight") to(now + 1);
+          if (e.key === "ArrowLeft") to(now - 1);
+        }}
+        onPointerDown={(e) => {
+          from.current = e.clientX;
+          swiped.current = false;
+        }}
+        onPointerUp={(e) => {
+          const move = e.clientX - (from.current ?? e.clientX);
+          from.current = null;
+          if (Math.abs(move) < 40) return;
+          swiped.current = true;
+          to(now + (move < 0 ? 1 : -1));
+        }}
+        onPointerCancel={() => (from.current = null)}
+        onClick={(e) => {
+          if (
+            swiped.current ||
+            (e.target as Element).closest("button,a,textarea")
+          )
+            return;
+          if (open) return setOpen(false);
+          const b = e.currentTarget.getBoundingClientRect();
+          to(now + (e.clientX - b.left < b.width / 3 ? -1 : 1));
+        }}
+      >
+        {leaf && <Scenery scene={leaf.scene} gains={open ? [] : p.gains} />}
+        {!leaf ? (
+          <p className="p-6 font-serif">{p.empty}</p>
+        ) : (
           <div
-            role="status"
-            className="st-fade self-start rounded-lg bg-[#FCE7F0] px-2.5 py-1.5 text-[13px] font-bold text-[#9D1F54]"
+            key={leaf.turn + "." + now}
+            className="flex shrink-0 grow flex-col"
+            aria-live="polite"
           >
-            {p.flash}
+            <div
+              className={
+                "mood-ink flex flex-col gap-[18px] px-7 leading-[1.85] " +
+                say +
+                "pt-4"
+              }
+            >
+              {leaf.lines.map((f, i) => (
+                <p
+                  key={i}
+                  style={{ "--i": i } as CSSProperties}
+                  className={
+                    f.kind === "player"
+                      ? "text-[var(--high)]"
+                      : f.kind === "monologue"
+                        ? "italic opacity-85"
+                        : ""
+                  }
+                >
+                  {f.speaker &&
+                    f.kind !== "player" &&
+                    f.speaker !== leaf.lines[i - 1]?.speaker && (
+                      <span className="block font-[family-name:var(--hand)] text-[15px] leading-[1.7] text-[var(--high)]">
+                        {f.speaker}
+                      </span>
+                    )}
+                  {f.kind === "player"
+                    ? "— " + f.text
+                    : f.kind === "dialogue"
+                      ? "“" + f.text.replace(/^["“]|["”]$/g, "") + "”"
+                      : f.text}
+                </p>
+              ))}
+              {end && p.busy && (
+                <p role="status" className="animate-pulse opacity-80">
+                  다음 장을 쓰고 있어요
+                </p>
+              )}
+            </div>
+            {end && answer && (
+              <div className="mt-auto flex flex-col gap-2.5 px-5 pt-6">
+                {p.finish ?? (
+                  <>
+                    {p.choices.map((c, i) => (
+                      <button
+                        key={c}
+                        type="button"
+                        style={{ "--i": i } as CSSProperties}
+                        data-picked={picked === null ? undefined : picked === i}
+                        onClick={() => pick(i)}
+                        className={"mood-choice " + say}
+                      >
+                        {c}
+                      </button>
+                    ))}
+                    {own === leaf.turn || !p.choices.length ? (
+                      <Composer {...p} dark />
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={picked !== null}
+                        className="mx-auto flex min-h-11 items-center gap-2 px-4 font-serif text-[15px] text-[var(--high)]"
+                        onClick={() => setOwn(leaf.turn)}
+                      >
+                        <Icon name="pen" size={14} />
+                        직접 쓰기
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
-      <div
-        ref={box}
-        className="st-scroll min-h-0 flex-1 overflow-y-auto"
-        onWheel={() => (follow.current = false)}
-        onTouchMove={() => (follow.current = false)}
-        onKeyDown={() => (follow.current = false)}
-      >
-        <div className="mx-auto max-w-[640px] px-4 pb-6">
-          {count ? <Lines frames={p.frames} images /> : <p>{p.empty}</p>}
-        </div>
+      <div className="relative flex h-9 shrink-0 items-center justify-center font-serif text-[14px]">
+        <span aria-live="polite">- {now + 1} -</span>
+        {p.busy && (
+          <button
+            type="button"
+            className="absolute right-5 h-9 text-[13px]"
+            onClick={p.onStop}
+          >
+            멈추기
+          </button>
+        )}
+        {!p.busy && end && p.price > 0 && !p.finish && (
+          <span className="absolute right-7 text-[12px] opacity-80">
+            {p.price}크레딧
+          </span>
+        )}
       </div>
-      {count > 0 && (
-        <div className="mx-auto flex w-full max-w-[640px] flex-col gap-2 px-4 pb-4 pt-2">
-          {p.choices.map((c, i) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => p.onChoice(i)}
-              className="min-h-12 rounded-xl border border-[#E4E4E7] px-4 py-2 text-left text-[15px] font-semibold hover:bg-[#F8F8FA]"
-            >
-              {c}
-            </button>
-          ))}
-          <Composer {...p} />
-          {p.price > 0 && (
-            <p className="text-right text-[12px] text-[#71717A]">
-              대답 {p.price}크레딧
-            </p>
-          )}
-        </div>
-      )}
     </div>
   );
 }

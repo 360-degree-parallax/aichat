@@ -98,7 +98,7 @@ export default function Creator() {
                   </option>
                 ))}
             </select>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <dl className="grid grid-cols-2 gap-3">
               {Object.entries({
                 "완료 대화": format(work.turns) + "턴",
                 독자: format(work.readers) + "명",
@@ -164,7 +164,7 @@ export default function Creator() {
                 ))}
               </details>
             </section>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4">
               <section className={panel}>
                 <h2 className="mb-3 font-bold">독자별 대화 깊이</h2>
                 {Object.entries({
@@ -204,7 +204,7 @@ export default function Creator() {
                     key={w.id}
                     onClick={() => {
                       choose(w.id!);
-                      window.scrollTo(0, 0);
+                      document.querySelector(".phone-page")?.scrollTo(0, 0);
                     }}
                     className="flex w-full cursor-pointer flex-wrap justify-between gap-2 border-t border-zinc-100 py-3 text-left hover:text-[#C42C6B]"
                   >

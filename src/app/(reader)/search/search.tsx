@@ -41,7 +41,7 @@ function Ways({ query, genres }: { query: Query; genres: string[] }) {
   return (
     <nav
       aria-label="작품 모아 보기"
-      className="st-strip -mx-4 flex gap-[18px] overflow-x-auto whitespace-nowrap px-4 text-[16px] lg:-mx-9 lg:gap-6 lg:px-9"
+      className="st-strip -mx-4 flex gap-[18px] overflow-x-auto whitespace-nowrap px-4 text-[16px]"
     >
       <Link href="/" className={tab(false)}>
         추천
@@ -79,7 +79,7 @@ function GenreShelves({ genre }: { genre: string }) {
   // With only a few works the full list below already says it all.
   if ((hot.data?.works.length ?? 0) < 6) return null;
   return (
-    <div className="-mx-4 flex flex-col gap-8 pb-4 lg:-mx-9">
+    <div className="-mx-4 flex flex-col gap-8 pb-4">
       {(
         [
           ["이번 주 인기 " + genre, hot.data?.works],
@@ -113,7 +113,7 @@ function Writers({ q }: { q: string }) {
   if (!list.data) return <State error={list.error} retry={list.reload} />;
   if (!list.data.writers.length) return <State>맞는 작가가 없어요.</State>;
   return (
-    <ul className="grid gap-x-8 lg:grid-cols-2">
+    <ul className="grid gap-x-8">
       {list.data.writers.map((w) => (
         <li key={w.id} className="border-b border-[#F4F4F5]">
           <Link
@@ -145,7 +145,7 @@ function Tags({ q }: { q: string }) {
   if (!list.data) return <State error={list.error} retry={list.reload} />;
   if (!list.data.tags.length) return <State>맞는 태그가 없어요.</State>;
   return (
-    <ul className="grid gap-x-8 lg:grid-cols-2">
+    <ul className="grid gap-x-8">
       {list.data.tags.map((t) => (
         <li key={t.name} className="border-b border-[#F4F4F5]">
           <Link
@@ -220,7 +220,7 @@ function Results({ query }: { query: Query }) {
     ];
   return (
     <section className="flex flex-col gap-4">
-      <h1 className="text-[20px] font-bold">
+      <h1 className="font-serif text-[24px] font-bold">
         {title}
         {!!first.data?.total && !ranks && (
           <span className="ml-2 text-[#71717A]">{first.data.total}</span>
@@ -246,7 +246,7 @@ function Results({ query }: { query: Query }) {
         <State error={first.error} retry={first.reload} />
       ) : works.length ? (
         <>
-          <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 lg:gap-x-4 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-6">
             {works.map((w, i) => (
               <Card key={w.id} work={w} place={ranks ? i + 1 : undefined} />
             ))}
@@ -314,14 +314,14 @@ export function Search({ query }: { query: Query }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const browsing = !Object.keys(query).length;
-  const heading = "text-[16px] font-bold lg:text-[18px]";
+  const heading = "text-[16px] font-bold";
   return (
-    <div className="flex flex-col gap-6 px-4 py-3 lg:px-9 lg:py-7">
+    <div className="flex flex-col gap-6 px-4 py-3">
       <div className="flex items-center gap-2">
         <button
           type="button"
           aria-label="뒤로"
-          className="-ml-2 flex h-11 w-9 items-center justify-center lg:hidden"
+          className="-ml-2 flex h-11 w-9 items-center justify-center"
           onClick={() =>
             history.length > 1 ? router.back() : router.push("/")
           }
@@ -376,7 +376,7 @@ export function Search({ query }: { query: Query }) {
           {topics.data.places.length > 0 && (
             <section className="flex flex-col gap-3">
               <h1 className={heading}>어디로 갈까요</h1>
-              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2.5">
                 {topics.data.places.map((p) => (
                   <Link
                     key={p.name}
@@ -389,16 +389,8 @@ export function Search({ query }: { query: Query }) {
                         alt=""
                         className="aspect-square w-full"
                       />
-                      <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0A080E]/90 to-transparent px-3 pb-3 pt-10 text-center font-bold text-white lg:hidden">
+                      <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0A080E]/90 to-transparent px-3 pb-3 pt-10 text-center font-bold text-white">
                         {p.name}
-                      </span>
-                    </span>
-                    <span className="flex justify-between gap-2 pt-2 max-lg:hidden">
-                      <b className="truncate group-hover:text-[#C42C6B]">
-                        {p.name}
-                      </b>
-                      <span className="shrink-0 text-[13px] text-[#71717A]">
-                        {p.n}편
                       </span>
                     </span>
                   </Link>
@@ -406,7 +398,7 @@ export function Search({ query }: { query: Query }) {
               </div>
             </section>
           )}
-          <div className="grid gap-6 lg:grid-cols-[1fr_2fr]">
+          <div className="grid gap-6">
             {recent.length > 0 && (
               <section className="flex flex-col gap-3">
                 <h2 className={heading}>최근 검색</h2>

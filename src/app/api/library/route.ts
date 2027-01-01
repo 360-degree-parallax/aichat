@@ -42,7 +42,7 @@ async function handleGET(req: Request) {
   const rows =
     await db.execute<Row>(sql`select c.id,c.title,c.head,c.created_at,lower(c.opening->>'workId') as work_id,c.opening->'version' as version,
  c.opening->'scenario'->>'title' as start,c.opening->>'prologue' as prologue,c.visuals,t.answer,t.question,
- e.content->>'cover' as cover,w.published is not null as open,
+ e.content->>'cover' as cover,e.content->>'tone' as tone,w.published is not null as open,
  (select nickname from profiles where id=w.owner_id) as nickname,
  (select count(*)::int from chat_turns x where x.chat_id=c.id and x.status='complete') as turns,
  row_number() over(partition by lower(c.opening->>'workId') order by c.created_at,c.id)::int as round,

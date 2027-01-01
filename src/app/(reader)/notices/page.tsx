@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { call, explain } from "../../../lib/browser";
+import { usePages } from "../../flip";
 import { ago } from "../../session";
 import { Icon, useToast, type Shape } from "../../studio/ui";
 import { State } from "../cards";
@@ -16,6 +17,7 @@ export default function Notices() {
   const { account, accountError, reloadAccount } = useReader();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const pages = usePages(account?.notifications ?? [], 8);
   if (!account) return <State error={accountError} retry={reloadAccount} />;
   const list = account.notifications;
   const unread = list.filter((n) => !n.read_at);
@@ -24,9 +26,9 @@ export default function Notices() {
       ids.map((id) => call("account", "PATCH", { kind: "read", id })),
     ).then(reloadAccount);
   return (
-    <div className="mx-auto max-w-[720px] px-4 py-4 lg:py-8">
+    <div className="mx-auto max-w-[720px] px-4 py-4">
       <div className="flex h-11 items-center justify-between">
-        <h1 className="text-[20px] font-bold">알림</h1>
+        <h1 className="font-serif text-[24px] font-bold">알림</h1>
         {unread.length > 0 && (
           <button
             type="button"
@@ -46,7 +48,7 @@ export default function Notices() {
       </div>
       {!list.length && <State>아직 온 알림이 없어요.</State>}
       <ul>
-        {list.map((n) => {
+        {pages.shown.map((n) => {
           const [icon, text] = kinds[n.kind] ?? ["info", ""];
           return (
             <li key={n.id} className="border-b border-[#F4F4F5]">
@@ -93,6 +95,7 @@ export default function Notices() {
           );
         })}
       </ul>
+      {pages.controls}
     </div>
   );
 }

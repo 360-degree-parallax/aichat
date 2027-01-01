@@ -7,7 +7,7 @@ import type { Divided } from "../../lib/divide";
 import { fresh, upgrade } from "../../lib/upgrade";
 import { ImportDialog, place } from "./import";
 import { Shell } from "./shell";
-import { Button, Choice, Dialog, Icon, Pic, Square, useToast } from "./ui";
+import { Button, Dialog, Icon, Pic, Square, useToast } from "./ui";
 
 export type Listed = {
   id: string;
@@ -51,8 +51,7 @@ function List() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState<"new" | "import" | Listed | null>(null);
-  const [view, setView] = useState<"vn" | "novel">("vn");
+  const [open, setOpen] = useState<"import" | Listed | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let on = true;
@@ -66,7 +65,7 @@ function List() {
   }, []);
   async function create(result?: Divided) {
     const id = () => crypto.randomUUID();
-    const d = upgrade(fresh(view), id);
+    const d = upgrade(fresh(), id);
     if (result) place(d, result);
     const work = await call<{ id: string }>("works", "POST", d);
     router.push("/studio/" + work.id);
@@ -96,7 +95,12 @@ function List() {
         <h1 className="text-[20px] font-bold">에피소드</h1>
         <div className="flex gap-2">
           <Button onClick={() => setOpen("import")}>프롬프트 불러오기</Button>
-          <Button look="main" icon="plus" onClick={() => setOpen("new")}>
+          <Button
+            look="main"
+            icon="plus"
+            disabled={busy}
+            onClick={() => act(() => create())}
+          >
             새 에피소드
           </Button>
         </div>
@@ -147,7 +151,12 @@ function List() {
               : "첫 에피소드를 만들어 보세요"}
           </p>
           {!works.length && (
-            <Button look="main" icon="plus" onClick={() => setOpen("new")}>
+            <Button
+              look="main"
+              icon="plus"
+              disabled={busy}
+              onClick={() => act(() => create())}
+            >
               새 에피소드
             </Button>
           )}
@@ -197,30 +206,6 @@ function List() {
             </li>
           ))}
         </ul>
-      )}
-      {open === "new" && (
-        <Dialog title="어떤 화면으로 시작할까요?" onClose={() => setOpen(null)}>
-          <Choice<"vn" | "novel">
-            label="보기 방식"
-            value={view}
-            onChange={setView}
-            options={[
-              ["vn", "씬", "그림이 크고 대사가 한 줄씩 넘어가요"],
-              ["novel", "스토리", "아래로 내리며 소설처럼 읽어요"],
-            ]}
-          />
-          <p className="text-[13px] text-[#71717A]">
-            연출 설정에서 언제든 바꿀 수 있어요.
-          </p>
-          <Button
-            look="main"
-            className="h-11"
-            disabled={busy}
-            onClick={() => act(() => create())}
-          >
-            만들기
-          </Button>
-        </Dialog>
       )}
       {open === "import" && (
         <ImportDialog

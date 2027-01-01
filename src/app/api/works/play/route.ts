@@ -72,6 +72,7 @@ async function handlePOST(req: Request) {
       preview,
       start,
       prologue: fill(scenario.prologue ?? d.prologue),
+      ...(d.tone ? { tone: d.tone } : {}),
       scenario: { title: scenario.title, scene: fill(scenario.scene) },
       ...(scenario.prologue === undefined ? {} : { guided: true }),
       ...(d.ai ? { model: d.ai.model } : {}),

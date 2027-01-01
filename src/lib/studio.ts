@@ -1,3 +1,4 @@
+import { toneNames } from "./tone";
 import { plot } from "./plot";
 import { creative, prose, usage, lengthOf, leadText } from "./budget";
 import { entry } from "./character";
@@ -69,6 +70,7 @@ export const draft = z
       .transform((tags) => [...new Set(tags)]),
     cover: asset.optional(),
     exclusive: z.boolean().optional(),
+    tone: z.enum(toneNames).optional(),
     plot: plot.optional(),
     ...creative,
     lorebook: z.array(item).max(50).default([]),

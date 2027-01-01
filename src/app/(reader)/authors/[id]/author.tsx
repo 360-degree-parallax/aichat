@@ -50,10 +50,10 @@ export function Author({ id }: { id: string }) {
     }
   };
   return (
-    <div className="flex flex-col gap-6 px-4 py-5 lg:px-9 lg:py-8">
+    <div className="flex flex-col gap-6 px-4 py-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-[24px] font-bold">
+          <h1 className="font-serif text-[24px] font-bold">
             {person.data?.nickname ??
               (works[0] ? writer(works[0]) : "이름 없는 작가")}
           </h1>
@@ -164,7 +164,7 @@ export function Author({ id }: { id: string }) {
           </ul>
         )
       ) : works.length ? (
-        <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 lg:gap-x-4 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-6">
           {works.map((w) => (
             <Card key={w.id} work={w} />
           ))}

@@ -1,4 +1,5 @@
 "use client";
+import { toneNames, tones } from "../../../lib/tone";
 import { useState } from "react";
 import { explain, Failure } from "../../../lib/browser";
 import {
@@ -139,6 +140,33 @@ export function Publish() {
               onChange={(v) => change((d) => void (d.genre = v))}
             />
           )}
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label text="작품 색" />
+          <div className="flex flex-wrap gap-2">
+            {toneNames.map((t) => (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={d.tone === t}
+                onClick={() =>
+                  change((d) => void (d.tone = d.tone === t ? undefined : t))
+                }
+                className={
+                  "flex h-9 items-center gap-2 rounded-full px-4 font-semibold " +
+                  (d.tone === t
+                    ? "bg-[#18181B] text-white"
+                    : "border border-[#E4E4E7] hover:bg-[#F8F8FA]")
+                }
+              >
+                <span
+                  className="h-3.5 w-3.5 rounded-full"
+                  style={{ background: tones[t].key }}
+                />
+                {tones[t].name}
+              </button>
+            ))}
+          </div>
         </div>
         <Words
           label="특징"

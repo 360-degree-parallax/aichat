@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useRef, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { explain } from "../../lib/browser";
 import { short } from "../session";
 import { Icon, Pic } from "../studio/ui";
@@ -25,6 +25,10 @@ export type Work = {
   following: boolean;
   comments: number;
   rating: number | null;
+  tone?: string | null;
+  lead: { name: string; line: string; portrait: string | null };
+  // Works with a written plot are read in one of these ways.
+  tiers?: Record<"light" | "standard" | "cinematic", { base: number }>;
 };
 export const writer = (w: { nickname: string | null }) =>
   "@" + (w.nickname ?? "이름 없는 작가");
@@ -111,61 +115,30 @@ export function Shelf({
   more?: string;
   children: ReactNode;
 }) {
-  const box = useRef<HTMLDivElement>(null);
-  const move = (way: number) =>
-    box.current?.scrollBy({
-      left: way * box.current.clientWidth * 0.9,
-      behavior: "smooth",
-    });
-  const arrow =
-    "flex h-[30px] w-[30px] items-center justify-center rounded-full border border-[#E4E4E7] hover:bg-[#F8F8FA] max-lg:hidden";
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3 px-4 lg:px-9">
-        <h2 className="min-w-0 text-[18px] font-bold lg:text-[20px]">
-          {title}
-        </h2>
+      <div className="flex items-center justify-between gap-3 px-4">
+        <h2 className="min-w-0 text-[18px] font-bold">{title}</h2>
         <div className="flex shrink-0 items-center gap-2">
           {href && (
             <Link
               href={href}
-              className="flex h-11 items-center gap-0.5 text-[13px] text-[#71717A] lg:h-[30px] lg:rounded-lg lg:border lg:border-[#E4E4E7] lg:px-3 lg:font-medium lg:text-[#18181B] lg:hover:bg-[#F8F8FA]"
+              className="flex h-11 items-center gap-0.5 text-[13px] text-[#71717A]"
             >
               {more}
-              <span className="lg:hidden">
-                <Icon name="right" size={14} />
-              </span>
+              <Icon name="right" size={14} />
             </Link>
           )}
-          <button
-            type="button"
-            aria-label={title + ", 앞으로"}
-            className={arrow}
-            onClick={() => move(-1)}
-          >
-            <Icon name="left" size={14} />
-          </button>
-          <button
-            type="button"
-            aria-label={title + ", 뒤로"}
-            className={arrow}
-            onClick={() => move(1)}
-          >
-            <Icon name="right" size={14} />
-          </button>
         </div>
       </div>
-      <div
-        ref={box}
-        className="st-strip flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 py-1 lg:scroll-px-9 lg:gap-4 lg:px-9"
-      >
+      <div className="st-strip flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 py-1">
         {children}
       </div>
     </section>
   );
 }
-export const narrow = "w-[158px] shrink-0 lg:w-[calc((100%-64px)/5)]";
-export const ranked = "w-[206px] shrink-0 lg:w-[calc((100%-48px)/4)]";
+export const narrow = "w-[158px] shrink-0";
+export const ranked = "w-[206px] shrink-0";
 export function State({
   error,
   retry,

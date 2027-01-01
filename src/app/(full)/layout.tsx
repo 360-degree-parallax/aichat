@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
+import { Phone } from "../phone";
 import { Session } from "../session";
 import { ToastHost } from "../studio/ui";
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <ToastHost>
-      <Session>{children}</Session>
-    </ToastHost>
+    <Phone>
+      <ToastHost>
+        <Session>{children}</Session>
+      </ToastHost>
+    </Phone>
   );
 }

@@ -1,4 +1,5 @@
 import "@fontsource-variable/noto-sans-kr";
+import "@fontsource-variable/noto-serif-kr";
 import "./style.css";
 export const metadata = {
   title: "LUCID(루시드)",
