@@ -1,0 +1,495 @@
+{
+  "title": "종값을 치르는 밤",
+  "intro": "",
+  "genre": "",
+  "tags": [],
+  "plot": {
+    "starts": [
+      "main"
+    ],
+    "world": {
+      "combat": {
+        "player": {
+          "hp": 20,
+          "mp": 0,
+          "attack": 6,
+          "defense": 0,
+          "speed": 5,
+          "tactic": "first"
+        },
+        "allies": [],
+        "gear": [],
+        "encounters": [
+          {
+            "id": "battle",
+            "enemies": [
+              {
+                "hp": 10,
+                "mp": 0,
+                "attack": 3,
+                "defense": 0,
+                "speed": 1,
+                "tactic": "first",
+                "id": "녹종 등잔고래"
+              }
+            ],
+            "escape": 70,
+            "xp": 0,
+            "loot": []
+          }
+        ]
+      },
+      "growth": {
+        "stats": [
+          {
+            "id": "물울림 감각",
+            "initial": 0,
+            "talent": 100
+          }
+        ],
+        "traits": [],
+        "xpPerLevel": 100,
+        "activities": [
+          {
+            "command": "빈 관 두드리기",
+            "effect": {
+              "kind": "train",
+              "stat": "물울림 감각",
+              "gain": 2,
+              "xp": 10,
+              "chance": 100,
+              "critical": 0,
+              "fatigue": 0,
+              "stress": 0
+            }
+          }
+        ],
+        "rivals": [],
+        "unlocks": []
+      },
+      "timetable": {
+        "slots": [
+          {
+            "title": "아침",
+            "minute": 480,
+            "choices": [
+              {
+                "command": "빈 관 두드리기",
+                "cost": 0,
+                "finish": true
+              }
+            ]
+          },
+          {
+            "title": "오후",
+            "minute": 780,
+            "choices": [
+              {
+                "command": "종가루 거르기",
+                "cost": 0,
+                "finish": true
+              },
+              {
+                "command": "대기",
+                "cost": 0,
+                "finish": true
+              },
+              {
+                "command": "도전",
+                "cost": 0,
+                "finish": true
+              }
+            ]
+          },
+          {
+            "title": "밤",
+            "minute": 1200,
+            "choices": [
+              {
+                "command": "취침",
+                "cost": 0,
+                "finish": true
+              },
+              {
+                "command": "아랫동네 띄우기",
+                "cost": 0,
+                "finish": true
+              },
+              {
+                "command": "새끼 부레 채우기",
+                "cost": 0,
+                "finish": true
+              }
+            ]
+          }
+        ],
+        "holdDialogue": true,
+        "overrides": []
+      },
+      "calendar": {
+        "epoch": "2028-01-01",
+        "turnMinutes": 0,
+        "routines": [],
+        "meetings": [],
+        "appointments": [],
+        "anniversaries": []
+      },
+      "day": 1,
+      "minute": 480,
+      "beats": [
+        {
+          "id": "find",
+          "kind": "event",
+          "title": "물증의 의미",
+          "cue": "푸른 파편 두 쪽을 맞추자 아랫동네가 낸 부상세 도장이 온전히 붙는다. 시청은 세금을 고래의 종 안에서 깨뜨려 산소를 새끼 고래의 부레로 돌렸다. 새끼가 시청을 떠받쳐 온 것이다. 어미는 제 목의 관을 떼려고 창에 종을 찧는다.",
+          "action": "종가루 거르기",
+          "requires": [],
+          "day": 2,
+          "minute": 0,
+          "affinity": 0,
+          "trust": 0,
+          "chance": 100,
+          "when": [],
+          "changes": [
+            {
+              "id": "조사",
+              "set": true
+            }
+          ]
+        },
+        {
+          "verdict": {
+            "result": "victory"
+          },
+          "id": "win",
+          "kind": "event",
+          "title": "승리",
+          "cue": "녹종 등잔고래 격파",
+          "requires": [],
+          "day": 1,
+          "minute": 0,
+          "affinity": 0,
+          "trust": 0,
+          "chance": 100,
+          "when": [],
+          "changes": [
+            {
+              "id": "승리",
+              "set": true
+            }
+          ]
+        },
+        {
+          "id": "end0",
+          "kind": "ending",
+          "title": "아랫동네 띄우기",
+          "cue": "큰돈을 깨자 아랫동네가 유리 파편처럼 가볍게 떠오른다. 모래의 등잔 아래서 아이들이 처음 마른 기침을 한다. 눌려 붙은 관 저편으로 새끼는 시청의 무게를 진 채 가라앉고, 어미의 종소리도 따라간다.",
+          "action": "아랫동네 띄우기",
+          "requires": [
+            "find"
+          ],
+          "day": 1,
+          "minute": 0,
+          "affinity": 0,
+          "trust": 0,
+          "chance": 100,
+          "when": [],
+          "changes": []
+        },
+        {
+          "id": "end1",
+          "kind": "ending",
+          "title": "새끼 부레 채우기",
+          "cue": "제압한 어미의 종을 벗겨 큰돈을 끼운다. 새끼는 마지막 산소로 부레를 부풀려 시청의 사슬을 끊는다. 고래 둘이 수면에 닿을 때 아랫동네 관은 이미 납작하다. 담우는 딸이 낸 세금의 푸른 파편을 빈 종에 달아 준다.",
+          "action": "새끼 부레 채우기",
+          "requires": [
+            "find",
+            "win"
+          ],
+          "day": 1,
+          "minute": 0,
+          "affinity": 0,
+          "trust": 0,
+          "chance": 100,
+          "when": [],
+          "changes": []
+        }
+      ],
+      "places": [
+        "잠수종 도시 멍에항"
+      ],
+      "start": "잠수종 도시 멍에항",
+      "actors": [
+        {
+          "id": "모래",
+          "place": "잠수종 도시 멍에항",
+          "hidden": false
+        },
+        {
+          "id": "담우",
+          "place": "잠수종 도시 멍에항",
+          "hidden": false
+        }
+      ],
+      "variables": [
+        {
+          "id": "조사 준비",
+          "owner": "player",
+          "initial": 1,
+          "max": 2,
+          "hidden": true
+        },
+        {
+          "id": "조사",
+          "owner": "player",
+          "initial": false,
+          "hidden": false
+        },
+        {
+          "id": "승리",
+          "owner": "player",
+          "initial": false,
+          "hidden": false
+        }
+      ],
+      "rules": [
+        {
+          "command": "빈 관 두드리기",
+          "when": [],
+          "minutes": 0,
+          "moves": [],
+          "changes": []
+        },
+        {
+          "command": "대기",
+          "when": [],
+          "minutes": 0,
+          "moves": [],
+          "changes": []
+        },
+        {
+          "command": "취침",
+          "when": [],
+          "minutes": 0,
+          "moves": [],
+          "changes": [
+            {
+              "id": "조사 준비",
+              "add": 1
+            }
+          ]
+        },
+        {
+          "command": "종가루 거르기",
+          "when": [
+            {
+              "id": "조사 준비",
+              "equals": 2
+            },
+            {
+              "id": "조사",
+              "equals": false
+            }
+          ],
+          "minutes": 0,
+          "moves": [],
+          "changes": []
+        },
+        {
+          "challenge": {
+            "kind": "start",
+            "encounter": "battle"
+          },
+          "command": "도전",
+          "when": [],
+          "minutes": 0,
+          "moves": [],
+          "changes": []
+        },
+        {
+          "challenge": {
+            "power": 0,
+            "mana": 0,
+            "kind": "attack"
+          },
+          "command": "공격",
+          "when": [],
+          "minutes": 0,
+          "moves": [],
+          "changes": []
+        },
+        {
+          "challenge": {
+            "kind": "surrender"
+          },
+          "command": "항복",
+          "when": [],
+          "minutes": 0,
+          "moves": [],
+          "changes": []
+        },
+        {
+          "requiresGrowth": {
+            "ability": {
+              "stat": "물울림 감각",
+              "min": 0,
+              "mastery": 0
+            }
+          },
+          "command": "아랫동네 띄우기",
+          "when": [
+            {
+              "id": "조사",
+              "equals": true
+            }
+          ],
+          "minutes": 0,
+          "moves": [],
+          "changes": []
+        },
+        {
+          "requiresGrowth": {
+            "ability": {
+              "stat": "물울림 감각",
+              "min": 6,
+              "mastery": 0
+            }
+          },
+          "command": "새끼 부레 채우기",
+          "when": [
+            {
+              "id": "조사",
+              "equals": true
+            },
+            {
+              "id": "승리",
+              "equals": true
+            }
+          ],
+          "minutes": 0,
+          "moves": [],
+          "changes": []
+        }
+      ]
+    },
+    "minds": {
+      "facts": [
+        {
+          "id": "goal0",
+          "text": "아랫동네 아이들을 띄우고 자기가 빼돌린 등잔값 장부는 가라앉히려 한다.",
+          "aliases": []
+        },
+        {
+          "id": "goal1",
+          "text": "고래 목에 종을 채운 사람이 자신임을 딸에게 들키기 전에 풀어 주려 한다.",
+          "aliases": []
+        }
+      ],
+      "rules": [
+        {
+          "on": {
+            "enter": "main"
+          },
+          "once": true,
+          "do": [
+            {
+              "op": "observe",
+              "who": "모래",
+              "fact": "goal0"
+            },
+            {
+              "op": "observe",
+              "who": "담우",
+              "fact": "goal1"
+            },
+            {
+              "op": "bond",
+              "from": "모래",
+              "to": "담우",
+              "trust": 12,
+              "affinity": 0,
+              "status": "담우의 딸을 몰래 재워 준다."
+            },
+            {
+              "op": "bond",
+              "from": "담우",
+              "to": "모래",
+              "trust": -8,
+              "affinity": 0,
+              "status": "모래에게 딸의 첫 유리돈을 맡겼다."
+            }
+          ]
+        }
+      ]
+    },
+    "quality": {
+      "anchors": [],
+      "voices": [],
+      "threads": [
+        {
+          "id": "trace",
+          "kind": "clue",
+          "cue": "아랫동네 관의 거름망에 종 안쪽에서나 날 법한 녹가루와 푸른 유리 파편이 걸렸다.",
+          "open": {
+            "enter": "main"
+          },
+          "close": {
+            "action": "종가루 거르기"
+          },
+          "after": 0
+        }
+      ]
+    },
+    "bible": "멍에항은 산소를 유리돈에 압축해 쓴다. 유리돈 하나면 한 사람이 한 시간 숨 쉰다. 마지막 큰돈을 깨면 한 구역을 통째로 띄울 수 있다. 일단 부레가 부풀면 빈 관은 수압에 납작하게 눌린다.",
+    "avoid": [],
+    "samples": [],
+    "scenes": [
+      {
+        "id": "main",
+        "chapter": "1",
+        "goal": "2일차부터 조사 가능. 단서와 행동의 결과를 보여준다.",
+        "speaker": "모래",
+        "voices": [
+          {
+            "name": "모래",
+            "style": "돈을 시간으로 센다. “그 등잔, 삼 분째야.”"
+          },
+          {
+            "name": "담우",
+            "style": "쇳소리를 입으로 흉내 낸다. “땡, 저건 빈 종이야.”"
+          }
+        ],
+        "bonds": [],
+        "important": false,
+        "ending": false,
+        "plant": [],
+        "resolve": [],
+        "next": [],
+        "memories": []
+      }
+    ]
+  },
+  "world": "멍에항은 산소를 유리돈에 압축해 쓴다. 유리돈 하나면 한 사람이 한 시간 숨 쉰다. 마지막 큰돈을 깨면 한 구역을 통째로 띄울 수 있다. 일단 부레가 부풀면 빈 관은 수압에 납작하게 눌린다.",
+  "secretPrompt": "",
+  "style": "",
+  "examples": [],
+  "lorebook": [],
+  "events": [],
+  "cast": [
+    {
+      "name": "모래",
+      "description": "돈을 시간으로 센다. “그 등잔, 삼 분째야.”"
+    },
+    {
+      "name": "담우",
+      "description": "쇳소리를 입으로 흉내 낸다. “땡, 저건 빈 종이야.”"
+    }
+  ],
+  "prologue": "",
+  "starts": [
+    {
+      "title": "잠수종 도시 멍에항",
+      "scene": "콩알만 한 유리돈을 깨서 등잔을 살린다. 문밖에선 녹슨 종을 목에 건 등잔고래가 창을 핥는다. 종이 울릴 때마다 아랫동네의 빈 관에서도 짤랑, 거스름돈 떨어지는 소리가 난다. 큰돈을 쥔 손에 아이 손자국만 한 김이 서린다."
+    }
+  ]
+}

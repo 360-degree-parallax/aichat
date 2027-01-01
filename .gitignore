@@ -12,3 +12,6 @@ next-env.d.ts
 backups/
 *.dump
 *.enc
+
+# Private authoring drafts
+.author-local/

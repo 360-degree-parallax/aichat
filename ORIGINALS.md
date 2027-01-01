@@ -527,3 +527,21 @@ npm run --silent playtest -- work.json '{"turns":500,"runs":3,"seed":"review","t
 - scenes와 beats는 관측 observed, 구조상 불가 unreachable, 그 밖의 미발견 unobserved로 구분한다. 단서 생성, 선행 사건과 배타 그룹, 변경할 수 없는 변수, 앞선 무조건 전이 등을 검사한다. 여러 분기의 가능 조건을 합치므로 모든 모순을 증명하지는 못한다. traps는 분석상 엔딩까지 경로가 없는 장면이다.
 - paths에서 ending이 비어 있으면 턴 상한과 stall을 함께 본다. no-candidate는 탐색 후보 소진, repeated-state는 관측 상태 12회 이상 재방문이다. 턴 대기나 확률 사건도 반복처럼 보일 수 있다. blocked는 후보를 건너뛴 횟수로 매출에 포함하지 않는다.
 - economicsKRW는 전체 및 공략별로 3개 등급과 5·10·20턴 즉시 요약을 비교한다. PRICING.md의 기본 가정으로 입력 input 12,000, 출력 output 900, 미요약 턴당 history 1,000토큰, 캐시 읽기 0%, Claude는 동적 2,000토큰 제외 쓰기, 환율 fx 기본 1,400원을 적용한다. 판정은 턴마다, 요약은 경로마다 완성된 하위 블록과 3·9블록 단위 상위 요약을 센다. 1C=1원, VAT와 결제 수수료 3%를 제외한 추정 마진이다. 재시도·환불·고정비·작가 정산은 제외한다. MODEL_RATES_USD가 없으면 missingRates를 확인한다. Vertex 미설정 시 스탠다드의 일반 장면은 Haiku다.
+
+## 46차 기획서에서 작품 만들기
+
+Node 24에서 실행한다. [10개 원문 비교](AUTHOR46.md)와 [설계 규격](scripts/author/spec.txt)을 참고한다.
+
+```sh
+mkdir -p .author-local
+npm run author -- compile scripts/author/samples/e.json .author-local/demo
+npm run --silent playtest -- .author-local/demo/work.json '{"turns":1000}' > .author-local/long.json
+npm run author -- create .author-local/brief.txt .author-local/story
+npm run author -- repair .author-local/story/source.json .author-local/revised
+```
+
+- create는 UTF-8 기획서를 Claude에 보내며 .env.local의 ANTHROPIC_API_KEY 및 AUTHOR_MODEL 또는 ANTHROPIC_MODEL을 쓴다. repair는 설계 JSON을 읽고 문제 필드가 있을 때만 교정한다. 교정 시 전체 설계와 오류 경로를 모델에 보내되 응답에서 해당 경로 값만 가져온다. 최대 4회 검증·수정 반복, 최초 생성 포함 최대 6회 API 호출, 호출당 출력 상한 5천 토큰이다. 별도 제작 비용이 발생하며 채팅 크레딧과 무관하다.
+- API 없이 npm run --silent author -- prompt .author-local/brief.txt 로 설계 지시문을 받아 별도 모델에 입력하고 결과 JSON을 compile로 변환할 수 있다. compile은 로컬에서만 실행하며 규칙상 값이 정해진 오류만 직접 고친다.
+- 새 결과 폴더에는 source.json 원본, blueprint.json 교정본, review.json 변경 경로·재생 명령·45차 검수·호출 기록, work.json 스튜디오 초안을 저장한다. JSON 파싱 실패나 해결되지 않은 검증 오류가 있으면 중단한다. 45차 100턴 상한 탐색 3회와 별도로 모든 엔딩의 행동 경로를 재생한다. 경로 확인에 실패하면 work.json을 쓰지 않는다. DB 저장·공개는 하지 않는다.
+- 첫 버전은 무대 1곳, 주요 인물 2~4명의 순환 관계, 개인별 비공개 동기, 아침 훈련·오후 조사나 전투·밤 결정, 성장 능력 1개, 물증 및 반전 1쌍, 선택 전투 1개, 결말 2~4개다. 전투 수치와 시간표는 공통 규칙을 사용한다. 자유 탐색은 쉬운 결말에 편향될 수 있다. 숨겨진 동기는 개별 인물의 기억으로 관리하며 다인 대화에 공개하지 않는다. 문학적 완성도와 설정 간 의미 모순은 편집자가 검토한다.
+- node scripts/author/compare.mjs 로 보관된 모델 원문을 다시 검수하고 비교표를 만든다. 편집 평점은 고정된 수동 평가다. 새로운 모델 호출은 없다.
