@@ -627,6 +627,7 @@ export function direct(
       : undefined,
     audit: mind?.audit(),
     story: progress,
+    firedBeats: p.world?.beats?.filter((b) => arc?.has(b.id)).map((b) => b.id),
     finalTurn,
     actions,
     action,

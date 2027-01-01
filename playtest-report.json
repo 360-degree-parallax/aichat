@@ -1,0 +1,726 @@
+{
+  "options": {
+    "turns": 1000,
+    "runs": 3,
+    "seed": "lucid",
+    "step": 3,
+    "initialAffinity": 0,
+    "initialTrust": 0,
+    "input": 12000,
+    "output": 900,
+    "history": 1000,
+    "fx": 1400,
+    "trace": false
+  },
+  "stepApplied": 3,
+  "traps": [],
+  "scenes": [
+    {
+      "id": "camp",
+      "kind": "scene",
+      "hits": 9,
+      "status": "observed"
+    }
+  ],
+  "beats": [
+    {
+      "id": "별",
+      "kind": "event",
+      "title": "별똥별",
+      "hits": 9,
+      "status": "observed"
+    },
+    {
+      "id": "졸업",
+      "kind": "ending",
+      "title": "졸업식",
+      "hits": 9,
+      "status": "observed"
+    }
+  ],
+  "routes": [
+    {
+      "who": "진",
+      "economicsKRW": [
+        {
+          "tier": "light",
+          "interval": 5,
+          "turns": 180,
+          "gross": 3956,
+          "calls": {
+            "claude-haiku-5-5": 409
+          },
+          "inputTokens": 3276500,
+          "outputTokens": 211600,
+          "missingRates": [],
+          "cost": 682.29,
+          "margin": 2795.39,
+          "costPerTurn": 3.79,
+          "marginPerTurn": 15.53,
+          "marginPercent": 70.66
+        },
+        {
+          "tier": "light",
+          "interval": 10,
+          "turns": 180,
+          "gross": 4401,
+          "calls": {
+            "claude-haiku-5-5": 382
+          },
+          "inputTokens": 3689500,
+          "outputTokens": 196300,
+          "missingRates": [],
+          "cost": 744.98,
+          "margin": 3123.9,
+          "costPerTurn": 4.14,
+          "marginPerTurn": 17.36,
+          "marginPercent": 70.98
+        },
+        {
+          "tier": "light",
+          "interval": 20,
+          "turns": 180,
+          "gross": 5291,
+          "calls": {
+            "claude-haiku-5-5": 370
+          },
+          "inputTokens": 4559000,
+          "outputTokens": 189400,
+          "missingRates": [],
+          "cost": 893.03,
+          "margin": 3758.25,
+          "costPerTurn": 4.96,
+          "marginPerTurn": 20.88,
+          "marginPercent": 71.03
+        },
+        {
+          "tier": "standard",
+          "interval": 5,
+          "turns": 180,
+          "gross": 7012,
+          "calls": {
+            "claude-haiku-5-5": 409
+          },
+          "inputTokens": 3276500,
+          "outputTokens": 211600,
+          "missingRates": [],
+          "cost": 682.29,
+          "margin": 5481.9,
+          "costPerTurn": 3.79,
+          "marginPerTurn": 30.45,
+          "marginPercent": 78.18
+        },
+        {
+          "tier": "standard",
+          "interval": 10,
+          "turns": 180,
+          "gross": 7902,
+          "calls": {
+            "claude-haiku-5-5": 382
+          },
+          "inputTokens": 3689500,
+          "outputTokens": 196300,
+          "missingRates": [],
+          "cost": 744.98,
+          "margin": 6201.6,
+          "costPerTurn": 4.14,
+          "marginPerTurn": 34.45,
+          "marginPercent": 78.48
+        },
+        {
+          "tier": "standard",
+          "interval": 20,
+          "turns": 180,
+          "gross": 9682,
+          "calls": {
+            "claude-haiku-5-5": 370
+          },
+          "inputTokens": 4559000,
+          "outputTokens": 189400,
+          "missingRates": [],
+          "cost": 893.03,
+          "margin": 7618.33,
+          "costPerTurn": 4.96,
+          "marginPerTurn": 42.32,
+          "marginPercent": 78.69
+        },
+        {
+          "tier": "cinematic",
+          "interval": 5,
+          "turns": 180,
+          "gross": 14024,
+          "calls": {
+            "claude-sonnet-5-5": 180,
+            "claude-haiku-5-5": 229
+          },
+          "inputTokens": 3276500,
+          "outputTokens": 211600,
+          "missingRates": [],
+          "cost": 10963.19,
+          "margin": 1365.18,
+          "costPerTurn": 60.91,
+          "marginPerTurn": 7.58,
+          "marginPercent": 9.73
+        },
+        {
+          "tier": "cinematic",
+          "interval": 10,
+          "turns": 180,
+          "gross": 15804,
+          "calls": {
+            "claude-sonnet-5-5": 180,
+            "claude-haiku-5-5": 202
+          },
+          "inputTokens": 3689500,
+          "outputTokens": 196300,
+          "missingRates": [],
+          "cost": 12505.5,
+          "margin": 1387.65,
+          "costPerTurn": 69.47,
+          "marginPerTurn": 7.71,
+          "marginPercent": 8.78
+        },
+        {
+          "tier": "cinematic",
+          "interval": 20,
+          "turns": 180,
+          "gross": 19364,
+          "calls": {
+            "claude-sonnet-5-5": 180,
+            "claude-haiku-5-5": 190
+          },
+          "inputTokens": 4559000,
+          "outputTokens": 189400,
+          "missingRates": [],
+          "cost": 15612.8,
+          "margin": 1409.92,
+          "costPerTurn": 86.74,
+          "marginPerTurn": 7.83,
+          "marginPercent": 7.28
+        }
+      ],
+      "attempts": 3,
+      "success": 3,
+      "percent": 100,
+      "first": 10,
+      "median": 11
+    },
+    {
+      "who": "윤",
+      "economicsKRW": [
+        {
+          "tier": "light",
+          "interval": 5,
+          "turns": 208,
+          "gross": 4573,
+          "calls": {
+            "claude-haiku-5-5": 472
+          },
+          "inputTokens": 3788500,
+          "outputTokens": 244260,
+          "missingRates": [],
+          "cost": 788.63,
+          "margin": 3231.46,
+          "costPerTurn": 3.79,
+          "marginPerTurn": 15.54,
+          "marginPercent": 70.66
+        },
+        {
+          "tier": "light",
+          "interval": 10,
+          "turns": 208,
+          "gross": 5088,
+          "calls": {
+            "claude-haiku-5-5": 442
+          },
+          "inputTokens": 4270000,
+          "outputTokens": 227160,
+          "missingRates": [],
+          "cost": 862.09,
+          "margin": 3610.72,
+          "costPerTurn": 4.14,
+          "marginPerTurn": 17.36,
+          "marginPercent": 70.97
+        },
+        {
+          "tier": "light",
+          "interval": 20,
+          "turns": 208,
+          "gross": 5988,
+          "calls": {
+            "claude-haiku-5-5": 428
+          },
+          "inputTokens": 5138500,
+          "outputTokens": 219060,
+          "missingRates": [],
+          "cost": 1009.51,
+          "margin": 4254.48,
+          "costPerTurn": 4.85,
+          "marginPerTurn": 20.45,
+          "marginPercent": 71.05
+        },
+        {
+          "tier": "standard",
+          "interval": 5,
+          "turns": 208,
+          "gross": 8106,
+          "calls": {
+            "claude-haiku-5-5": 472
+          },
+          "inputTokens": 3788500,
+          "outputTokens": 244260,
+          "missingRates": [],
+          "cost": 788.63,
+          "margin": 6337.28,
+          "costPerTurn": 3.79,
+          "marginPerTurn": 30.47,
+          "marginPercent": 78.18
+        },
+        {
+          "tier": "standard",
+          "interval": 10,
+          "turns": 208,
+          "gross": 9136,
+          "calls": {
+            "claude-haiku-5-5": 442
+          },
+          "inputTokens": 4270000,
+          "outputTokens": 227160,
+          "missingRates": [],
+          "cost": 862.09,
+          "margin": 7169.28,
+          "costPerTurn": 4.14,
+          "marginPerTurn": 34.47,
+          "marginPercent": 78.47
+        },
+        {
+          "tier": "standard",
+          "interval": 20,
+          "turns": 208,
+          "gross": 10936,
+          "calls": {
+            "claude-haiku-5-5": 428
+          },
+          "inputTokens": 5138500,
+          "outputTokens": 219060,
+          "missingRates": [],
+          "cost": 1009.51,
+          "margin": 8604.23,
+          "costPerTurn": 4.85,
+          "marginPerTurn": 41.37,
+          "marginPercent": 78.68
+        },
+        {
+          "tier": "cinematic",
+          "interval": 5,
+          "turns": 208,
+          "gross": 16212,
+          "calls": {
+            "claude-sonnet-5-5": 208,
+            "claude-haiku-5-5": 264
+          },
+          "inputTokens": 3788500,
+          "outputTokens": 244260,
+          "missingRates": [],
+          "cost": 12674.17,
+          "margin": 1577.65,
+          "costPerTurn": 60.93,
+          "marginPerTurn": 7.58,
+          "marginPercent": 9.73
+        },
+        {
+          "tier": "cinematic",
+          "interval": 10,
+          "turns": 208,
+          "gross": 18272,
+          "calls": {
+            "claude-sonnet-5-5": 208,
+            "claude-haiku-5-5": 234
+          },
+          "inputTokens": 4270000,
+          "outputTokens": 227160,
+          "missingRates": [],
+          "cost": 14460.01,
+          "margin": 1602.74,
+          "costPerTurn": 69.52,
+          "marginPerTurn": 7.71,
+          "marginPercent": 8.77
+        },
+        {
+          "tier": "cinematic",
+          "interval": 20,
+          "turns": 208,
+          "gross": 21872,
+          "calls": {
+            "claude-sonnet-5-5": 208,
+            "claude-haiku-5-5": 220
+          },
+          "inputTokens": 5138500,
+          "outputTokens": 219060,
+          "missingRates": [],
+          "cost": 17599.93,
+          "margin": 1627.54,
+          "costPerTurn": 84.62,
+          "marginPerTurn": 7.82,
+          "marginPercent": 7.44
+        }
+      ],
+      "attempts": 3,
+      "success": 3,
+      "percent": 100,
+      "first": 22,
+      "median": 22
+    }
+  ],
+  "successGapPoints": 0,
+  "medianGapTurns": 11,
+  "economicsKRW": [
+    {
+      "tier": "light",
+      "interval": 5,
+      "turns": 550,
+      "gross": 12088,
+      "calls": {
+        "claude-haiku-5-5": 1248
+      },
+      "inputTokens": 10008500,
+      "outputTokens": 645700,
+      "missingRates": [],
+      "cost": 2083.76,
+      "margin": 8542.69,
+      "costPerTurn": 3.79,
+      "marginPerTurn": 15.53,
+      "marginPercent": 70.67
+    },
+    {
+      "tier": "light",
+      "interval": 10,
+      "turns": 550,
+      "gross": 13423,
+      "calls": {
+        "claude-haiku-5-5": 1166
+      },
+      "inputTokens": 11247000,
+      "outputTokens": 599200,
+      "missingRates": [],
+      "cost": 2271.32,
+      "margin": 9528.71,
+      "costPerTurn": 4.13,
+      "marginPerTurn": 17.32,
+      "marginPercent": 70.99
+    },
+    {
+      "tier": "light",
+      "interval": 20,
+      "turns": 550,
+      "gross": 15933,
+      "calls": {
+        "claude-haiku-5-5": 1128
+      },
+      "inputTokens": 13664500,
+      "outputTokens": 577300,
+      "missingRates": [],
+      "cost": 2682.3,
+      "margin": 11324.26,
+      "costPerTurn": 4.88,
+      "marginPerTurn": 20.59,
+      "marginPercent": 71.07
+    },
+    {
+      "tier": "standard",
+      "interval": 5,
+      "turns": 550,
+      "gross": 21426,
+      "calls": {
+        "claude-haiku-5-5": 1248
+      },
+      "inputTokens": 10008500,
+      "outputTokens": 645700,
+      "missingRates": [],
+      "cost": 2083.76,
+      "margin": 16751.64,
+      "costPerTurn": 3.79,
+      "marginPerTurn": 30.46,
+      "marginPercent": 78.18
+    },
+    {
+      "tier": "standard",
+      "interval": 10,
+      "turns": 550,
+      "gross": 24096,
+      "calls": {
+        "claude-haiku-5-5": 1166
+      },
+      "inputTokens": 11247000,
+      "outputTokens": 599200,
+      "missingRates": [],
+      "cost": 2271.32,
+      "margin": 18911.25,
+      "costPerTurn": 4.13,
+      "marginPerTurn": 34.38,
+      "marginPercent": 78.48
+    },
+    {
+      "tier": "standard",
+      "interval": 20,
+      "turns": 550,
+      "gross": 29116,
+      "calls": {
+        "claude-haiku-5-5": 1128
+      },
+      "inputTokens": 13664500,
+      "outputTokens": 577300,
+      "missingRates": [],
+      "cost": 2682.3,
+      "margin": 22913.32,
+      "costPerTurn": 4.88,
+      "marginPerTurn": 41.66,
+      "marginPercent": 78.7
+    },
+    {
+      "tier": "cinematic",
+      "interval": 5,
+      "turns": 550,
+      "gross": 42852,
+      "calls": {
+        "claude-sonnet-5-5": 550,
+        "claude-haiku-5-5": 698
+      },
+      "inputTokens": 10008500,
+      "outputTokens": 645700,
+      "missingRates": [],
+      "cost": 33498.36,
+      "margin": 4172.44,
+      "costPerTurn": 60.91,
+      "marginPerTurn": 7.59,
+      "marginPercent": 9.74
+    },
+    {
+      "tier": "cinematic",
+      "interval": 10,
+      "turns": 550,
+      "gross": 48192,
+      "calls": {
+        "claude-sonnet-5-5": 550,
+        "claude-haiku-5-5": 616
+      },
+      "inputTokens": 11247000,
+      "outputTokens": 599200,
+      "missingRates": [],
+      "cost": 38124.8,
+      "margin": 4240.35,
+      "costPerTurn": 69.32,
+      "marginPerTurn": 7.71,
+      "marginPercent": 8.8
+    },
+    {
+      "tier": "cinematic",
+      "interval": 20,
+      "turns": 550,
+      "gross": 58232,
+      "calls": {
+        "claude-sonnet-5-5": 550,
+        "claude-haiku-5-5": 578
+      },
+      "inputTokens": 13664500,
+      "outputTokens": 577300,
+      "missingRates": [],
+      "cost": 46881.52,
+      "margin": 4309.7,
+      "costPerTurn": 85.24,
+      "marginPerTurn": 7.84,
+      "marginPercent": 7.4
+    }
+  ],
+  "paths": [
+    {
+      "start": 0,
+      "target": null,
+      "run": 0,
+      "turns": 55,
+      "ending": "졸업식",
+      "blocked": 40,
+      "repeatVisits": 1,
+      "stall": null,
+      "scenes": [
+        "camp"
+      ],
+      "beats": [
+        "별",
+        "졸업"
+      ],
+      "dating": {
+        "진": 20,
+        "윤": 41
+      }
+    },
+    {
+      "start": 0,
+      "target": null,
+      "run": 1,
+      "turns": 53,
+      "ending": "졸업식",
+      "blocked": 40,
+      "repeatVisits": 1,
+      "stall": null,
+      "scenes": [
+        "camp"
+      ],
+      "beats": [
+        "별",
+        "졸업"
+      ],
+      "dating": {
+        "진": 16,
+        "윤": 43
+      }
+    },
+    {
+      "start": 0,
+      "target": null,
+      "run": 2,
+      "turns": 54,
+      "ending": "졸업식",
+      "blocked": 41,
+      "repeatVisits": 1,
+      "stall": null,
+      "scenes": [
+        "camp"
+      ],
+      "beats": [
+        "별",
+        "졸업"
+      ],
+      "dating": {
+        "진": 16,
+        "윤": 43
+      }
+    },
+    {
+      "start": 0,
+      "target": "진",
+      "run": 0,
+      "turns": 60,
+      "ending": "졸업식",
+      "blocked": 41,
+      "repeatVisits": 1,
+      "stall": null,
+      "scenes": [
+        "camp"
+      ],
+      "beats": [
+        "별",
+        "졸업"
+      ],
+      "dating": {
+        "진": 10,
+        "윤": 49
+      }
+    },
+    {
+      "start": 0,
+      "target": "진",
+      "run": 1,
+      "turns": 59,
+      "ending": "졸업식",
+      "blocked": 42,
+      "repeatVisits": 1,
+      "stall": null,
+      "scenes": [
+        "camp"
+      ],
+      "beats": [
+        "별",
+        "졸업"
+      ],
+      "dating": {
+        "진": 11,
+        "윤": 46
+      }
+    },
+    {
+      "start": 0,
+      "target": "진",
+      "run": 2,
+      "turns": 61,
+      "ending": "졸업식",
+      "blocked": 43,
+      "repeatVisits": 1,
+      "stall": null,
+      "scenes": [
+        "camp"
+      ],
+      "beats": [
+        "별",
+        "졸업"
+      ],
+      "dating": {
+        "진": 11,
+        "윤": 48
+      }
+    },
+    {
+      "start": 0,
+      "target": "윤",
+      "run": 0,
+      "turns": 70,
+      "ending": "졸업식",
+      "blocked": 42,
+      "repeatVisits": 2,
+      "stall": null,
+      "scenes": [
+        "camp"
+      ],
+      "beats": [
+        "별",
+        "졸업"
+      ],
+      "dating": {
+        "윤": 22,
+        "진": 34
+      }
+    },
+    {
+      "start": 0,
+      "target": "윤",
+      "run": 1,
+      "turns": 68,
+      "ending": "졸업식",
+      "blocked": 45,
+      "repeatVisits": 2,
+      "stall": null,
+      "scenes": [
+        "camp"
+      ],
+      "beats": [
+        "별",
+        "졸업"
+      ],
+      "dating": {
+        "윤": 22,
+        "진": 34
+      }
+    },
+    {
+      "start": 0,
+      "target": "윤",
+      "run": 2,
+      "turns": 70,
+      "ending": "졸업식",
+      "blocked": 42,
+      "repeatVisits": 2,
+      "stall": null,
+      "scenes": [
+        "camp"
+      ],
+      "beats": [
+        "별",
+        "졸업"
+      ],
+      "dating": {
+        "윤": 22,
+        "진": 37
+      }
+    }
+  ]
+}

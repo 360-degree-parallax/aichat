@@ -512,3 +512,18 @@ world에 다음처럼 설정한다. 예시는 진이 있는 장소에서 꽃을 
 - 유저 명의 대사·독백과 직접적인 대리 서술 일부를 차단한다. 예를 들어 ‘당신은 결국 고백했다’는 차단하고 그러한 행동을 제안하는 선택지는 허용한다. 문맥을 추론하는 검사까지 하지는 않으므로 의도적 인용이 차단되거나 우회 표현이 통과할 수 있다.
 - 검증 실패 시 응답을 저장하거나 다시 생성하지 않는다. 유저 크레딧은 차감하지 않으며 이미 사용한 공급자 비용은 남는다. 실패 유형은 repetition, agency, continuity, voice 또는 기존 검사의 policy다.
 - 최근 두 턴을 제외한 지문에서 같은 문장이 3회 이상 연속될 때 프롬프트에 한 번과 횟수로 표시한다. 유저 입력, 대사 태그·인용부호가 있는 줄, 저장 원문은 유지한다. PROMPT_COMPACT=off로 압축을 끌 수 있다.
+
+## 45차 자동 플레이 검수
+
+Node 24에서 플롯 JSON 또는 plot 필드가 있는 작품 JSON을 읽는다. 예제 단가로 저장된 [검수 보고서](playtest-report.json)를 재현하거나 .env.local의 실제 설정으로 검수할 수 있다.
+
+```sh
+node --env-file=.env.example scripts/playtest.mjs scripts/playtest-example.json '{"turns":1000}' > playtest-report.json
+npm run --silent playtest -- work.json '{"turns":500,"runs":3,"seed":"review","trace":true}' > review.json
+```
+
+- 시작점마다 일반 탐색과 고백 대상별 집중 공략을 각각 runs회 실행한다. 기본 3회, 최대 20회다. 경로마다 turns는 기본 100, 최대 1,000이다. 긴 작품은 매 턴 누적 이력을 재생하므로 먼저 1회로 확인한다. trace를 켜면 비공개 명령이 포함될 수 있으므로 실제 작품의 보고서는 공개하지 않는다.
+- 일반 탐색은 덜 시도한 명령과 장면 키워드를 우선한다. 공략은 대상 대화와 조건을 만족한 고백을 우선한다. 자연어 해석과 생성 품질은 검사하지 않는다. initialAffinity, initialTrust는 기본 0이고 화자별 호감과 신뢰는 매 턴 step(기본 3, 0~10)만큼 상승하며 작품 maxStep을 적용한다. routes의 성공은 해당 대상 공략 중 한 번이라도 교제한 경로다. median은 성공 경로의 최초 교제 턴 중앙값이다. 실제 사용자 확률로 해석하지 않는다.
+- scenes와 beats는 관측 observed, 구조상 불가 unreachable, 그 밖의 미발견 unobserved로 구분한다. 단서 생성, 선행 사건과 배타 그룹, 변경할 수 없는 변수, 앞선 무조건 전이 등을 검사한다. 여러 분기의 가능 조건을 합치므로 모든 모순을 증명하지는 못한다. traps는 분석상 엔딩까지 경로가 없는 장면이다.
+- paths에서 ending이 비어 있으면 턴 상한과 stall을 함께 본다. no-candidate는 탐색 후보 소진, repeated-state는 관측 상태 12회 이상 재방문이다. 턴 대기나 확률 사건도 반복처럼 보일 수 있다. blocked는 후보를 건너뛴 횟수로 매출에 포함하지 않는다.
+- economicsKRW는 전체 및 공략별로 3개 등급과 5·10·20턴 즉시 요약을 비교한다. PRICING.md의 기본 가정으로 입력 input 12,000, 출력 output 900, 미요약 턴당 history 1,000토큰, 캐시 읽기 0%, Claude는 동적 2,000토큰 제외 쓰기, 환율 fx 기본 1,400원을 적용한다. 판정은 턴마다, 요약은 경로마다 완성된 하위 블록과 3·9블록 단위 상위 요약을 센다. 1C=1원, VAT와 결제 수수료 3%를 제외한 추정 마진이다. 재시도·환불·고정비·작가 정산은 제외한다. MODEL_RATES_USD가 없으면 missingRates를 확인한다. Vertex 미설정 시 스탠다드의 일반 장면은 Haiku다.
