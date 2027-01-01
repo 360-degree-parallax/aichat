@@ -66,14 +66,81 @@ test("catalog, feedback, private instructions and resume after withdrawal", asyn
   );
   for (const sort of ["latest", "new", "played"])
     assert.equal((await catalog("&exclusive=1&sort=" + sort)).length, 1);
-  const { tags } = await call("works/topics");
-  assert.ok(Array.isArray(tags));
+  const { tags } = await call("works/topics?q=" + encodeURIComponent("바"));
+  assert.ok(tags.some((t) => t.name === "바다"));
+  assert.ok(tags.every((t) => t.name.includes("바")));
+  for (const period of ["day", "week", "month", "all"])
+    assert.equal((await catalog("&sort=played&period=" + period)).length, 1);
+  await call(
+    "works?scope=public&sort=played&period=year",
+    "GET",
+    undefined,
+    400,
+  );
+  assert.equal((await catalog("&rookie=1")).length, 1);
+  assert.deepEqual(await catalog("&sort=rising"), []);
+  assert.deepEqual(await catalog("&sort=foryou"), []);
   await post("like", {}, 403, author);
   await post("like");
   await post("like");
   await post("bookmark");
   const follow = { kind: "follow", author: card.author };
   await call("social", "POST", follow, 204);
+  const about = await call("writers?id=" + card.author);
+  assert.equal(about.followers, 1);
+  assert.deepEqual(
+    about.news.map((n) => [n.id, n.summary, n.first]),
+    [[id, "개학", true]],
+  );
+  const pen = "pen" + crypto.randomUUID().slice(0, 8);
+  const name = { kind: "profile", nickname: pen };
+  const named = await fetch("http://127.0.0.1:3000/api/account", {
+    method: "PATCH",
+    headers: {
+      authorization: "Bearer " + author,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(name),
+  });
+  assert.ok(named.ok);
+  const { writers } = await call("writers?q=@" + pen);
+  assert.deepEqual(
+    writers.map((w) => [w.id, w.works, w.followers]),
+    [[card.author, 1, 1]],
+  );
+  await call("writers", "GET", undefined, 400);
+  // A second work with a shared tag is what the reader might like next.
+  const other = await call(
+    "works",
+    "POST",
+    { ...draft, title: "가을" },
+    201,
+    author,
+  );
+  await call(
+    "works",
+    "PATCH",
+    {
+      id: other.id,
+      version: 1,
+      action: "publish",
+      rightsConfirmed: true,
+      summary: "새 글",
+    },
+    200,
+    author,
+  );
+  const next = await call("works?scope=public&sort=foryou&id=" + other.id);
+  assert.deepEqual([next.works.length, next.total], [1, 1]);
+  assert.deepEqual(await catalog("&sort=foryou"), []);
+  await call(
+    "works",
+    "PATCH",
+    { id: other.id, version: 2, action: "withdraw" },
+    200,
+    author,
+  );
+  assert.equal((await call("writers?id=" + card.author)).news.length, 1);
   const [rank] = await catalog("&sort=trending&shelf=following");
   assert.equal(rank.likes, 1);
   assert.equal(rank.recent, 1);
@@ -87,6 +154,15 @@ test("catalog, feedback, private instructions and resume after withdrawal", asyn
   const comment = await post("comment", { body: "안녕하세요" }, 200);
   const list = async () => (await call("social?workId=" + id)).feedback;
   assert.equal((await list()).length, 2);
+  const own = await post("comment", { body: "고마워요" }, 200, author);
+  const sorted = async (sort) =>
+    (await call("social?workId=" + id + "&sort=" + sort)).feedback;
+  assert.equal((await sorted("rating"))[0].id, review.id);
+  assert.equal((await sorted("old")).at(-1).id, own.id);
+  assert.deepEqual(
+    (await list()).map((p) => p.writer),
+    [true, false, false],
+  );
   await post(
     "report",
     { feedbackId: comment.id, reason: "확인 요청" },
@@ -133,6 +209,8 @@ test("catalog, feedback, private instructions and resume after withdrawal", asyn
   );
   await send(preview.id, author);
   await send(room.id, reader);
+  const [up] = await catalog("&sort=rising");
+  assert.deepEqual([up.playing, up.before], [1, 0]);
   const report = await insights(filter);
   const work = report.works.find((w) => w.id === id);
   assert.equal(work.turns, 1);

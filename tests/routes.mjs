@@ -25,6 +25,7 @@ const routes = {
   "works/import": "POST",
   "works/intro": "GET",
   "works/topics": "GET",
+  writers: "GET",
 };
 test("all API methods reject missing sessions without caching", async () => {
   for (const [route, methods] of Object.entries(routes)) {

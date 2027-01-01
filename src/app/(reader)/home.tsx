@@ -172,17 +172,19 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
 }
 export function Home() {
   const top = useLoad<List>("works?scope=public&sort=trending");
-  const featured = useLoad<{ works: { id: string; slot: string }[] }>(
-    "featured",
-  );
-  const ids = featured.data?.works
-    .filter((w) => w.slot === "banner")
-    .map((w) => w.id);
+  const featured = useLoad<{
+    works: { id: string; slot: string; chosen: boolean }[];
+  }>("featured");
+  const slots = featured.data?.works.filter((w) => w.chosen);
+  const ids = slots?.map((w) => w.id);
   const picked = useLoad<List>(
     ids?.length ? "works?scope=public&ids=" + ids.join(",") : null,
   );
   const played = useLoad<List>("works?scope=public&sort=played");
   const only = useLoad<List>("works?scope=public&sort=new&exclusive=1");
+  const mine = useLoad<List>("works?scope=public&sort=foryou");
+  const rising = useLoad<List>("works?scope=public&sort=rising");
+  const rookies = useLoad<List>("works?scope=public&sort=played&rookie=1");
   const loved = useLoad<List>("works?scope=public&sort=popular");
   const topics = useLoad<Topics>("works/topics");
   const { library } = useReader();
@@ -209,9 +211,19 @@ export function Home() {
       </State>
     );
   // Works chosen by the operators come first, in their order.
-  const chosen = (ids ?? []).flatMap(
-    (id) => picked.data?.works.find((w) => w.id === id) ?? [],
-  );
+  const from = (slot: string) =>
+    (slots ?? [])
+      .filter((s) => s.slot === slot)
+      .flatMap((s) => picked.data?.works.find((w) => w.id === s.id) ?? []);
+  const chosen = from("banner");
+  const row = (title: string, works?: Work[], href?: string) =>
+    !!works?.length && (
+      <Shelf title={title} href={href}>
+        {works.slice(0, 15).map((w) => (
+          <Card key={w.id} work={w} className={narrow} />
+        ))}
+      </Shelf>
+    );
   const banner = [
     ...chosen,
     ...works.filter((w) => !chosen.some((c) => c.id === w.id)),
@@ -229,16 +241,12 @@ export function Home() {
           ))}
         </Shelf>
       )}
-      {!!only.data?.works.length && (
-        <Shelf
-          title="LUCID에서만, 독점 신작"
-          href="/search?sort=new&exclusive=1"
-        >
-          {only.data.works.slice(0, 15).map((w) => (
-            <Card key={w.id} work={w} className={narrow} />
-          ))}
-        </Shelf>
+      {row(
+        "LUCID에서만, 독점 신작",
+        only.data?.works,
+        "/search?sort=new&exclusive=1",
       )}
+      {row("LUCID가 고른 이야기", from("pick"))}
       {waiting.length > 0 && (
         <section className="flex flex-col gap-3 px-4 lg:px-9">
           <div className="flex items-center justify-between">
@@ -259,12 +267,21 @@ export function Home() {
           />
         </section>
       )}
-      {!!loved.data?.works.length && (
-        <Shelf title="처음이라면 이 이야기부터" href="/search?sort=popular">
-          {loved.data.works.slice(0, 15).map((w) => (
-            <Card key={w.id} work={w} className={narrow} />
-          ))}
-        </Shelf>
+      {row("나를 위한 추천", mine.data?.works, "/search?sort=foryou")}
+      {row(
+        "대화가 빠르게 늘고 있어요",
+        rising.data?.works,
+        "/search?sort=rising",
+      )}
+      {row(
+        "눈에 띄는 신인 작가",
+        rookies.data?.works,
+        "/search?sort=played&rookie=1",
+      )}
+      {row(
+        "처음이라면 이 이야기부터",
+        loved.data?.works,
+        "/search?sort=popular",
       )}
       <Link
         href="/studio"

@@ -9,7 +9,8 @@ async function handleGET(req: Request) {
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
-  return topics(user);
+  const q = new URL(req.url).searchParams.get("q") ?? "";
+  return q.length > 100 ? status(400) : topics(user, q.replace(/^#/, ""));
 }
 
 export const GET = protectedRoute(handleGET);

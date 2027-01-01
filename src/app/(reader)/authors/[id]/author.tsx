@@ -1,19 +1,33 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { call, explain, Failure } from "../../../../lib/browser";
-import { useLoad } from "../../../session";
-import { Dialog, useToast } from "../../../studio/ui";
+import { ago, short, useLoad } from "../../../session";
+import { Dialog, Pic, useToast } from "../../../studio/ui";
 import { Card, State, writer, type Work } from "../../cards";
 import { useReader } from "../../frame";
+type News = {
+  id: string;
+  version: number;
+  summary: string;
+  created_at: string;
+  title: string;
+  cover: string | null;
+  first: boolean;
+};
 export function Author({ id }: { id: string }) {
   const router = useRouter();
   const toast = useToast();
   const { library, reloadLibrary, account, reloadAccount } = useReader();
   const person = useLoad<{ nickname: string; bio: string }>("account?id=" + id);
-  const list = useLoad<{ works: Work[] }>(
+  const list = useLoad<{ works: Work[]; total: number }>(
     "works?scope=public&sort=new&author=" + id,
   );
+  const about = useLoad<{ followers: number; news: News[] }>(
+    "writers?id=" + id,
+  );
+  const [news, setNews] = useState(false);
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!list.data) return <State error={list.error} retry={list.reload} />;
@@ -43,6 +57,10 @@ export function Author({ id }: { id: string }) {
             {person.data?.nickname ??
               (works[0] ? writer(works[0]) : "이름 없는 작가")}
           </h1>
+          <p className="text-[14px] text-[#71717A]">
+            작품 {short(list.data.total)}
+            {about.data && " · 팔로워 " + short(about.data.followers)}
+          </p>
           {person.data?.bio && (
             <p className="whitespace-pre-wrap text-[#3F3F46]">
               {person.data.bio}
@@ -69,6 +87,7 @@ export function Author({ id }: { id: string }) {
                       author: id,
                     });
                     reloadLibrary();
+                    about.reload();
                   })
                 }
               >
@@ -85,7 +104,66 @@ export function Author({ id }: { id: string }) {
           </div>
         )}
       </div>
-      {works.length ? (
+      <div
+        role="group"
+        aria-label="작가 페이지"
+        className="flex gap-6 border-b border-[#E4E4E7] text-[16px]"
+      >
+        {[false, true].map((v) => (
+          <button
+            key={String(v)}
+            type="button"
+            aria-pressed={news === v}
+            className={
+              "h-11 border-b-2 " +
+              (news === v
+                ? "border-[#C42C6B] font-bold"
+                : "border-transparent text-[#71717A]")
+            }
+            onClick={() => setNews(v)}
+          >
+            {v ? "소식" : "작품"}
+          </button>
+        ))}
+      </div>
+      {news ? (
+        !about.data ? (
+          <State error={about.error} retry={about.reload} />
+        ) : !about.data.news.length ? (
+          <State>아직 소식이 없어요.</State>
+        ) : (
+          <ul className="max-w-[720px]">
+            {about.data.news.map((n) => (
+              <li
+                key={n.id + n.version}
+                className="border-b border-[#F4F4F5] last:border-0"
+              >
+                <Link
+                  href={"/works/" + n.id}
+                  className="flex gap-3.5 py-4 hover:bg-[#F8F8FA]"
+                >
+                  <Pic
+                    id={n.cover}
+                    alt=""
+                    className="h-16 w-16 shrink-0 rounded-xl"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex justify-between gap-3 text-[13px] text-[#71717A]">
+                      <span className="truncate">
+                        {n.title} · {n.first ? "새 작품" : "업데이트"}
+                      </span>
+                      <span className="shrink-0">{ago(n.created_at)}</span>
+                    </span>
+                    <span className="block whitespace-pre-wrap break-words">
+                      {n.summary}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : works.length ? (
         <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 lg:gap-x-4 xl:grid-cols-5">
           {works.map((w) => (
             <Card key={w.id} work={w} />

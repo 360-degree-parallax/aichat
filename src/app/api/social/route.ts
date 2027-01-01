@@ -37,14 +37,22 @@ async function handleGET(req: Request) {
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
   const data = work
-    .extend({ offset: z.coerce.number().int().min(0).max(100000).default(0) })
+    .extend({
+      offset: z.coerce.number().int().min(0).max(100000).default(0),
+      sort: z.enum(["new", "old", "rating"]).default("new"),
+    })
     .safeParse(Object.fromEntries(new URL(req.url).searchParams));
   if (!data.success) return status(400);
-  const { workId, offset } = data.data;
+  const { workId, offset, sort } = data.data;
+  const order = {
+    new: sql``,
+    old: sql`f.created_at,`,
+    rating: sql`f.rating desc nulls last,`,
+  }[sort];
   const feedback = await database()
-    .execute(sql`select f.id,f.reader as author,(select nickname from profiles where id=f.reader) as nickname,f.body,f.rating,f.created_at,f.reader=${user} as mine
+    .execute(sql`select f.id,f.reader as author,(select nickname from profiles where id=f.reader) as nickname,f.body,f.rating,f.created_at,f.reader=${user} as mine,f.reader=w.owner_id as writer
  from feedback f join works w on w.id=f.work_id where not blocked(f.reader,${user}) and not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id) and w.published is not null and w.id=${workId}
- order by f.created_at desc,f.id limit 30 offset ${offset}`);
+ order by ${order} f.created_at desc,f.id limit 30 offset ${offset}`);
   return Response.json({ feedback });
 }
 

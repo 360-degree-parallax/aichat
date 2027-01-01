@@ -41,10 +41,13 @@ export const Only = ({ corner }: { corner?: boolean }) => (
 export function Card({
   work: w,
   rank,
+  place,
   className = "",
 }: {
   work: Work;
   rank?: number;
+  // The same order as rank, small enough for a grid.
+  place?: number;
   className?: string;
 }) {
   return (
@@ -71,6 +74,14 @@ export function Card({
           className="relative aspect-square w-full rounded-xl"
         />
         {w.exclusive && !rank && <Only corner />}
+        {place && (
+          <span
+            aria-label={place + "위"}
+            className="absolute bottom-2 left-2 flex h-8 min-w-8 items-center justify-center rounded-lg bg-[#18181B] px-2 text-[16px] font-extrabold text-white"
+          >
+            {place}
+          </span>
+        )}
       </span>
       <span className="truncate text-[15px] font-bold">{w.title}</span>
       <span className="truncate text-[13px] text-[#71717A]">{w.intro}</span>

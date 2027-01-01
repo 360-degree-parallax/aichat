@@ -41,6 +41,7 @@ type Post = {
   rating: number | null;
   created_at: string;
   mine: boolean;
+  writer: boolean;
 };
 function Round({
   icon,
@@ -737,7 +738,8 @@ function Comments({
   put: (w: Partial<Work>) => void;
 }) {
   const toast = useToast();
-  const path = "social?workId=" + work.id;
+  const [sort, setSort] = useState("new");
+  const path = "social?workId=" + work.id + "&sort=" + sort;
   const first = useLoad<{ feedback: Post[] }>(path);
   const [more, setMore] = useState<Post[]>([]);
   const [all, setAll] = useState(false);
@@ -833,6 +835,32 @@ function Comments({
           </div>
         )}
       </form>
+      {posts.length > 1 && (
+        <div role="group" aria-label="댓글 정렬" className="mt-2 flex gap-4">
+          {[
+            ["new", "최신순"],
+            ["old", "오래된순"],
+            ["rating", "별점 높은순"],
+          ].map(([v, name]) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={sort === v}
+              disabled={busy}
+              className={
+                "h-9 text-[13px] " +
+                (sort === v ? "font-bold" : "text-[#71717A]")
+              }
+              onClick={() => {
+                setSort(v);
+                setMore([]);
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
       {!first.data ? (
         <p className="py-4 text-[13px] text-[#71717A]">
           {first.error ? explain(first.error) : "불러오는 중이에요"}
@@ -847,7 +875,15 @@ function Comments({
             <li key={p.id} className="border-[#E4E4E7] py-3 not-first:border-t">
               <div className="flex items-center justify-between gap-2 text-[13px]">
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <b className="truncate">{p.nickname ?? "이름 없는 독자"}</b>
+                  <b className="truncate">
+                    {p.nickname ??
+                      (p.writer ? "이름 없는 작가" : "이름 없는 독자")}
+                  </b>
+                  {p.writer && (
+                    <span className="shrink-0 rounded bg-[#FCE7F0] px-1.5 py-0.5 text-[11px] font-bold text-[#9D1F54]">
+                      작가
+                    </span>
+                  )}
                   {p.rating && (
                     <span
                       aria-label={"별점 " + p.rating + "점"}

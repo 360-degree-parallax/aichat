@@ -16,10 +16,22 @@ const filters = z.strictObject({
   tag: field(30).optional(),
   place: field(40).optional(),
   exclusive: z.literal("1").optional(),
-  // latest: last updated, new: first published, played: most turns this week.
+  // Writers whose first work came out within the last 60 days.
+  rookie: z.literal("1").optional(),
+  // latest: last updated, new: first published, played: most turns in the
+  // period, rising: most turns gained over last week, foryou: shared tags.
   sort: z
-    .enum(["latest", "new", "played", "popular", "trending"])
+    .enum([
+      "latest",
+      "new",
+      "played",
+      "popular",
+      "trending",
+      "rising",
+      "foryou",
+    ])
     .default("latest"),
+  period: z.enum(["day", "week", "month", "all"]).default("week"),
   shelf: z.enum(["liked", "bookmarked", "following"]).optional(),
   offset: z.coerce.number().int().min(0).max(100000).default(0),
 });
@@ -29,19 +41,36 @@ const orders = {
   played: sql`playing desc,plays desc,`,
   popular: sql`likes desc,`,
   trending: sql`recent desc,`,
+  rising: sql`playing-before desc,playing desc,`,
+  foryou: sql`fit desc,playing desc,`,
+};
+const spans = {
+  day: sql`interval '1 day'`,
+  week: sql`interval '7 days'`,
+  month: sql`interval '30 days'`,
+  all: sql`interval '100 years'`,
 };
 export async function discover(user: string, params: URLSearchParams) {
   const parsed = filters.safeParse(Object.fromEntries(params));
   if (!parsed.success) return status(400);
   const d = parsed.data;
   const { id, ids, author, q, genre, tag, place, exclusive, sort } = d;
-  const { shelf, offset } = d;
-  const works = await database().execute(sql`with cards as (
+  const { shelf, offset, rookie } = d;
+  // Growth always compares two weeks.
+  const span = spans[sort === "played" ? d.period : "week"];
+  const rows = await database().execute<{ total: number }>(sql`with taste as (
+ select distinct w.id,t as tag from works w join editions e on e.work_id=w.id and e.version=w.published
+ cross join lateral jsonb_array_elements_text(coalesce(e.content->'tags','[]')) t
+ where ${sort === "foryou"} and (w.id in (select work_id from marks where reader=${user})
+ or w.id::text in (select lower(opening->>'workId') from chats where owner_id=${user} and opening->>'preview'='false'))
+ ),cards as (
  select w.id,(select nickname from profiles where id=w.owner_id) as nickname,w.owner_id as author,w.owner_id=${user} as mine,e.version,e.summary,e.created_at,e.content->>'title' as title,e.content->>'intro' as intro,
  e.content->>'cover' as cover,coalesce(e.content->'direction'->>'view','vn') as view,e.assets as images,e.places,
  coalesce((e.content->>'exclusive')::boolean,false) as exclusive,
  coalesce(e.content->>'genre','') as genre,coalesce(e.content->'tags','[]') as tags,
  (select min(created_at) from editions where work_id=w.id) as first_at,
+ (select min(o.created_at) from works v join editions o on o.work_id=v.id where v.owner_id=w.owner_id)>=now()-interval '60 days' as rookie,
+ (select count(distinct tag)::int from taste where coalesce(e.content->'tags','[]') ? tag and not exists(select 1 from taste where id=w.id)) as fit,
  array(select s->>'title' from jsonb_array_elements(e.content->'starts') s) as starts,
  m.*,p.*,exists(select 1 from follows where author=w.owner_id and reader=${user}) as following,
  (select count(*)::int from feedback where work_id=w.id) as comments,
@@ -53,11 +82,12 @@ export async function discover(user: string, params: URLSearchParams) {
  count(*) filter(where reader=${user} and kind='bookmark')>0 as bookmarked
  from marks where work_id=w.id) m
  cross join lateral (select count(*)::int as plays,
- count(*) filter(where t.created_at>=now()-interval '7 days')::int as playing
+ count(*) filter(where t.created_at>=now()-${span})::int as playing,
+ count(*) filter(where t.created_at>=now()-interval '14 days' and t.created_at<now()-interval '7 days')::int as before
  from chats c join chat_turns t on t.chat_id=c.id and t.status='complete'
  where lower(c.opening->>'workId')=w.id::text and c.opening->>'preview'='false') p
  where not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id)
- ) select * from cards where true
+ ) select *,count(*) over()::int as total from cards where true
  ${id ? sql`and id=${id}` : sql``}
  ${
    ids
@@ -74,8 +104,44 @@ export async function discover(user: string, params: URLSearchParams) {
  ${place ? sql`and places @> ${JSON.stringify([{ name: place }])}::jsonb` : sql``}
  ${exclusive ? sql`and exclusive` : sql``}
  ${shelf ? sql`and ${sql.identifier(shelf)}` : sql``}
+ ${rookie ? sql`and rookie and not mine` : sql``}
+ ${sort === "rising" ? sql`and playing>before` : sql``}
+ ${sort === "foryou" ? sql`and fit>0 and not mine` : sql``}
  order by ${orders[sort]} created_at desc,id limit 30 offset ${offset}`);
-  return Response.json({ works });
+  const works = rows.map(({ total: _, ...w }) => w);
+  return Response.json({ works, total: rows[0]?.total ?? 0 });
+}
+// Writers with something to read. Without a name to look for, one writer's page.
+export async function writers(user: string, params: URLSearchParams) {
+  const parsed = z
+    .union([
+      z.strictObject({ q: field(100).min(1) }),
+      z.strictObject({ id: z.uuid() }),
+    ])
+    .safeParse(Object.fromEntries(params));
+  if (!parsed.success) return status(400);
+  const d = parsed.data;
+  const db = database();
+  const live = sql`not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id) and w.published is not null`;
+  if ("q" in d)
+    return Response.json({
+      writers:
+        await db.execute(sql`select p.id,p.nickname,p.bio,count(*)::int as works,
+ (select count(*)::int from follows where author=p.id) as followers,min(e.content->>'cover') as cover
+ from profiles p join works w on w.owner_id=p.id join editions e on e.work_id=w.id and e.version=w.published
+ where ${live} and strpos(lower(p.nickname),lower(${d.q.replace(/^@/, "")}::text))>0
+ group by p.id order by followers desc,p.nickname limit 30`),
+    });
+  const [count] = await db.execute<{ followers: number }>(
+    sql`select count(*)::int as followers from follows where author=${d.id} and not blocked(author,${user})`,
+  );
+  // News is what the writer wrote when publishing, so nothing new to moderate.
+  const news =
+    await db.execute(sql`select w.id,e.version,e.summary,e.created_at,now.content->>'title' as title,now.content->>'cover' as cover,
+ e.version=(select min(version) from editions where work_id=w.id) as first
+ from works w join editions now on now.work_id=w.id and now.version=w.published join editions e on e.work_id=w.id
+ where w.owner_id=${d.id} and ${live} order by e.created_at desc limit 30`);
+  return Response.json({ followers: count.followers, news });
 }
 // What a work's page shows before anyone plays. Settings for the AI stay out.
 export async function introduce(user: string, id: string) {
@@ -102,7 +168,7 @@ export async function introduce(user: string, id: string) {
   });
 }
 // Ways into the catalog, counted over what is published right now.
-export async function topics(user: string) {
+export async function topics(user: string, q = "") {
   const live = sql`from works w join editions e on e.work_id=w.id and e.version=w.published`;
   const open = sql`not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id)`;
   const db = database();
@@ -110,7 +176,7 @@ export async function topics(user: string) {
     sql`select p->>'name' as name,min(p->>'asset') as asset,count(distinct w.id)::int as n ${live} cross join lateral jsonb_array_elements(e.places) p where ${open} group by 1 order by n desc,name limit 8`,
   );
   const tags = await db.execute(
-    sql`select t as name,count(*)::int as n ${live} cross join lateral jsonb_array_elements_text(coalesce(e.content->'tags','[]')) t where ${open} group by 1 order by n desc,name limit 8`,
+    sql`select t as name,count(*)::int as n ${live} cross join lateral jsonb_array_elements_text(coalesce(e.content->'tags','[]')) t where ${open} and strpos(lower(t),lower(${q}::text))>0 group by 1 order by n desc,name limit ${q ? 30 : 8}`,
   );
   const genres = await db.execute(
     sql`select e.content->>'genre' as name,count(*)::int as n ${live} where ${open} and coalesce(e.content->>'genre','')<>'' group by 1 order by n desc,name limit 12`,
