@@ -18,7 +18,7 @@ export default function Document({
       <main className="policy21">
         <div>
           <header>
-            <a href="/safety">LUCID 이용 안내</a>
+            <a href="/safety">FEVER 이용 안내</a>
             <a href="/terms">이용약관</a>
             <a href="/privacy">개인정보 처리방침</a>
           </header>

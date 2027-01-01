@@ -1,4 +1,5 @@
 "use client";
+import { FeverBrand } from "../fever";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -34,9 +35,7 @@ export function Shell({
       <div className="flex h-full flex-col">
         <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#E4E4E7] pl-4 pr-3 md:pl-5 md:pr-4">
           <Link href="/studio" className="flex items-baseline gap-2">
-            <span className="text-[18px] font-extrabold text-[#C42C6B]">
-              LUCID
-            </span>
+            <span className="text-[18px] font-extrabold text-[#18181B]"><FeverBrand /></span>
             <span className="text-[16px] font-semibold max-sm:hidden">
               Studio
             </span>

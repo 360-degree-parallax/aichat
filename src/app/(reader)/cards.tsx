@@ -39,7 +39,7 @@ export const Only = ({ corner }: { corner?: boolean }) => (
       (corner ? "absolute left-0 top-0 rounded-br-lg rounded-tl-xl" : "rounded")
     }
   >
-    LUCID ONLY
+    FEVER ONLY
   </span>
 );
 export function Card({

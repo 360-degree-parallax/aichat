@@ -1,4 +1,5 @@
 "use client";
+import { FeverMark } from "../fever";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { short, useLoad } from "../session";
@@ -90,7 +91,7 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
       <div className="">
         <div className="flex h-14 items-center justify-between pl-4 pr-2">
           <div className="flex gap-3.5 text-[21px] font-bold">
-            <h1>작품</h1>
+            <h1 className="flex items-center gap-2"><FeverMark />작품</h1>
             <Link href="/search?sort=new" className="text-[#71717A]">
               신작
             </Link>
@@ -232,6 +233,7 @@ export function Home() {
   if (!works.length)
     return (
       <State>
+        <FeverMark size={44} />
         <h1 className="text-[20px] font-bold text-[#18181B]">
           아직 공개된 이야기가 없어요
         </h1>
@@ -280,11 +282,11 @@ export function Home() {
         </Shelf>
       )}
       {row(
-        "LUCID에서만, 독점 신작",
+        "FEVER에서만, 독점 신작",
         only.data?.works,
         "/search?sort=new&exclusive=1",
       )}
-      {row("LUCID가 고른 이야기", from("pick"))}
+      {row("FEVER가 고른 이야기", from("pick"))}
       {waiting.length > 0 && (
         <section className="flex flex-col gap-3 px-4">
           <div className="flex items-center justify-between">

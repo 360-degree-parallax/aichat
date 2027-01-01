@@ -210,7 +210,7 @@ function Results({ query }: { query: Query }) {
     (query.place && "‘" + query.place + "’에서 시작하는 이야기") ||
     query.genre ||
     (query.shelf && shelves[query.shelf]) ||
-    (query.exclusive && "LUCID 독점") ||
+    (query.exclusive && "FEVER 독점") ||
     (query.rookie && "눈에 띄는 신인 작가") ||
     { rising: "대화가 빠르게 늘고 있어요", foryou: "나를 위한 추천" }[
       base.sort

@@ -1,4 +1,5 @@
 "use client";
+import { FeverBrand } from "../fever";
 import { Phone } from "../phone";
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
@@ -218,7 +219,7 @@ export default function Credits() {
         <div>
           <header>
             <a href="/">← 홈</a>
-            <strong>LUCID</strong>
+            <strong><FeverBrand /></strong>
             <a href="/login">계정</a>
           </header>
           <h1>크레딧 충전</h1>

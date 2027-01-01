@@ -1,4 +1,5 @@
 "use client";
+import { FeverBrand } from "../fever";
 import { Phone } from "../phone";
 import "@fontsource/song-myung";
 import Link from "next/link";
@@ -66,9 +67,7 @@ export default function Login() {
         </div>
         <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(8,6,11,.55),rgba(8,6,11,.5)_25%,rgba(8,6,11,.9)_58%,#08060b_80%)]" />
         <div className="relative mx-auto flex min-h-(--tall) max-w-[420px] flex-col px-6 pb-7 pt-5">
-          <Link href="/" className="self-center text-[22px] font-extrabold">
-            LUCID
-          </Link>
+          <Link href="/" className="self-center text-[22px] font-extrabold"><FeverBrand /></Link>
           <div className="mt-auto text-center">
             <h1 className="mood-title text-[46px]!">
               {who === "in" ? "다시 만났네요" : "오늘 밤, 누구를 만날까요"}

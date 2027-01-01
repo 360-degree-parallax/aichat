@@ -1,4 +1,5 @@
 "use client";
+import { FeverBrand } from "../fever";
 import { Phone } from "../phone";
 import { useEffect, useState } from "react";
 import { api, session } from "./api";
@@ -113,7 +114,7 @@ export default function Safety() {
       <main className="policy21">
         <div>
           <header>
-            <a href="/">LUCID</a>
+            <a href="/"><FeverBrand /></a>
             <a href="/login">계정</a>
             <a href="/credits">충전·환불</a>
           </header>
