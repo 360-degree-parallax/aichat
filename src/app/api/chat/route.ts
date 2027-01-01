@@ -92,8 +92,17 @@ async function handleGET(req: Request) {
         r.id,
       );
       if (scene.scope)
-        relationRows = dialogue(rows, scene.scope) as typeof rows;
-      progress = { ended: scene.ended, world: scene.world, story: scene.story };
+        relationRows = dialogue(rows, {
+          ...scene.scope,
+          personal: true,
+        }) as typeof rows;
+      progress = {
+        participants: scene.participants,
+        romance: scene.romance,
+        ended: scene.ended,
+        world: scene.world,
+        story: scene.story,
+      };
     }
     const pricing = quote(
       rows,
@@ -233,8 +242,16 @@ async function handlePOST(req: Request) {
           (a) => a.name === scenePlan.current.speaker,
         );
         if (!actor) return status(422);
-        secret.cast_data = [actor];
-        Object.assign(base, { lead: actor });
+        const lead = scenePlan.ensemble
+          ? {
+              name: actor.name,
+              description: scenePlan.ensemble.find(
+                (v) => v.name === actor.name,
+              )!.style,
+            }
+          : actor;
+        secret.cast_data = [lead];
+        Object.assign(base, { lead });
       }
       secret.prompt = JSON.stringify({ ...base, examples: [] });
       blocked = [...plot.avoid, ...scenePlan.hidden];
@@ -352,20 +369,18 @@ async function handlePOST(req: Request) {
     trial: live() && !verified(profile),
   };
   let chatStarted = false;
-  let retryId: string | undefined;
-  const retryUsage: Record<string, unknown> = {};
+
   let relationSlot: string | undefined, chatSlot: string | undefined;
   async function permit(
     stage: "chat" | "relationship",
     m: string,
     n: number,
     out: number,
-    attempt = requestId,
   ) {
     const ticket = await acquire(m, n + 1024 + out, signal);
     try {
       signal.throwIfAborted();
-      await authorize(user, attempt, stage, m, n, out);
+      await authorize(user, requestId, stage, m, n, out);
       return ticket;
     } catch (err) {
       await complete(ticket, "unused");
@@ -402,7 +417,11 @@ async function handlePOST(req: Request) {
     relationSlot = undefined;
     usage.judgment = decision.log;
     const actionId = regenerate ? job.previousAction : decision.actionId;
-    if (job.frozenPlot && r.opening && (scenePlan?.story || actionId)) {
+    if (
+      job.frozenPlot &&
+      r.opening &&
+      (scenePlan?.story || scenePlan?.scope?.people || actionId)
+    ) {
       scenePlan = direct(
         job.frozenPlot,
         r.opening.start,
@@ -485,17 +504,6 @@ async function handlePOST(req: Request) {
           r.id,
           decision.usage !== undefined,
         );
-      if (retryId)
-        await recordCost(
-          tx,
-          user,
-          retryId,
-          "chat",
-          model,
-          retryUsage,
-          r.id,
-          state === "complete",
-        );
       if (chatStarted)
         await recordCost(
           tx,
@@ -569,50 +577,50 @@ async function handlePOST(req: Request) {
         try {
           let failed = false;
           chatStarted = live();
-          const generate = (retry: boolean) =>
-            chatStarted
-              ? streamText({
-                  model: model.startsWith("gemini-")
-                    ? vertexModel(model)
-                    : createAnthropic({ apiKey })(model),
-                  system: model.startsWith("gemini-")
-                    ? system
-                        .filter(
-                          (m) =>
-                            !retry || !m.content.startsWith("문체 참고용 예문"),
-                        )
-                        .map((m) => m.content)
-                        .join("\n\n")
-                    : retry
-                      ? system.filter(
-                          (m) => !m.content.startsWith("문체 참고용 예문"),
-                        )
-                      : system,
-                  messages: retry
-                    ? [
-                        ...prompt,
-                        {
-                          role: "user" as const,
-                          content:
-                            "같은 장면을 반복 없이 새로운 문장으로 작성한다. 예문의 문구나 사건, 비공개 정보와 금지 표현을 사용하지 않는다.",
-                        },
-                      ]
-                    : prompt,
-                  maxOutputTokens: outputLimit(),
-                  maxRetries: 0,
-                  abortSignal: signal,
-                  onError: () => {
-                    failed = true;
-                  },
-                  onFinish: (event) => {
-                    Object.assign(retry ? retryUsage : usage, event.usage, {
-                      cacheRead:
-                        event.usage.inputTokenDetails?.cacheReadTokens ?? 0,
-                      cacheWrite:
-                        event.usage.inputTokenDetails?.cacheWriteTokens ?? 0,
-                    });
-                  },
-                }).textStream
+          const generated = chatStarted
+            ? streamText({
+                model: model.startsWith("gemini-")
+                  ? vertexModel(model)
+                  : createAnthropic({ apiKey })(model),
+                system: model.startsWith("gemini-")
+                  ? system.map((m) => m.content).join("\n\n")
+                  : system,
+                messages: prompt,
+                maxOutputTokens: outputLimit(),
+                maxRetries: 0,
+                abortSignal: signal,
+                onError: () => {
+                  failed = true;
+                },
+                onFinish: (event) => {
+                  Object.assign(usage, event.usage, {
+                    cacheRead:
+                      event.usage.inputTokenDetails?.cacheReadTokens ?? 0,
+                    cacheWrite:
+                      event.usage.inputTokenDetails?.cacheWriteTokens ?? 0,
+                  });
+                },
+              }).textStream
+            : scenePlan?.ensemble
+              ? [
+                  [
+                    scenePlan.current.speaker,
+                    ...scenePlan.ensemble
+                      .map((v) => v.name)
+                      .filter((n) => n !== scenePlan.current.speaker),
+                  ]
+                    .map(
+                      (name, i) =>
+                        "[대사|" +
+                        name +
+                        "] " +
+                        (i ? "듣고 있어요." : "잠시만요.") +
+                        " (" +
+                        (rows.length + 1) +
+                        ")",
+                    )
+                    .join("\n"),
+                ]
               : scenePlan
                 ? [
                     `창밖의 불빛이 흔들렸다. (${rows.length + 1})\n[대사|${scenePlan.current.speaker}] 잠시만요.`,
@@ -630,7 +638,7 @@ async function handlePOST(req: Request) {
                       ...data.facts,
                     ]);
           let answer = "";
-          for await (const chunk of generate(false)) {
+          for await (const chunk of generated) {
             signal.throwIfAborted();
             answer += chunk;
             if (!scenePlan) controller.enqueue(new TextEncoder().encode(chunk));
@@ -639,30 +647,8 @@ async function handlePOST(req: Request) {
           if (failed || !answer.trim()) throw Error();
           await complete(chatSlot, "ok");
           chatSlot = undefined;
-          if (scenePlan && !valid(answer)) {
-            if (chatStarted) {
-              const attempt = crypto.randomUUID();
-              chatSlot = await permit(
-                "chat",
-                selected,
-                prepared!.metrics.tokens + 256,
-                outputLimit(),
-                attempt,
-              );
-              retryId = attempt;
-              answer = "";
-              for await (const chunk of generate(true)) {
-                signal.throwIfAborted();
-                answer += chunk;
-              }
-              signal.throwIfAborted();
-              if (failed || !answer.trim()) throw Error("retry failed");
-              await complete(chatSlot, "ok");
-              chatSlot = undefined;
-              if (!valid(answer)) throw Error("quality");
-            } else throw Error("quality");
-            usage.repaired = true;
-          }
+          // A rejected generation releases the hold without a second model call.
+          if (scenePlan && !valid(answer)) throw Error("quality");
           if (r.story) ({ answer, choices } = splitStory(answer));
           if (scenePlan?.finalTurn) choices = [];
 

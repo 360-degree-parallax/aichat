@@ -262,6 +262,7 @@ export function createWorld(
   w: World,
   emit: Parameters<typeof schedule>[4] = () => {},
   seed = "preview",
+  canAct: (cmd: string) => boolean = () => true,
 ) {
   let free = w.free ?? false;
   let clock = (w.day - 1) * 1440 + w.minute;
@@ -371,6 +372,7 @@ export function createWorld(
         rules.some((x) => x.intent || x.transaction || x.needs)
         ? { status: "blocked" as const }
         : undefined;
+    if (r.command && !canAct(r.command)) return { status: "blocked" as const };
     if (r.command && judge && !judge.ready(r.challenge, r.command))
       return { status: "blocked" as const };
     const round = roundAction(r.challenge);

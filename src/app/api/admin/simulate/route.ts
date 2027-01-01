@@ -59,9 +59,16 @@ export const POST = protectedRoute(async (req) => {
     {
       ...d,
       examples: [],
-      lead: plan.scope
-        ? d.cast.find((c) => c.name === plan.current.speaker)
-        : d.cast[0],
+      lead: plan.ensemble
+        ? {
+            name: plan.current.speaker,
+            description: plan.ensemble.find(
+              (v) => v.name === plan.current.speaker,
+            )!.style,
+          }
+        : plan.scope
+          ? d.cast.find((c) => c.name === plan.current.speaker)
+          : d.cast[0],
     },
     { prologue: d.prologue, scenario: d.starts[start] },
     text,
@@ -81,6 +88,9 @@ export const POST = protectedRoute(async (req) => {
             stats: preview.stats(),
           },
     minds: plan.audit,
+    romance: plan.loveAudit,
+    speaker: plan.current.speaker,
+    participants: plan.ensemble?.map((v) => v.name),
     story: plan.story,
     finalTurn: plan.finalTurn,
     actions: plan.actions,

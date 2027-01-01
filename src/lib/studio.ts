@@ -69,6 +69,7 @@ export function problems(d: Draft) {
       d.plot.scenes.some(
         (s) =>
           !names.has(s.speaker) ||
+          s.voices?.some((v) => !names.has(v.name)) ||
           s.next.some(
             ({ requiresMind: g }) =>
               g &&

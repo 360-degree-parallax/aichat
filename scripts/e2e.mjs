@@ -35,7 +35,12 @@ const paid = original || process.argv.includes("--metered");
 const authUrl = "http://127.0.0.1:55433";
 let id = crypto.randomUUID();
 const gotrue = process.argv.includes("--gotrue");
+let generations = 0;
 const auth = createServer(async (req, res) => {
+  if (req.url === "/fixture/generation" && req.method === "POST") {
+    generations++;
+    return res.end();
+  }
   res.setHeader("content-type", "application/json");
   if (gotrue) {
     const path = req.url.split("?")[0];
@@ -209,6 +214,7 @@ try {
       cast: [
         { name: "윤슬", description: "역무원전용기억" },
         { name: "진", description: "기관사전용기억" },
+        { name: "현", description: "조연개인정보" },
       ],
       plot: {
         bible: "간결하게",
@@ -344,6 +350,10 @@ try {
         scenes: [
           {
             id: "a",
+            voices: [
+              { name: "윤슬", style: "짧고 정중하게" },
+              { name: "현", style: "장난스럽게" },
+            ],
             chapter: "1",
             speaker: "윤슬",
             goal: "탑승",
@@ -394,7 +404,13 @@ try {
             ? " 다시 개찰구로 들어갈게"
             : ""),
     });
-    assert.match(await r.text(), /서울역/);
+    const reply = await r.text();
+    if (paid) assert.equal(generations, i);
+    assert.match(reply, /서울역/);
+    if (original && i < 5) {
+      assert.match(reply, /대사\|현/);
+      assert.match(reply, /대사\|윤슬/);
+    }
   }
   let history;
   for (let i = 0; i < 60; i++) {
@@ -450,7 +466,7 @@ try {
     const calls =
       await db`select stage,count(*)::int n from ai_spend where owner_id=${id} and success and actual>0 and token_counts is not null group by stage`;
     assert.deepEqual(Object.fromEntries(calls.map((x) => [x.stage, x.n])), {
-      chat: original ? 7 : 5,
+      chat: 5,
       relationship: 5,
       summary: 1,
     });
@@ -471,24 +487,31 @@ try {
       version: 1,
       tier: "standard",
     });
-    const requestId = crypto.randomUUID();
-    const result = await fetch(root + "chat", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        chatId: id2.id,
-        expectedPrice: 35,
-        requestId,
-        text: "서울역 COPY_TWICE",
-      }),
-    })
-      .then((r) => r.text())
-      .catch(() => null);
-    assert.ok(!result?.includes("푸른 시계"));
-    const [failed] =
-      await db`select status,answer from chat_turns where request_id=${requestId}`;
-    assert.equal(failed.status, "failed");
-    assert.equal(failed.answer, null);
+    for (const probe of ["COPY_TWICE", "LEAK_SECRET", "WRONG_CAST"]) {
+      const before = generations;
+      const requestId = crypto.randomUUID();
+      const result = await fetch(root + "chat", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          chatId: id2.id,
+          expectedPrice: 35,
+          requestId,
+          text: "서울역 " + probe,
+        }),
+      })
+        .then((r) => r.text())
+        .catch(() => null);
+      assert.ok(!result?.includes("푸른 시계"));
+      const [failed] =
+        await db`select status,answer from chat_turns where request_id=${requestId}`;
+      assert.equal(generations, before + 1);
+      assert.equal(failed.status, "failed");
+      assert.equal(failed.answer, null);
+    }
+    const [calls] =
+      await db`select count(*)::int n from ai_spend where owner_id=${id} and stage='chat'`;
+    assert.equal(calls.n, 8);
     const balance = await api("wallet");
     assert.equal(balance.available, initial - 195);
     assert.equal(balance.held, 0);
@@ -503,7 +526,7 @@ try {
       assert.equal(Number(value), 0, key);
   console.log(
     original
-      ? "PASS original: five generated turns, copy and obfuscated secret blocked and rewritten, five charges, 195 credits, summary and reset"
+      ? "PASS original: five single-generation turns, copy, secret and wrong cast rejected without retry, five charges, 195 credits, summary and reset"
       : paid
         ? "PASS metered fixtures: 5 streamed turns, 5 judgments, summary, 60 credits, reset and integrity"
         : "PASS local fixtures: signup, consent, +5000, 5 free turns, summary, -5000, duplicate confirm/refund, integrity",

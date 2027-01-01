@@ -8,6 +8,10 @@ globalThis.fetch = async (resource, init) => {
     process.env.ANTHROPIC_API_KEY === "fixture"
   ) {
     const req = JSON.parse(init.body);
+    if (req.stream)
+      await local("http://127.0.0.1:55433/fixture/generation", {
+        method: "POST",
+      });
     const content = JSON.stringify([req.system, req.messages]);
     if (req.stream || req.max_tokens === 512) {
       if (content.includes("봉인한승차권")) throw Error("sealed fact escaped");
@@ -71,10 +75,23 @@ globalThis.fetch = async (resource, init) => {
       !content.includes("기관사전용기억")
     )
       throw Error("wrong speaker");
-    const retry = input.includes("새로운 문장");
-    const fixture = JSON.stringify(req.system).includes(
-      "푸른 시계가 서서히 멈췄다",
-    );
+    const group = content.includes("배역(이름");
+    if (group && /조연개인정보|역무원전용기억|기관사전용기억/.test(content))
+      throw Error("private cast card in group");
+    const scene = req.system?.find?.((m) => m.text?.startsWith("#장면(내부) "));
+    const first = group
+      ? JSON.parse(scene.text.slice("#장면(내부) ".length)).화자
+      : "윤슬";
+    const other = first === "현" ? "윤슬" : "현";
+    const lines =
+      "[대사|" +
+      first +
+      "] 서울역에서 만나요 " +
+      n +
+      "\n[대사|" +
+      other +
+      "] 좋아요 " +
+      n;
     if (
       n === "2" &&
       input.includes("다시 개찰구") &&
@@ -94,18 +111,15 @@ globalThis.fetch = async (resource, init) => {
         index: 0,
         delta: {
           type: "text_delta",
-          text:
-            !retry && n === "4" && content.includes("개인기억")
-              ? "서울역 봉 인한-승차권"
-              : refuse
-                ? "푸른 시계가 서서히 멈췄다"
-                : retry
-                  ? fixture
-                    ? "푸른 시계가 서서히 멈췄다"
-                    : "서울역으로 가요"
-                  : n === "2" && fixture
-                    ? "푸른 시계가 서서히 멈췄다"
-                    : "서울역에서 만나요 " + n,
+          text: refuse
+            ? lines + " 푸른 시계가 서서히 멈췄다"
+            : input.includes("LEAK_SECRET")
+              ? lines + " 봉 인한-승차권"
+              : input.includes("WRONG_CAST")
+                ? lines + "\n[대사|진] 안녕"
+                : group
+                  ? lines
+                  : "서울역에서 만나요 " + n,
         },
       },
       { type: "content_block_stop", index: 0 },

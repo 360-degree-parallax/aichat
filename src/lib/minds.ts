@@ -308,6 +308,9 @@ export function guard(hidden: string[]) {
 export type Scope = {
   speaker: string;
   speakers: string[];
+  people?: string[];
+  audiences?: string[][];
+  personal?: boolean;
   denied: (value: string) => boolean;
 };
 export function dialogue<T extends { question: string; answer: string }>(
@@ -315,14 +318,38 @@ export function dialogue<T extends { question: string; answer: string }>(
   scope?: Scope,
 ) {
   if (!scope) return rows;
-  return rows
-    .filter((_, i) => scope.speakers[i] === scope.speaker)
-    .map((r) => ({
-      ...r,
-      levels: {},
-      question: scope.denied(r.question) ? "[비공개]" : r.question,
-      answer: scope.denied(r.answer) ? "[비공개]" : r.answer,
-    }));
+  return rows.flatMap((r, i) => {
+    const own = scope.speakers[i] === scope.speaker;
+    const shared = scope.people?.every((n) =>
+      scope.audiences?.[i]?.includes(n),
+    );
+    if (!own && (scope.personal || !shared)) return [];
+    const mask = (s: string) =>
+      (scope.people && !shared) || scope.denied(s) ? "[비공개]" : s;
+    // Only numerical relationship continuity crosses audience boundaries.
+    const relation = (r as { relation?: { affinity: number; trust: number } })
+      .relation;
+    const sanitized =
+      scope.people && !shared && relation
+        ? {
+            relation: {
+              affinity: relation.affinity,
+              trust: relation.trust,
+              status: "미정",
+              mood: "평온",
+            },
+          }
+        : {};
+    return [
+      {
+        ...r,
+        ...sanitized,
+        levels: {},
+        question: mask(r.question),
+        answer: mask(r.answer),
+      },
+    ];
+  });
 }
 export function recallOwn(
   rows: { question: string; answer: string }[],
@@ -361,6 +388,25 @@ export function recallOwn(
 }
 export function permittedSpeech(raw: string, scope: Scope) {
   if (scope.denied(raw)) return false;
+  if (scope.people && scope.people.length > 1) {
+    const heard = new Set<string>();
+    for (const line of raw.split(/\r?\n/)) {
+      const tags = [...line.matchAll(/\[(?:대사|독백)\|([^\]\n]+)\]/gu)];
+      if (!tags.length && !/\[\s*(대사|독백)/u.test(line)) continue;
+      const m = /^\[대사\|([^|\[\]]+)\]\s*(.+)$/u.exec(line.trim());
+      if (
+        !m ||
+        !m[2].trim() ||
+        /\[\s*(대사|독백)/u.test(m[2]) ||
+        tags.length !== 1 ||
+        !scope.people.includes(m[1]) ||
+        (!heard.size && m[1] !== scope.speaker)
+      )
+        return false;
+      heard.add(m[1]);
+    }
+    return heard.size >= 2;
+  }
   return Array.from(raw.matchAll(/\[(?:대사|독백)\|([^\]\n]+)\]/gu)).every(
     (m) => m[1].trim() === scope.speaker,
   );

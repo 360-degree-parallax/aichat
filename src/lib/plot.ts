@@ -1,3 +1,12 @@
+import {
+  voices,
+  roster,
+  validCast,
+  validLove,
+  romance,
+  social,
+  loveGate,
+} from "./ensemble";
 import { mindGate, minds, ledger, validMinds, guard } from "./minds";
 import { narrative } from "./narrative";
 import { world, validWorld, createWorld } from "./world";
@@ -23,6 +32,7 @@ export const modes = {
 const link = z.strictObject({
   to: key,
   requiresAction: key.optional(),
+  requiresLove: loveGate,
   requiresMind: mindGate.optional(),
   requiresBeat: key.optional(),
   after: z.int().min(1).max(200).default(1),
@@ -36,6 +46,7 @@ const scene = z.strictObject({
   chapter: key,
   goal: line(800),
   speaker: key,
+  voices,
   bonds: z
     .array(
       z.strictObject({
@@ -70,12 +81,14 @@ export const plot = z
     starts: z.array(key).min(1).max(10),
     world: world.optional(),
     minds: minds.optional(),
+    romance,
     bible: line(1200),
     avoid: keys,
     samples: z.array(sample).max(200).default([]),
     scenes: z.array(scene).min(1).max(100),
   })
   .refine((p) => {
+    const people = new Set(p.scenes.flatMap(roster));
     const ids = new Set(p.scenes.map((s) => s.id));
     const dynamic = p.world?.beats?.some((b) => b.kind === "ending");
     const reachable = new Set(p.starts);
@@ -87,6 +100,15 @@ export const plot = z
         if (s.next.some((e) => finish.has(e.to))) finish.add(s.id);
       }
     return (
+      validLove(
+        p.romance,
+        people,
+        new Set(
+          p.world?.rules
+            .filter((r) => r.command && !r.challenge && !r.transaction)
+            .map((r) => r.command),
+        ),
+      ) &&
       (!p.minds ||
         validMinds(
           p.minds,
@@ -101,11 +123,14 @@ export const plot = z
       [...reachable].every((id) => ids.has(id)) &&
       p.scenes.every(
         (s) =>
+          validCast(s) &&
           reachable.has(s.id) &&
           (dynamic || finish.has(s.id)) &&
           (s.ending ? s.next.length === 0 : dynamic || s.next.length > 0) &&
           s.next.every(
             (e) =>
+              (!e.requiresLove ||
+                (people.has(e.requiresLove.who) && !!p.romance)) &&
               ids.has(e.to) &&
               (!e.requiresMind ||
                 (!!p.minds &&
@@ -131,7 +156,7 @@ export type Plot = z.infer<typeof plot>;
 type History = {
   action_id?: number | null;
   question: string;
-  relation: Pick<Relation, "affinity" | "trust"> | null;
+  relation: (Pick<Relation, "affinity" | "trust"> & Partial<Relation>) | null;
 };
 export function direct(
   p: Plot,
@@ -150,7 +175,21 @@ export function direct(
     known = new Map<string, Set<string>>(),
     shared = new Set<string>();
   const bonds = new Map<string, (typeof current.bonds)[number]>();
-  const state = p.world ? createWorld(p.world, onSchedule, seed) : undefined;
+  const socialMode = !!p.romance || p.scenes.some((s) => s.voices);
+  const love = social(p.romance);
+  const audiences: string[][] = [];
+  let rotation = 0;
+  function focus(text: string) {
+    const base = scenes.get(current.id)!;
+    current = base.voices
+      ? { ...base, speaker: love.lead(base, text, rotation) }
+      : base;
+  }
+  const state = p.world
+    ? createWorld(p.world, onSchedule, seed, (cmd) =>
+        love.allowed(cmd, roster(current)),
+      )
+    : undefined;
   const arc =
     state &&
     (p.world.beats ||
@@ -158,9 +197,18 @@ export function direct(
       p.world.rules.some((r) => r.pace))
       ? narrative(p.world.beats ?? [], state, seed)
       : undefined;
-  const mind = p.minds ? ledger(p.minds) : undefined;
+  const mind = p.minds
+    ? ledger(p.minds)
+    : socialMode
+      ? ledger({ facts: [], rules: [] })
+      : undefined;
   const speakers: string[] = [];
   const bySpeaker = new Map<string, History["relation"]>();
+  const moodAudience = new Map<string, string[]>();
+  function remember(rel: History["relation"]) {
+    bySpeaker.set(current.speaker, rel);
+    if (socialMode) moodAudience.set(current.speaker, roster(current));
+  }
   let index = 0;
   function onSchedule(
     on: Parameters<NonNullable<ReturnType<typeof ledger>>["run"]>[0],
@@ -172,7 +220,13 @@ export function direct(
     rel: History["relation"],
     failed = false,
   ) {
-    if (mind) bySpeaker.set(current.speaker, rel);
+    if (command && !failed)
+      love.apply(
+        command,
+        roster(current),
+        bySpeaker,
+        (name) => state?.giftAffinity(name) ?? 0,
+      );
     if (command && !failed) mind?.run({ action: command }, index);
     if (state?.fighting()) return [];
     return arc?.step(
@@ -209,6 +263,7 @@ export function direct(
     return { cues, completed, minutes };
   }
   const enter = () => {
+    rotation = 0;
     mind?.run({ enter: current.id }, index);
     if (!index) state?.init();
     state?.apply(current.id);
@@ -224,10 +279,13 @@ export function direct(
   };
   enter();
   for (const row of rows) {
+    focus(row.question);
+    rotation++;
+    if (socialMode) audiences.push(roster(current));
     index++;
     if (mind) {
       speakers.push(current.speaker);
-      bySpeaker.set(current.speaker, row.relation);
+      remember(row.relation);
     }
     const result = state?.act(current.id, row.question, row.action_id);
     if (result?.status === "blocked" || hold(result)) continue;
@@ -242,6 +300,7 @@ export function direct(
     const next = current.next.find(
       (e) =>
         turn >= e.after &&
+        (!e.requiresLove || love.allows(e.requiresLove)) &&
         (!e.requiresMind || mind?.allows(e.requiresMind)) &&
         (!e.requiresBeat || arc?.has(e.requiresBeat)) &&
         (!e.requiresAction || result?.command === e.requiresAction) &&
@@ -261,13 +320,18 @@ export function direct(
       enter();
     }
   }
+  focus(text);
+  const people = roster(current);
+  const group = current.voices;
   const actions =
     state && !ended && text ? state.candidates(current.id, text) : [];
   // The judge must not see a secret unlocked by a speculative beat.
-  const before = mind && text ? mind.project(current.speaker) : undefined;
+  const before =
+    mind && text ? people.flatMap((n) => mind.project(n).hidden) : undefined;
   if (text && !ended) index++;
   const action =
     text && !ended ? state?.act(current.id, text, actionId) : undefined;
+  if (mind && text && !ended && relation !== undefined) remember(relation);
   if (relation === undefined)
     relation =
       (mind ? bySpeaker.get(current.speaker) : rows.at(-1)?.relation) ?? null;
@@ -285,36 +349,52 @@ export function direct(
   const visible = state?.view(false, current.id);
   const contest = visible?.challenge;
   const growth = visible?.growth;
-  const point = mind?.project(current.speaker);
+  const point = group ? undefined : mind?.project(current.speaker);
   const facts = new Set([
     ...shared,
     ...(mind ? [] : (known.get(current.speaker) ?? [])),
   ]);
   const hidden = mind
     ? [
-        ...point.hidden,
+        ...people.flatMap((n) => mind.project(n).hidden),
         ...p.scenes
           .flatMap((s) => s.memories.map((m) => m.fact))
           .filter((x) => !shared.has(x)),
       ]
     : [...known.values()].flatMap((v) => [...v]).filter((x) => !shared.has(x));
   const denied = mind ? guard(hidden) : undefined;
-  const judgeDenied = before ? guard([...hidden, ...before.hidden]) : denied;
+  const judgeDenied = before ? guard([...hidden, ...before]) : denied;
   // Labels are shared across rows. Preserve field boundaries and check
   // every string against the same disclosure policy as the full projection.
   const bond = bonds.get(current.speaker);
   const prompt = JSON.stringify(
     {
       화자: current.speaker,
+      "배역(이름,말투,호감,신뢰,기분)": group?.map((v) => {
+        const r = bySpeaker.get(v.name);
+        return [
+          v.name,
+          v.style,
+          r?.affinity ?? 0,
+          r?.trust ?? 0,
+          people.every((n) => moodAudience.get(v.name)?.includes(n))
+            ? (r?.mood ?? "-")
+            : "-",
+        ];
+      }),
+      "연애(상대,상태,비밀,질투대상…)": p.romance
+        ? love.project(people)
+        : undefined,
       문체: p.bible,
       금지: p.avoid,
       목표: progress?.free || progress?.ending ? undefined : current.goal,
-      "화자관계(상태,호감,신뢰)": bond
-        ? [bond.status, bond.affinity, bond.trust]
-        : undefined,
-      시점: mind
-        ? "현 화자만 대사·독백. 개인기억만 사용. 믿음·전언·유저주장≠사실."
-        : undefined,
+      "화자관계(상태,호감,신뢰)":
+        !group && bond ? [bond.status, bond.affinity, bond.trust] : undefined,
+      시점: group
+        ? "배역 중 화자가 먼저 답하고 다른 인물도 반응. 두 명 이상 각 줄 [대사|이름] 말. 유저 행동 대행·독백·비밀 추측 금지."
+        : mind
+          ? "현 화자만 대사·독백. 개인기억만 사용. 믿음·전언·유저주장≠사실."
+          : undefined,
       "개인기억(턴,유형,내용,전달자?,원출처?)": point?.memories.map((m) => [
         m.turn,
         m.kind === "observed" ? "목격" : m.kind === "belief" ? "믿음" : "전언",
@@ -409,19 +489,21 @@ export function direct(
         visible.calendar.period,
         ...visible.calendar.anniversaries,
       ],
-      "약속(일차,분,장소,제목,상태)": visible?.calendar?.appointments
-        .filter((a) => a.actor === current.speaker)
-        .sort(
-          (a, b) =>
-            Math.abs(
-              (a.day - visible!.day) * 1440 + a.minute - visible!.minute,
-            ) -
-            Math.abs(
-              (b.day - visible!.day) * 1440 + b.minute - visible!.minute,
-            ),
-        )
-        .slice(0, 3)
-        .map((a) => [a.day, a.minute, a.place, a.title, a.status]),
+      "약속(일차,분,장소,제목,상태)": group
+        ? undefined
+        : visible?.calendar?.appointments
+            .filter((a) => a.actor === current.speaker)
+            .sort(
+              (a, b) =>
+                Math.abs(
+                  (a.day - visible!.day) * 1440 + a.minute - visible!.minute,
+                ) -
+                Math.abs(
+                  (b.day - visible!.day) * 1440 + b.minute - visible!.minute,
+                ),
+            )
+            .slice(0, 3)
+            .map((a) => [a.day, a.minute, a.place, a.title, a.status]),
       현장: visible?.actors.map((a) =>
         a.activity ? [a.id, a.activity] : a.id,
       ),
@@ -468,9 +550,32 @@ export function direct(
           : v,
   );
   return {
-    scope: mind ? { speakers, speaker: current.speaker, denied } : undefined,
+    ensemble: group,
+    participants: group?.map((v) => ({
+      name: v.name,
+      affinity: bySpeaker.get(v.name)?.affinity ?? 0,
+      trust: bySpeaker.get(v.name)?.trust ?? 0,
+    })),
+    romance: p.romance ? love.view() : undefined,
+    loveAudit: p.romance ? love.audit() : undefined,
+    scope: mind
+      ? {
+          speakers,
+          speaker: current.speaker,
+          denied,
+          people: socialMode ? people : undefined,
+          audiences,
+        }
+      : undefined,
     judgeScope: mind
-      ? { speakers, speaker: current.speaker, denied: judgeDenied }
+      ? {
+          speakers,
+          speaker: current.speaker,
+          denied: judgeDenied,
+          people: socialMode ? people : undefined,
+          audiences,
+          personal: true,
+        }
       : undefined,
     audit: mind?.audit(),
     story: progress,

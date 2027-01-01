@@ -1650,3 +1650,206 @@ test("combat checks without a combat configuration skip failure changes but cons
   assert.equal(r.world.variables[0].value, 0);
   assert.equal(r.story.ending, "발각");
 });
+
+const voices43 = (...names) =>
+  names.map((name) => ({ name, style: name + "의 말투" }));
+const romance43 = [
+  { command: "호감", who: "현", kind: "crush" },
+  {
+    command: "고백",
+    who: "진",
+    kind: "confess",
+    secret: true,
+    affinity: 50,
+    trust: 40,
+  },
+  { command: "이별", who: "진", kind: "breakup" },
+  { command: "재회", who: "진", kind: "reconcile", affinity: 70, secret: true },
+  { command: "공개", who: "진", kind: "reveal" },
+  { command: "거절", who: "현", kind: "reject" },
+  { command: "전달", who: "진", kind: "rumor", from: "윤", to: "현" },
+];
+const work43 = {
+  ...saga,
+  romance: romance43,
+  scenes: [
+    {
+      id: "camp",
+      chapter: "1",
+      speaker: "진",
+      voices: voices43("진", "윤"),
+      goal: "소풍",
+      next: [
+        {
+          to: "town",
+          requiresLove: { who: "진", state: "dating" },
+          requiresAction: "이동",
+        },
+      ],
+    },
+    {
+      id: "town",
+      chapter: "2",
+      speaker: "현",
+      voices: voices43("현", "윤"),
+      goal: "산책",
+    },
+  ],
+  world: {
+    ...saga.world,
+    rules: [
+      ...romance43.map((x) => ({
+        command: x.command,
+        intent: x.command + "하기",
+      })),
+      { command: "이동" },
+    ],
+    beats: [beat("끝", "ending", { day: 100 })],
+  },
+  minds: {
+    facts: dossier.facts,
+    rules: [{ on: { enter: "camp" }, do: [witness37, reveal37] }],
+  },
+};
+const p43 = plot.parse(work43);
+const hist43 = (question, affinity = 65) => ({
+  question,
+  answer: "과거 비공개 대화",
+  relation: { affinity, trust: 60, mood: "평온", status: "친구" },
+});
+const run43 = (qs, text = "", affinity = 65) =>
+  direct(
+    p43,
+    0,
+    qs.map((q) => hist43(q)),
+    text,
+    undefined,
+    "room43",
+    hist43("", affinity).relation,
+  );
+test("ensemble prioritizes mentions, alternates and validates every speaker before delivery", () => {
+  const a = run43([], "@윤 안녕");
+  assert.equal(a.current.speaker, "윤");
+  assert.equal(run43(["안녕"], "둘이 얘기해").current.speaker, "윤");
+  assert.equal(run43(["안녕"], "고백").current.speaker, "진");
+  assert.ok(permittedSpeech("[대사|윤] 안녕\n[대사|진] 반가워", a.scope));
+  for (const bad of [
+    "[대사|윤] 혼자",
+    "[대사|진] 먼저\n[대사|윤] 안녕",
+    "[대사|윤] 안녕\n[대사|현] 불청객",
+    "[대사|윤] 안녕\n[독백|진] 생각",
+    "[대사|윤] 안녕\n[대사|진] " + secret37,
+  ])
+    assert.ok(!permittedSpeech(bad, a.scope));
+  assert.doesNotMatch(a.prompt, /금고의 열쇠/);
+  assert.equal(a.scope.denied(secret37), true);
+  const b = direct(p43, 0, [hist43("안녕", 21), hist43("얘기해", 82)], "");
+  assert.deepEqual(
+    JSON.parse(b.prompt)["배역(이름,말투,호감,신뢰,기분)"].map((v) => v[2]),
+    [21, 82],
+  );
+});
+test("ensemble rejection, breakup, reconciliation gates, publication and rewind", () => {
+  assert.equal(run43([], "고백", 1).romance[0].state, "rejected");
+  assert.equal(run43(["고백"], "이별").romance[0].state, "ex");
+  assert.equal(run43(["고백", "이별"], "재회", 50).romance[0].state, "ex");
+  assert.equal(run43(["고백", "이별"], "재회", 75).romance[0].state, "dating");
+  assert.equal(run43(["고백"], "공개").romance[0].secret, false);
+  assert.equal(run43([], "이별").action.status, "blocked");
+  assert.deepEqual(run43([]).romance, []);
+});
+test("ensemble witnesses, rumor and jealousy stay scoped to the selected branch", () => {
+  const qs = ["고백", "이동", "호감"];
+  const a = run43(qs, "안녕");
+  assert.equal(a.current.id, "town");
+  assert.doesNotMatch(a.prompt, /dating/);
+  assert.deepEqual(a.loveAudit.find((x) => x.who === "현").jealous, []);
+  const visible = dialogue(
+    qs.map((q) => hist43(q)),
+    a.scope,
+  );
+  assert.ok(
+    !visible.some((x) => x.question === "고백" || x.question === "이동"),
+  );
+  const b = run43(qs, "전달");
+  assert.match(b.prompt, /dating/);
+  assert.deepEqual(b.loveAudit.find((x) => x.who === "현").jealous, ["진"]);
+  assert.deepEqual(run43([...qs, "전달"]).loveAudit, b.loveAudit);
+  assert.equal(run43([...qs, "전달"], "전달").action.status, "blocked");
+  assert.equal(run43(["고백"], "전달").action.status, "blocked");
+  assert.equal(
+    run43([...qs, "거절"]).romance.find((x) => x.who === "현").state,
+    "rejected",
+  );
+});
+test("ensemble refuses duplicate or missing cast, unregistered commands and invalid rumor sources", () => {
+  for (const voices of [voices43("진", "진"), voices43("현", "윤")])
+    assert.equal(
+      plot.safeParse({
+        ...work43,
+        scenes: [{ ...work43.scenes[0], voices }, work43.scenes[1]],
+      }).success,
+      false,
+    );
+  for (const extra of [
+    { ...romance43[0], command: "미등록" },
+    { ...romance43.at(-1), command: "이동", from: "미등록" },
+  ])
+    assert.equal(
+      plot.safeParse({ ...work43, romance: [...romance43, extra] }).success,
+      false,
+    );
+});
+test("ensemble isolates solo history and mood from newcomers", () => {
+  const p = plot.parse({
+    ...work43,
+    scenes: [
+      {
+        id: "camp",
+        speaker: "진",
+        chapter: "1",
+        goal: "비밀",
+        next: [{ to: "town" }],
+      },
+      {
+        ...work43.scenes[1],
+        speaker: "진",
+        voices: voices43("진", "현", "윤"),
+      },
+    ],
+  });
+  const row = hist43("단둘만의약속");
+  row.relation.mood = "들키면안될기분";
+  row.relation.status = "비밀관계";
+  const r = direct(p, 0, [row], "@진 이제 어쩌지");
+  assert.doesNotMatch(r.prompt, /들키면안될기분|단둘만의약속/);
+  const rows = dialogue([row], r.judgeScope);
+  assert.doesNotMatch(
+    JSON.stringify(rows),
+    /들키면안될기분|단둘만의약속|비밀관계|과거 비공개 대화/,
+  );
+  assert.equal(rows[0].relation.affinity, 65);
+  assert.equal(
+    permittedSpeech("[대사|진] 응\n[대사|윤] 들었어\n[대사|현] 나도", r.scope),
+    true,
+  );
+});
+test("ensemble semantic decisions and blocked actions replay identically", () => {
+  const r = direct(
+    p43,
+    0,
+    [],
+    "진에게 마음을 고백한다",
+    2,
+    "room43",
+    hist43("").relation,
+  );
+  assert.equal(r.romance[0].state, "dating");
+  assert.deepEqual(
+    direct(p43, 0, [{ ...hist43("진에게 마음을 고백한다"), action_id: 2 }], "")
+      .romance,
+    r.romance,
+  );
+  assert.equal(run43(["고백"], "고백").action.status, "blocked");
+  assert.equal(run43(["안녕"], "진짜?").current.speaker, "윤");
+});
