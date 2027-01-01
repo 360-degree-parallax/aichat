@@ -2,7 +2,7 @@ import { scene } from "./character";
 import type { Room, Step } from "./rooms";
 
 export const direction =
-  "각 줄을 지문, 대사, 독백 중 하나로 쓴다. 지문은 일반 문장, 대사는 [대사|인물명] 내용, 독백은 [독백|인물명] 내용으로 쓴다. 마지막 두 줄은 각각 [선택] 뒤에 사용자가 다음에 할 수 있는 서로 다른 행동이나 발화를 100자 이내로 제안한다. 선택은 아직 일어나지 않았다.";
+  "\n#형식 줄별 지문/[대사|인물명] 말/[독백|인물명] 생각. 끝 두 줄 [선택] 서로 다른 유저 행동·발화 각 100자 이내★(미실행).";
 
 export function splitStory(raw: string) {
   const lines = raw.split(/\r?\n/);

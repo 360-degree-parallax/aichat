@@ -747,3 +747,43 @@ test("a secret unlocked by a beat is withheld from the pre-verdict model", () =>
   assert.match(plan.prompt, /서재/);
   assert.equal(direct(p, 0, [], "대기").scope.denied(secret37), true);
 });
+
+test("compact scene preserves false, zero, provenance and directed trust without hidden facts", () => {
+  const p = plot.parse({
+    ...story,
+    world: { ...universe, minute: 5 },
+    minds: {
+      facts: dossier.facts,
+      rules: [
+        {
+          on: { enter: "platform" },
+          do: [
+            witness37,
+            reveal37,
+            { op: "tell", from: "진", to: "현", fact: "key" },
+            { op: "tell", from: "현", to: "윤", fact: "key" },
+            { op: "bond", from: "윤", to: "진", trust: 0, affinity: 55 },
+          ],
+        },
+      ],
+    },
+  });
+  const guide = direct(p, 0, [], "");
+  const packed = JSON.parse(guide.prompt);
+  assert.deepEqual(packed["개인기억(턴,유형,내용,전달자?,원출처?)"], [
+    [0, "전언", secret37, "현", "진"],
+  ]);
+  assert.deepEqual(packed["화자→상대(이름,호감,신뢰,상태?)"], [["진", 55, 0]]);
+  assert.deepEqual(packed["행동후확정(일차,시각,장소)·임의변경✕"], [
+    1,
+    "0:05",
+    "역",
+  ]);
+  assert.deepEqual(packed["확정값(소유자,항목,값)"], [
+    ["player", "체력", 5],
+    ["player", "탑승", false],
+  ]);
+  assert.equal(packed.결말, false);
+  assert.doesNotMatch(guide.prompt, /비밀코드|손님|\[\]/);
+  assert.equal(guide.world.minute, 5);
+});

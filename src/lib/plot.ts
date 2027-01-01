@@ -253,50 +253,84 @@ export function direct(
     : [...known.values()].flatMap((v) => [...v]).filter((x) => !shared.has(x));
   const denied = mind ? guard(hidden) : undefined;
   const judgeDenied = before ? guard([...hidden, ...before.hidden]) : denied;
+  // Labels are shared across rows. Preserve field boundaries and check
+  // every string against the same disclosure policy as the full projection.
+  const bond = bonds.get(current.speaker);
   const prompt = JSON.stringify(
     {
+      화자: current.speaker,
+      문체: p.bible,
+      금지: p.avoid,
+      목표: progress?.free || progress?.ending ? undefined : current.goal,
+      "화자관계(상태,호감,신뢰)": bond
+        ? [bond.status, bond.affinity, bond.trust]
+        : undefined,
       시점: mind
-        ? "현재 화자만 대사와 독백을 쓴다. 화자에게 주어진 기억만 사용한다. 전언과 믿음을 사실로 단정하지 않고 사용자 주장은 검증되지 않은 발화로 취급한다."
+        ? "현 화자만 대사·독백. 개인기억만 사용. 믿음·전언·유저주장≠사실."
         : undefined,
-      개인기억: point?.memories,
-      비공개행동지침: point?.hints,
-      인물관계: point?.relations,
-      세계상태: visible,
+      "개인기억(턴,유형,내용,전달자?,원출처?)": point?.memories.map((m) => [
+        m.turn,
+        m.kind === "observed" ? "목격" : m.kind === "belief" ? "믿음" : "전언",
+        m.content,
+        ...(m.source
+          ? [m.source, ...(m.origin !== m.source ? [m.origin] : [])]
+          : []),
+      ]),
+      비공개연기: point?.hints,
+      "화자→상대(이름,호감,신뢰,상태?)": point?.relations.map((b) => [
+        b.to,
+        b.affinity,
+        b.trust,
+        ...(b.status ? [b.status] : []),
+      ]),
+      "행동후확정(일차,시각,장소)·임의변경✕": visible
+        ? [
+            visible.day,
+            Math.floor(visible.minute / 60) +
+              ":" +
+              String(visible.minute % 60).padStart(2, "0"),
+            visible.place,
+          ]
+        : undefined,
+      현장: visible?.actors.map((a) => a.id),
+      "확정값(소유자,항목,값)": visible?.variables.map((v) => [
+        v.owner,
+        v.id,
+        v.value,
+      ]),
       자유진행: progress?.free
-        ? "유저가 고른 행동만 반영한다. 사건·인물 개입, 시간 점프, 장면 전환, 결말을 강제하지 않는다."
+        ? "유저 선택만 반영. 사건·제삼자 개입, 시간·장면·결말 강제✕"
         : undefined,
-      이번턴연출: cues,
+      연출: cues,
       진행중: mind
         ? undefined
-        : progress?.quests.filter((q) => q.status === "active").slice(-6),
-      개인루트: mind ? undefined : progress?.routes.slice(-5),
+        : progress?.quests
+            .filter((q) => q.status === "active")
+            .slice(-6)
+            .map((q) => q.title),
+      "루트(인물,제목)": mind
+        ? undefined
+        : progress?.routes.slice(-5).map((r) => [r.actor, r.title]),
       최근사건: mind ? undefined : progress?.events.slice(-4),
-      확정엔딩: progress?.ending,
-      행동판정:
+      행동:
         action?.status === "blocked"
-          ? "실행 불가. 성공이나 부수 효과, 숨은 이유를 지어내지 않는다."
+          ? "실행 불가. 성공·효과·숨은 이유 창작✕"
           : action?.intent
             ? { 실행: action.intent, 경과분: action.minutes }
             : actions.length
-              ? "승인된 행동 없음. 대화만 이어가고 미확정 행동을 성공으로 묘사하지 않는다."
+              ? "미승인. 대화만, 성공 묘사✕"
               : undefined,
-      상태규칙: visible
-        ? "서버가 확정한 행동 후 상태다. 날짜는 일차, minute은 자정부터 분이다. 시간·위치·수치를 임의 변경하지 않는다."
-        : undefined,
-      문체: p.bible,
-      금지: p.avoid,
-
-      화자: current.speaker,
-      화자관계: bonds.get(current.speaker),
-      목표: progress?.free || progress?.ending ? undefined : current.goal,
       미회수복선: mind ? undefined : [...clues].slice(-10),
       회수: current.resolve,
       화자기억: [...facts].slice(-12),
-      결말: finalTurn,
+      결말: progress?.ending ?? finalTurn,
     },
-    denied
-      ? (_, v) => (typeof v === "string" && denied(v) ? "[비공개]" : v)
-      : undefined,
+    (_, v) =>
+      Array.isArray(v) && !v.length
+        ? undefined
+        : typeof v === "string" && denied?.(v)
+          ? "[비공개]"
+          : v,
   );
   return {
     scope: mind ? { speakers, speaker: current.speaker, denied } : undefined,
