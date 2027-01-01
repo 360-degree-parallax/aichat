@@ -1,3 +1,5 @@
+import { direct, acceptable, routeModel, type Plot } from "../../../lib/plot";
+import { vertexPricing } from "../../../lib/vertex";
 import { acquire, complete, Overload } from "../../../lib/traffic";
 import { vertexModel } from "../../../lib/vertex";
 import { protectedRoute } from "../../../lib/security";
@@ -73,10 +75,24 @@ async function handleGET(req: Request) {
     const r = await room(tx, user, id ?? undefined);
     if (!r) return status(404);
     const rows = await path(tx, r);
-    const pricing = quote(rows, selected.data, live(), r.summary_every);
+    let progress;
+    if (r.opening?.tier) {
+      const [frozen] = await tx.execute(
+        sql`select prompt::jsonb->'plot' as plan from chat_secrets where chat_id=${r.id}`,
+      );
+      const scene = direct(frozen.plan as Plot, r.opening.start, rows, "");
+      progress = { ended: scene.ended };
+    }
+    const pricing = quote(
+      rows,
+      selected.data,
+      live(),
+      r.summary_every,
+      r.opening?.tier,
+    );
     if (params.get("quote") === "1")
       return Response.json(
-        { ...pricing, trial, head: r.head },
+        { ...pricing, trial, head: r.head, progress },
         { headers: { "Cache-Control": "no-store" } },
       );
     const turns = await tx.execute(
@@ -85,10 +101,16 @@ async function handleGET(req: Request) {
     return Response.json(
       {
         ...pricing,
+        progress,
         trial,
         regeneratePrice: rows.length
-          ? quote(rows.slice(0, -1), selected.data, live(), r.summary_every)
-              .turnPrice
+          ? quote(
+              rows.slice(0, -1),
+              selected.data,
+              live(),
+              r.summary_every,
+              r.opening?.tier,
+            ).turnPrice
           : null,
         room: r,
         ...(r.story ? { reader: readStory(r, rows, mode.data) } : {}),
@@ -127,13 +149,13 @@ async function handlePOST(req: Request) {
   const parsed = input.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
   const { requestId, chatId, expectedHead, regenerate } = parsed.data;
-  const selected =
+  const requested =
     parsed.data.model ??
     (live() && !verified(profile) ? "claude-haiku-5-5" : defaultModel());
-  const model = live() ? selected : "mock";
+
   if (live() && parsed.data.expectedPrice === undefined) return status(400);
   const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!model || (live() && !apiKey)) return status(503);
+  if (live() && !apiKey) return status(503);
   const db = database();
   const job = await db.transaction(async (tx) => {
     await lock(tx, user);
@@ -158,6 +180,34 @@ async function handlePOST(req: Request) {
           ? rows.pop()?.question
           : parsed.data.text;
     if (!text) return status(409);
+    const [secret] =
+      r.opening || r.character_id
+        ? await tx.execute<import("../../../lib/context").PrivateContext>(
+            sql`select prompt,lorebook,events,cast_data from chat_secrets where chat_id=${r.id}`,
+          )
+        : [];
+    const tier = r.opening?.tier;
+    let scenePlan: ReturnType<typeof direct> | undefined;
+    let blocked: string[] = [];
+    if (tier && r.opening) {
+      if (!secret || parsed.data.model) return status(400);
+      const { plot, ...base } = JSON.parse(secret.prompt) as { plot: Plot };
+      scenePlan = direct(plot, r.opening.start, rows, text);
+      if (scenePlan.ended)
+        return Response.json({ error: "ended" }, { status: 409 });
+      secret.prompt = JSON.stringify(base);
+      blocked = [...plot.avoid, ...scenePlan.hidden];
+    }
+    const selected =
+      tier && scenePlan
+        ? routeModel(
+            tier,
+            scenePlan.current.important,
+            !verified(profile),
+            !!vertexPricing("gemini-3.8-flash"),
+          )
+        : requested;
+    const model = live() ? selected : "mock";
     const parent = rows.at(-1)?.request_id ?? null;
     await tx.execute(
       sql`update chat_turns set status='aborted' where chat_id=${r.id} and status='pending' and created_at<=now()-interval '2 minutes'`,
@@ -171,7 +221,13 @@ async function handlePOST(req: Request) {
     )
       return status(409);
     const account = await wallet(tx, user, verified(profile));
-    const price = quote(rows, selected, live(), r.summary_every).turnPrice;
+    const price = quote(
+      rows,
+      selected,
+      live(),
+      r.summary_every,
+      r.opening?.tier,
+    ).turnPrice;
     if (
       parsed.data.expectedPrice !== undefined &&
       parsed.data.expectedPrice !== price
@@ -220,16 +276,20 @@ async function handlePOST(req: Request) {
     await tx.execute(
       sql`insert into chat_turns(owner_id,summary_every,chat_id,request_id,parent_id,question,model) values(${user},${r.summary_every},${r.id},${requestId},${parent},${text},${model})`,
     );
-    const [secret] =
-      r.opening || r.character_id
-        ? await tx.execute<import("../../../lib/context").PrivateContext>(
-            sql`select prompt,lorebook,events,cast_data from chat_secrets where chat_id=${r.id}`,
-          )
-        : [];
-    return { r, rows, text, secret, price };
+    return {
+      r,
+      rows,
+      text,
+      secret,
+      price,
+      selected,
+      model,
+      scenePlan,
+      blocked,
+    };
   });
   if (job instanceof Response) return job;
-  const { r, rows, text } = job;
+  const { r, rows, text, model, selected, scenePlan } = job;
 
   let choices: string[] = [];
   const abort = new AbortController();
@@ -241,27 +301,44 @@ async function handlePOST(req: Request) {
   const { version, rules } = await activePrompts();
   const usage: Record<string, unknown> = {
     promptVersion: version,
+    tier: r.opening?.tier,
+    authored: !!scenePlan?.passage,
     trial: live() && !verified(profile),
   };
   let chatStarted = false;
+  let retryId: string | undefined;
+  const retryUsage: Record<string, unknown> = {};
   let relationSlot: string | undefined, chatSlot: string | undefined;
   async function permit(
     stage: "chat" | "relationship",
     m: string,
     n: number,
     out: number,
+    attempt = requestId,
   ) {
     const ticket = await acquire(m, n + 1024 + out, signal);
     try {
       signal.throwIfAborted();
-      await authorize(user, requestId, stage, m, n, out);
+      await authorize(user, attempt, stage, m, n, out);
       return ticket;
     } catch (err) {
       await complete(ticket, "unused");
       throw err;
     }
   }
-  let prepared: Awaited<ReturnType<typeof context>> | undefined;
+  let prepared:
+    | Awaited<ReturnType<typeof context>>
+    | {
+        data: {
+          relationship: ReturnType<typeof current>;
+          lore: never[];
+          facts: never[];
+        };
+        system: never[];
+        messages: never[];
+        metrics: { tokens: number };
+      }
+    | undefined;
   try {
     const lead = job.secret?.cast_data[0];
     const decision = await judge(
@@ -280,18 +357,26 @@ async function handlePOST(req: Request) {
     );
     relationSlot = undefined;
     usage.judgment = decision.log;
-    prepared = await context(
-      r,
-      rows,
-      text,
-      decision.relationship,
-      signal,
-      job.secret,
-      selected,
-      [rules.chat, r.story ? rules.story : ""].filter(Boolean).join("\n"),
-    );
+    prepared = scenePlan?.passage
+      ? {
+          data: { relationship: decision.relationship, lore: [], facts: [] },
+          system: [],
+          messages: [],
+          metrics: { tokens: 0 },
+        }
+      : await context(
+          r,
+          rows,
+          text,
+          decision.relationship,
+          signal,
+          job.secret,
+          selected,
+          [rules.chat, r.story ? rules.story : ""].filter(Boolean).join("\n"),
+          scenePlan?.prompt,
+        );
     usage.prompt = prepared.metrics;
-    if (live())
+    if (live() && !scenePlan?.passage)
       chatSlot = await permit(
         "chat",
         selected,
@@ -326,6 +411,17 @@ async function handlePOST(req: Request) {
           r.id,
           decision.usage !== undefined,
         );
+      if (retryId)
+        await recordCost(
+          tx,
+          user,
+          retryId,
+          "chat",
+          model,
+          retryUsage,
+          r.id,
+          state === "complete",
+        );
       if (chatStarted)
         await recordCost(
           tx,
@@ -355,6 +451,10 @@ async function handlePOST(req: Request) {
  active_lore=${JSON.stringify(state === "complete" ? (r.opening ? [] : (prepared?.data.lore.map((e) => e.key) ?? [])) : [])}::jsonb,usage=${JSON.stringify(usage)}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
       );
       if (!current || !done.length) state = "aborted";
+      if (live() && scenePlan?.passage && state === "complete")
+        await tx.execute(
+          sql`insert into ai_spend(owner_id,request_id,stage,model,response_model,fx,reserved,actual,success,finished_at) values(${user},${requestId},'chat','authored',${model},1,1,0,true,now())`,
+        );
       const settled = await settle(tx, user, requestId, state, usage);
       if (!settled && state === "complete") throw Error("Missing reservation");
       if (state !== "complete") return false;
@@ -397,53 +497,110 @@ async function handlePOST(req: Request) {
       void (async () => {
         try {
           let failed = false;
-          chatStarted = live();
-          const chunks = chatStarted
-            ? streamText({
-                model: model.startsWith("gemini-")
-                  ? vertexModel(model)
-                  : createAnthropic({ apiKey })(model),
-                system: model.startsWith("gemini-")
-                  ? system.map((m) => m.content).join("\n\n")
-                  : system,
-                messages: prompt,
-                maxOutputTokens: outputLimit(),
-                maxRetries: 0,
-                abortSignal: signal,
-                onError: () => {
-                  failed = true;
-                },
-                onFinish: (event) => {
-                  Object.assign(usage, event.usage, {
-                    cacheRead:
-                      event.usage.inputTokenDetails?.cacheReadTokens ?? 0,
-                    cacheWrite:
-                      event.usage.inputTokenDetails?.cacheWriteTokens ?? 0,
-                  });
-                },
-              }).textStream
-            : r.story
-              ? [
-                  "바람이 창문을 흔들었다.\n[대사|" +
-                    r.character_card.split("\n")[0] +
-                    "] 조금 더 이야기할까요?\n[독백|" +
-                    r.character_card.split("\n")[0] +
-                    "] 시간이 멈추면 좋을 텐데.\n[선택] 이야기를 계속한다.\n[선택] 창문을 연다.",
-                ]
-              : mock(text, [...data.lore.map((e) => e.content), ...data.facts]);
+          chatStarted = live() && !scenePlan?.passage;
+          const generate = (retry: boolean) =>
+            chatStarted
+              ? streamText({
+                  model: model.startsWith("gemini-")
+                    ? vertexModel(model)
+                    : createAnthropic({ apiKey })(model),
+                  system: model.startsWith("gemini-")
+                    ? system.map((m) => m.content).join("\n\n")
+                    : system,
+                  messages: retry
+                    ? [
+                        ...prompt,
+                        {
+                          role: "user" as const,
+                          content:
+                            "같은 장면을 반복 없이 새로운 문장으로 작성한다. 비공개 정보와 금지 표현을 사용하지 않는다.",
+                        },
+                      ]
+                    : prompt,
+                  maxOutputTokens: outputLimit(),
+                  maxRetries: 0,
+                  abortSignal: signal,
+                  onError: () => {
+                    failed = true;
+                  },
+                  onFinish: (event) => {
+                    Object.assign(retry ? retryUsage : usage, event.usage, {
+                      cacheRead:
+                        event.usage.inputTokenDetails?.cacheReadTokens ?? 0,
+                      cacheWrite:
+                        event.usage.inputTokenDetails?.cacheWriteTokens ?? 0,
+                    });
+                  },
+                }).textStream
+              : scenePlan?.passage
+                ? [scenePlan.passage]
+                : r.story
+                  ? [
+                      "바람이 창문을 흔들었다.\n[대사|" +
+                        r.character_card.split("\n")[0] +
+                        "] 조금 더 이야기할까요?\n[독백|" +
+                        r.character_card.split("\n")[0] +
+                        "] 시간이 멈추면 좋을 텐데.\n[선택] 이야기를 계속한다.\n[선택] 창문을 연다.",
+                    ]
+                  : mock(text, [
+                      ...data.lore.map((e) => e.content),
+                      ...data.facts,
+                    ]);
           let answer = "";
-          for await (const chunk of chunks) {
+          for await (const chunk of generate(false)) {
             signal.throwIfAborted();
             answer += chunk;
-            controller.enqueue(new TextEncoder().encode(chunk));
+            if (!scenePlan) controller.enqueue(new TextEncoder().encode(chunk));
           }
           signal.throwIfAborted();
           if (failed || !answer.trim()) throw Error();
           await complete(chatSlot, "ok");
           chatSlot = undefined;
+          if (
+            scenePlan &&
+            !acceptable(answer, rows.at(-1)?.answer, job.blocked)
+          ) {
+            const fallback = scenePlan.current.fallback;
+            if (
+              fallback &&
+              acceptable(fallback, rows.at(-1)?.answer, job.blocked)
+            )
+              answer = fallback;
+            else if (chatStarted) {
+              const attempt = crypto.randomUUID();
+              chatSlot = await permit(
+                "chat",
+                selected,
+                prepared!.metrics.tokens + 256,
+                outputLimit(),
+                attempt,
+              );
+              retryId = attempt;
+              answer = "";
+              for await (const chunk of generate(true)) {
+                signal.throwIfAborted();
+                answer += chunk;
+              }
+              signal.throwIfAborted();
+              if (failed || !answer.trim()) throw Error("retry failed");
+              await complete(chatSlot, "ok");
+              chatSlot = undefined;
+              if (!acceptable(answer, rows.at(-1)?.answer, job.blocked))
+                throw Error("quality");
+            } else throw Error("quality");
+            usage.repaired = true;
+          }
           if (r.story) ({ answer, choices } = splitStory(answer));
+          if (scenePlan?.current.ending) choices = [];
+
           saved = await finish("complete", answer);
           if (!saved) throw Error();
+          if (scenePlan)
+            controller.enqueue(
+              new TextEncoder().encode(
+                [answer, ...choices.map((c) => "[선택] " + c)].join("\n"),
+              ),
+            );
           controller.close();
         } catch {
           await complete(

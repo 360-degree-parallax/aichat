@@ -1,3 +1,4 @@
+import { plot } from "./plot";
 import { creative, prose, usage, lengthOf } from "./budget";
 import { lorebook, entry } from "./character";
 import { z } from "zod";
@@ -26,6 +27,7 @@ export const draft = z
       .max(10)
       .default([])
       .transform((tags) => [...new Set(tags)]),
+    plot: plot.optional(),
     ...creative,
     lorebook: lorebook.default([]),
     events: z
@@ -50,6 +52,18 @@ export const draft = z
 export type Draft = z.infer<typeof draft>;
 export function problems(d: Draft) {
   const errors: string[] = [];
+  const names = new Set(d.cast.map((c) => c.name));
+  if (
+    d.plot &&
+    (d.plot.starts.length !== d.starts.length ||
+      d.plot.scenes.some(
+        (s) =>
+          !names.has(s.speaker) ||
+          s.bonds.some((b) => !names.has(b.who)) ||
+          s.memories.some((m) => !names.has(m.who)),
+      ))
+  )
+    errors.push("plot");
   if (
     !d.world &&
     !d.cast[0]?.description &&

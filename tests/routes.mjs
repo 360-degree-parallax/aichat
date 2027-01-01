@@ -5,6 +5,7 @@ const routes = {
   safety: "GET POST",
   admin: "GET PATCH",
   "admin/operations": "GET PATCH",
+  "admin/simulate": "POST",
   "admin/settings": "GET POST",
   featured: "GET",
   assets: "GET POST PATCH DELETE",

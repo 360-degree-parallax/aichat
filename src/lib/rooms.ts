@@ -8,6 +8,7 @@ import type { Relation, Rule, Lore, Visuals } from "./character";
 export type Room = {
   summary_every: number;
   opening: {
+    tier?: import("./plot").Tier;
     workId: string;
     version: number;
     preview: boolean;

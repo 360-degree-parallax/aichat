@@ -33,6 +33,7 @@ async function handleGET(req: Request) {
       selected.data,
       undefined,
       r.summary_every,
+      r.opening?.tier,
     );
     const balance = await wallet(tx, user, verified(account));
     const ledger = await tx.execute(

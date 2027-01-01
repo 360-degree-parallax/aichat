@@ -1,3 +1,19 @@
+import { registerHooks } from "node:module";
+async function importStudio() {
+  registerHooks({
+    resolve(s, c, next) {
+      return next(
+        s.startsWith("./") &&
+          c.parentURL?.includes("/src/lib/") &&
+          !s.endsWith(".ts")
+          ? s + ".ts"
+          : s,
+        c,
+      );
+    },
+  });
+  return import("../src/lib/studio.ts");
+}
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -13,7 +29,9 @@ assert.ok(
     !url.search,
 );
 const db = postgres(url.href, { max: 1 });
-const paid = process.argv.includes("--metered");
+const original = process.argv.includes("--original");
+const creator = crypto.randomUUID();
+const paid = original || process.argv.includes("--metered");
 const authUrl = "http://127.0.0.1:55433";
 let id = crypto.randomUUID();
 const gotrue = process.argv.includes("--gotrue");
@@ -94,6 +112,8 @@ try {
       env: {
         PATH: process.env.PATH,
         DATABASE_URL: url.href,
+        ORIGINALS_OWNER_ID: creator,
+        ORIGINALS_ONLY: "true",
         CHAT_MODE: paid ? "claude" : "mock",
         ANTHROPIC_MODEL: "claude-haiku-5-5",
         ANTHROPIC_API_KEY: "fixture",
@@ -179,15 +199,60 @@ try {
       assert.equal((await api("payments", confirm)).state, "paid");
     assert.equal((await api("wallet")).available, initial + 5000);
   }
-  const { id: chatId } = await api("chats", {
-    title: "E2E",
-    character: "윤슬",
-    summaryEvery: 5,
-  });
+  let play;
+  if (original) {
+    const { draft } = await importStudio();
+    const work = draft.parse({
+      title: "서울역",
+      world: "역",
+      starts: [{ title: "시작", scene: "밤" }],
+      cast: [{ name: "윤슬", description: "역무원" }],
+      plot: {
+        bible: "간결하게",
+        starts: ["a"],
+        scenes: [
+          {
+            id: "a",
+            chapter: "1",
+            speaker: "윤슬",
+            goal: "탑승",
+            passage: "서울역의 밤",
+            next: [{ after: 4, to: "b" }],
+          },
+          {
+            id: "b",
+            chapter: "2",
+            speaker: "윤슬",
+            goal: "도착",
+            passage: "서울역의 새벽",
+            ending: true,
+          },
+        ],
+      },
+    });
+    await db`insert into auth.users(id) values(${creator})`;
+    await db`insert into admin_access(id,control) values(${creator},true)`;
+    const [w] =
+      await db`insert into works(owner_id,draft,published) values(${creator},${db.json(work)},1) returning id`;
+    await db`insert into editions(work_id,version,content,summary) values(${w.id},1,${db.json(work)},'QA')`;
+    play = await api("works/play", {
+      id: w.id,
+      version: 1,
+      summaryEvery: 5,
+      tier: "standard",
+    });
+  }
+  const { id: chatId } =
+    play ??
+    (await api("chats", {
+      title: "E2E",
+      character: "윤슬",
+      summaryEvery: 5,
+    }));
   for (let i = 1; i <= 5; i++) {
     const r = await request("chat", {
       chatId,
-      expectedPrice: paid ? 9 + i : 0,
+      expectedPrice: original ? 35 + (i - 1) * 2 : paid ? 9 + i : 0,
       requestId: crypto.randomUUID(),
       text: "서울역 " + i,
     });
@@ -202,14 +267,20 @@ try {
   assert.equal(history.turns.length, 5);
   assert.equal(history.memory[0]?.toTurn, 5);
   if (paid) {
-    assert.equal(history.turnPrice, 10);
+    assert.equal(history.turnPrice, original ? 35 : 10);
+    if (original) {
+      assert.equal(history.progress.ended, true);
+      const [row] =
+        await db`select count(*)::int n from ai_spend where owner_id=${id} and model='authored' and actual=0`;
+      assert.equal(row.n, 2);
+    }
     const wallet = await api("wallet");
-    assert.equal(wallet.available, initial - 60);
+    assert.equal(wallet.available, initial - (original ? 195 : 60));
     assert.equal(wallet.held, 0);
     const calls =
       await db`select stage,count(*)::int n from ai_spend where owner_id=${id} and success and actual>0 and token_counts is not null group by stage`;
     assert.deepEqual(Object.fromEntries(calls.map((x) => [x.stage, x.n])), {
-      chat: 5,
+      chat: original ? 4 : 5,
       relationship: 5,
       summary: 1,
     });
@@ -233,9 +304,11 @@ try {
     for (const [key, value] of Object.entries(row))
       assert.equal(Number(value), 0, key);
   console.log(
-    paid
-      ? "PASS metered fixtures: 5 streamed turns, 5 judgments, summary, 60 credits, reset and integrity"
-      : "PASS local fixtures: signup, consent, +5000, 5 free turns, summary, -5000, duplicate confirm/refund, integrity",
+    original
+      ? "PASS original: two authored turns, three generated turns, one retry, five charges, 195 credits, summary and reset"
+      : paid
+        ? "PASS metered fixtures: 5 streamed turns, 5 judgments, summary, 60 credits, reset and integrity"
+        : "PASS local fixtures: signup, consent, +5000, 5 free turns, summary, -5000, duplicate confirm/refund, integrity",
   );
 } finally {
   web?.kill();

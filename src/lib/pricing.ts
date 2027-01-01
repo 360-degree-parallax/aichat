@@ -1,3 +1,4 @@
+import { modes, type Tier } from "./plot";
 import { z } from "zod";
 import { cover, plan } from "./hierarchy";
 import type { Step } from "./rooms";
@@ -29,9 +30,24 @@ export function quote(
   model: Model = defaultModel(),
   paid = process.env.CHAT_MODE === "claude",
   interval = rows.at(-1)?.summary_every ?? 10,
+  tier?: Tier,
 ) {
   const end = cover(rows).at(-1)?.end ?? 0;
   const ungrouped = rows.length - end;
+  if (tier) {
+    const { base, step } = modes[tier];
+    const cap = base + step * (interval - 1),
+      listPrice = Math.min(cap, base + step * ungrouped);
+    const price = paid ? listPrice : 0;
+    return {
+      tier,
+      model: tier,
+      turnPrice: price,
+      prices: [{ id: tier, name: tier, base, step, cap, listPrice, price }],
+      unsummarizedTurns: ungrouped,
+      summaryPending: plan(rows)[0].some((b) => b.end >= end),
+    };
+  }
   const prices = [...claude.options, ...vertexIds].flatMap((id) => {
     const config =
       id in rates ? rates[id as keyof typeof rates] : vertexPricing(id);

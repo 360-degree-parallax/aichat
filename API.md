@@ -202,3 +202,7 @@ available은 balance에서 held를 제외한 값이다. 비용 집계의 known_n
 ## 26차 관리자 집계
 
 GET /api/admin/operations의 analytics 권한 응답에 sampledAt과 economics를 추가했다. economics는 response_model별 turns, paid, legacy, running, unknown(진행 포함), turn_cost, turn_margin, margin_pct를 제공한다. models는 호출 모델·단계별 measured, hits, input_total, output_total, cache_read, cache_write, call_hit_pct, token_hit_pct를 포함한다. PostgreSQL numeric과 bigint는 문자열로 반환될 수 있다. null은 미상 또는 분모 없음이다. ADMIN.md에 집계 기준을 정리했다.
+
+## 31차 자체 제작 작품
+
+[ORIGINALS.md](ORIGINALS.md)에 작성자 권한, 작품 상세·플레이·시뮬레이션과 모드 가격 규약을 정리했다.

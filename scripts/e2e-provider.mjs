@@ -50,7 +50,12 @@ globalThis.fetch = async (resource, init) => {
       {
         type: "content_block_delta",
         index: 0,
-        delta: { type: "text_delta", text: "서울역에서 만나요" },
+        delta: {
+          type: "text_delta",
+          text: JSON.stringify(req.messages.at(-1)).includes("새로운 문장")
+            ? "서울역으로 가요"
+            : "서울역에서 만나요",
+        },
       },
       { type: "content_block_stop", index: 0 },
       {

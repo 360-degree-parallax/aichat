@@ -272,3 +272,22 @@ test("live access, trial upgrade, budget holds and emergency pause", async (t) =
     (e) => e === rollback,
   );
 });
+
+test("original tiers charge by persisted summary boundaries independent of routed model", () => {
+  const rows = Array.from({ length: 5 }, () => ({
+    summary_every: 5,
+    levels: {},
+  }));
+  for (const [tier, base, step] of [
+    ["light", 20, 1],
+    ["standard", 35, 2],
+    ["cinematic", 70, 4],
+  ]) {
+    const price = (r, m) => quote(r, m, true, 5, tier).turnPrice;
+    assert.equal(price([], "claude-haiku-5-5"), base);
+    assert.equal(price(rows, "claude-sonnet-5-5"), base + 4 * step);
+    rows[4].levels[1] = { summary: "done", facts: [] };
+    assert.equal(price(rows, "claude-sonnet-5-5"), base);
+    delete rows[4].levels[1];
+  }
+});

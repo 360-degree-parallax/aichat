@@ -46,6 +46,7 @@ async function handlePATCH(req: Request) {
     await lock(tx, user);
     const r = await room(tx, user, chatId);
     if (!r) return status(404);
+    if (r.opening?.tier) return status(403);
     if (r.head !== expectedHead) return status(409);
     // A shared ancestor must remain immutable for every existing descendant.
     const busy =

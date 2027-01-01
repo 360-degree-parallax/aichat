@@ -96,6 +96,11 @@ try {
 } catch {
   check("Claude model IDs and rates", false);
 }
+check(
+  "originals owner",
+  e.ORIGINALS_ONLY !== "false" &&
+    z.uuid().safeParse(e.ORIGINALS_OWNER_ID).success,
+);
 check("admin MFA", e.ADMIN_MFA === "required");
 check(
   "trusted ingress",
@@ -155,6 +160,11 @@ if (tls) {
     const [admins] =
       await db`select not exists(select from (select id from admin_access union select id from moderators) a where not exists(select from auth.mfa_factors f where f.user_id=a.id and f.status='verified' and f.factor_type='totp')) enrolled`;
     check("admin enrollment", admins.enrolled);
+    if (z.uuid().safeParse(e.ORIGINALS_OWNER_ID).success) {
+      const grants =
+        await db`select 1 from admin_access where id=${e.ORIGINALS_OWNER_ID} and control`;
+      check("originals control", grants.length === 1);
+    }
   } catch {
     check("database inspection", false);
   } finally {
