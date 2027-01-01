@@ -372,3 +372,7 @@ returning end_id;
 ## 29차 트래픽 보호
 
 [운영 설정과 복구 절차](TRAFFIC.md)를 확인하고 29차 마이그레이션 적용 후 앱, 워커 및 `npm run monitor`를 함께 운영한다. 매출이 없는 달의 기본 AI 예산은 5만원이다.
+
+## 30차 출시 검증
+
+[환경별 E2E와 배포 점검표](RELEASE30.md). `npm run e2e:local`로 격리 DB의 결제 흐름을, `npm run e2e:local -- --metered`로 모의 유료 경로를 검사한다. 실제 외부 공급자 호출은 별도 스테이징에서 수행한다.

@@ -1,0 +1,100 @@
+// Only preloaded in the isolated Next process. Never forward payment requests.
+const local = globalThis.fetch;
+globalThis.fetch = async (resource, init) => {
+  const url = new URL(resource instanceof Request ? resource.url : resource);
+  if (url.origin === "http://127.0.0.1:55433") return local(resource, init);
+  if (
+    url.hostname === "api.anthropic.com" &&
+    process.env.ANTHROPIC_API_KEY === "fixture"
+  ) {
+    const req = JSON.parse(init.body);
+    const usage = {
+      input_tokens: 100,
+      output_tokens: 15,
+      cache_creation_input_tokens: 0,
+      cache_read_input_tokens: 0,
+    };
+    const msg = {
+      id: "msg_fixture",
+      role: "assistant",
+      type: "message",
+      model: req.model,
+      usage,
+      stop_reason: null,
+      stop_sequence: null,
+      content: [],
+    };
+    if (!req.stream) {
+      const input =
+        req.max_tokens === 512
+          ? { affinity: 1, trust: 0, mood: null, status: null }
+          : { summary: "서울역에서 만났다", facts: ["서울역"] };
+      const tool = req.tools?.[0];
+      return Response.json({
+        ...msg,
+        stop_reason: tool ? "tool_use" : "end_turn",
+        content: [
+          tool
+            ? { type: "tool_use", id: "toolu_fixture", name: tool.name, input }
+            : { type: "text", text: JSON.stringify(input) },
+        ],
+      });
+    }
+    const events = [
+      { type: "message_start", message: msg },
+      {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "text", text: "" },
+      },
+      {
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "text_delta", text: "서울역에서 만나요" },
+      },
+      { type: "content_block_stop", index: 0 },
+      {
+        type: "message_delta",
+        delta: { stop_reason: "end_turn", stop_sequence: null },
+        usage: { output_tokens: 15 },
+      },
+      { type: "message_stop" },
+    ];
+    return new Response(
+      events
+        .map(
+          (e) => "event: " + e.type + "\ndata: " + JSON.stringify(e) + "\n\n",
+        )
+        .join(""),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+  }
+  if (
+    url.origin !== "https://api.tosspayments.com" ||
+    process.env.TOSS_SECRET_KEY !== "test_sk_fixture"
+  )
+    throw Error("unexpected E2E provider");
+  const cancel = url.pathname.endsWith("/cancel");
+  const id = cancel
+    ? url.pathname.split("/").at(-2).slice(8)
+    : JSON.parse(init.body).orderId;
+  if (
+    init.headers["Idempotency-Key"] !==
+    (cancel ? "refund-" : "confirm-") + id
+  )
+    throw Error("invalid idempotency key");
+  const now = new Date().toISOString();
+  return Response.json({
+    orderId: id,
+    paymentKey: "fixture_" + id,
+    totalAmount: 5000,
+    currency: "KRW",
+    balanceAmount: cancel ? 0 : 5000,
+    status: cancel ? "CANCELED" : "DONE",
+    approvedAt: now,
+    vat: 455,
+    cancels: cancel
+      ? [{ cancelAmount: 5000, canceledAt: now, cancelStatus: "DONE" }]
+      : null,
+  });
+};
