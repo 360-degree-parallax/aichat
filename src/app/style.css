@@ -239,6 +239,14 @@ textarea {
 .mood-over::after {
   rotate: 180deg;
 }
+.mood-log[data-looking="true"] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 44px calc(100% - 44px),
+    transparent
+  );
+}
 .mood-line {
   font-family: "Noto Serif KR Variable", serif;
   font-size: 15px;
@@ -334,6 +342,37 @@ textarea {
       color-mix(in srgb, var(--violet) 19%, #0c0a0f)
     );
   background-blend-mode: soft-light, normal, normal, normal;
+}
+/* Passing lines dissolve under the picture. */
+.mood-log {
+  mask-image: linear-gradient(to bottom, transparent, #000 44px);
+}
+.mood-line {
+  transition: opacity 0.45s;
+}
+.mood-next {
+  width: 9px;
+  height: 9px;
+  border: solid var(--high);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mood-stage {
+    transition: height 0.4s ease-out;
+  }
+  .mood-line {
+    animation: mood-ink 0.45s ease-out;
+  }
+  .mood-next {
+    animation: mood-next 1.3s ease-in-out infinite;
+  }
+}
+@keyframes mood-next {
+  50% {
+    opacity: 0.3;
+    translate: 0 4px;
+  }
 }
 .mood-cut {
   mask-image: linear-gradient(to bottom, #000 70%, transparent);
@@ -494,10 +533,6 @@ textarea {
   }
   .mood-plate::after {
     animation: mood-sweep 5s ease-in-out infinite;
-  }
-  .mood-ink > * {
-    animation: mood-ink 0.5s ease-out both;
-    animation-delay: calc(var(--i, 0) * 90ms);
   }
 }
 @keyframes mood-drift {

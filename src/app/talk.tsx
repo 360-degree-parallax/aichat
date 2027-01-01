@@ -1,6 +1,8 @@
 "use client";
 import {
+  memo,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -455,6 +457,8 @@ export type Common = {
   onStop: () => void;
   onExit?: () => void;
   exitLabel?: string;
+  // The reader has scrolled up to earlier lines, or come back.
+  onLook?: (looking: boolean) => void;
   // Controls at the end of the title row.
   tools?: ReactNode;
   empty?: string;
@@ -796,12 +800,12 @@ type Leaf = {
   sounds: Sound[];
   music?: Sound | null;
 };
-const weigh = (l: Leaf) => l.lines.reduce((n, f) => n + f.text.length + 26, 0);
-// A few lines to a page, and a new page whenever the picture changes.
-export function split(frames: Shown[], answer: boolean) {
+// One line to a step. Pictures, effects and sounds come with the line after them.
+export function split(frames: Shown[]) {
   const list: Leaf[] = [];
   let scene: Scene = { cg: null, back: null, face: null };
   let spot = rest;
+  let song: Sound | null | undefined;
   const motions: Record<string, Motion> = {};
   for (const [i, f] of frames.entries()) {
     const was = scene;
@@ -820,9 +824,8 @@ export function split(frames: Shown[], answer: boolean) {
     if (
       !now ||
       now.turn !== f.turn ||
-      (moved && (now.lines.length || (f.media && now.scene.cg))) ||
-      ((f.effects || f.sounds) && now.lines.length) ||
-      (now.lines.length && weigh(now) + f.text.length > 190)
+      now.lines.length ||
+      (moved && f.media && now.scene.cg)
     )
       list.push(
         (now = {
@@ -853,25 +856,12 @@ export function split(frames: Shown[], answer: boolean) {
         spot = e.to;
       } else now.effects.push(e);
     now.sounds.push(...(f.sounds ?? []));
-    if (f.music !== undefined) now.music = f.music;
+    // A line that says nothing about music leaves the song playing.
+    if (f.music !== undefined) song = f.music;
+    now.music = song;
     now.to = i;
     now.scene = scene;
     if (!f.media) now.lines.push(f);
-  }
-  // The choices need room under the last words.
-  const end = list.at(-1);
-  if (answer && end && end.lines.length > 1 && weigh(end) > 60) {
-    list.push({
-      ...end,
-      from: end.to,
-      lines: end.lines.splice(-1),
-      spot,
-      first: false,
-      move: null,
-      effects: [],
-      sounds: [],
-    });
-    end.to--;
   }
   return list;
 }
@@ -921,7 +911,9 @@ function useCues(
   useEffect(() => {
     const { leaf, loud, still } = latest.current;
     if (!leaf) return;
-    if (opened.current && opened.current !== at) play("turn", loud);
+    // A new picture turns like a page. Plain lines pass in silence.
+    if (opened.current && opened.current !== at && leaf.first)
+      play("turn", loud);
     opened.current = at;
     for (const s of leaf.sounds) play(s, loud);
     if (still || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -957,10 +949,12 @@ function Scenery({
   leaf,
   gains,
   still,
+  small,
 }: {
   leaf: Leaf;
   gains: Gain[];
   still: boolean;
+  small: boolean;
 }) {
   const { scene } = leaf;
   const face = scene.cg ? null : scene.face;
@@ -968,7 +962,10 @@ function Scenery({
   const url = useImage(id);
   return (
     // It gives way when the choices need the room.
-    <div className="relative -mt-[64px] min-h-[36%] flex-[0_1_54%]">
+    <div
+      className="mood-stage relative shrink-0"
+      style={{ height: small ? "36%" : "54%" }}
+    >
       {url && (
         <div
           key={id}
@@ -993,15 +990,55 @@ function Scenery({
     </div>
   );
 }
-// The talk is a small book: a picture on top, a few lines under it, turned by a tap.
+const said = (f: Shown) =>
+  f.kind === "player"
+    ? "— " + f.text
+    : f.kind === "dialogue"
+      ? "“" + f.text.replace(/^["“]|["”]$/g, "") + "”"
+      : f.text;
+// The newest line is bright. The ones before it sink back as they rise.
+const faded = [1, 0.5, 0.3, 0.19, 0.12];
+const Line = memo(function Line({
+  f,
+  i,
+  named,
+  opacity,
+}: {
+  f: Shown;
+  i: number;
+  named: boolean;
+  opacity: number;
+}) {
+  return (
+    <p
+      data-line={i}
+      style={{ opacity }}
+      className={
+        "mood-line " +
+        (f.kind === "player"
+          ? "text-[var(--high)]"
+          : f.kind === "monologue"
+            ? "italic"
+            : "")
+      }
+    >
+      {named && (
+        <span className="block font-[family-name:var(--hand)] text-[15px] leading-[1.7] text-[var(--high)]">
+          {f.speaker}
+        </span>
+      )}
+      {said(f)}
+    </p>
+  );
+});
+// The talk: a picture on top and the story under it, one line for each tap.
+// Earlier lines rise and fade, and come back when the reader scrolls up.
 export function Book(p: Common) {
-  const { setAt } = p;
+  const { setAt, onLook } = p;
   const answer = !p.busy;
-  const list = useMemo(() => split(p.frames, answer), [p.frames, answer]);
+  const list = useMemo(() => split(p.frames), [p.frames]);
   const [own, setOwn] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
-  const from = useRef<number | null>(null);
-  const swiped = useRef(false);
   const last = Math.max(0, list.length - 1);
   const now = Math.max(
     0,
@@ -1009,6 +1046,7 @@ export function Book(p: Common) {
   );
   const leaf = list[now];
   const end = now === last;
+  const asking = end && answer && !p.finish && !!leaf;
   // The next picture is fetched early, so it turns together with its words.
   const next = list[now + 1];
   useImage(next && shownIn(next.scene));
@@ -1022,12 +1060,17 @@ export function Book(p: Common) {
     p.gains,
     p.quiet,
   );
+  const asked = useRef(0);
+  useEffect(() => {
+    asked.current = performance.now();
+  }, [asking, now]);
   const [picked, setPicked] = useState<number | null>(null);
   const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(waiting.current), []);
   // The chosen line lights up before the story answers it.
   const pick = (i: number) => {
-    if (picked !== null) return;
+    // A tap meant for the last line must not choose by accident.
+    if (picked !== null || performance.now() - asked.current < 800) return;
     setPicked(i);
     chime();
     waiting.current = setTimeout(() => {
@@ -1035,7 +1078,81 @@ export function Book(p: Common) {
       p.onChoice(i);
     }, 550);
   };
-  const say = "font-serif text-[calc(17px*var(--say,1))] ";
+  const log = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const [looking, setLooking] = useState(false);
+  const look = useRef(false);
+  const top = useRef(0);
+  // Where the newest line stood, so the next one can push it up from there.
+  const stood = useRef<{ i: number; y: number } | null>(null);
+  const turnTo = (on: boolean) => {
+    if (look.current === on) return;
+    look.current = on;
+    setLooking(on);
+    onLook?.(on);
+  };
+  const lineAt = (i: number) =>
+    body.current?.querySelector<HTMLElement>('[data-line="' + i + '"]');
+  // The end of the story, unless its last line would start above the view.
+  const home = (i: number) => {
+    const el = log.current!;
+    const line = lineAt(i);
+    const most = el.scrollHeight - el.clientHeight;
+    return line ? Math.min(most, Math.max(0, line.offsetTop - 28)) : most;
+  };
+  const note = (i: number) => {
+    const line = lineAt(i);
+    const el = log.current!;
+    top.current = el.scrollTop;
+    if (line) stood.current = { i, y: line.offsetTop - el.scrollTop };
+  };
+  useLayoutEffect(() => {
+    const el = log.current;
+    if (!el) return;
+    const before = stood.current;
+    el.scrollTop = home(now);
+    turnTo(false);
+    const line = before?.i === now - 1 && lineAt(now - 1);
+    const by = line ? before!.y - (line.offsetTop - el.scrollTop) : 0;
+    note(now);
+    if (
+      by > 0 &&
+      by < el.clientHeight &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      body.current!.animate(
+        [{ transform: "translateY(" + by + "px)" }, { transform: "none" }],
+        { duration: 420, easing: "cubic-bezier(.22,.8,.3,1)" },
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now, leaf?.turn]);
+  // The picture and the choices change the room there is for words.
+  useEffect(() => {
+    const el = log.current;
+    if (!el) return;
+    const keep = new ResizeObserver(() => {
+      if (look.current) return;
+      const y = home(now);
+      if (el.scrollTop < y) el.scrollTop = y;
+      note(now);
+    });
+    keep.observe(el);
+    keep.observe(body.current!);
+    return () => keep.disconnect();
+  }, [now]);
+  const back = () =>
+    log.current?.scrollTo({
+      top: home(now),
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+    });
+  const forward = () => {
+    if (open) setOpen(false);
+    else if (looking) back();
+    else if (!end) to(now + 1);
+  };
+  const say = "font-serif text-[calc(18px*var(--say,1))] ";
   return (
     <div
       ref={page}
@@ -1046,7 +1163,7 @@ export function Book(p: Common) {
         aria-hidden
         className="pointer-events-none absolute inset-0 z-20 opacity-0"
       />
-      <div className="relative z-10 px-3 pt-2.5">
+      <div className="absolute inset-x-0 top-0 z-10 px-3 pt-2.5">
         <Top {...p} />
         <Gauges
           meters={p.meters}
@@ -1058,146 +1175,162 @@ export function Book(p: Common) {
       </div>
       <div
         role="group"
-        aria-label="본문. 왼쪽과 오른쪽 화살표로 넘겨요"
+        aria-label="본문. 누르거나 오른쪽 화살표로 다음 줄을 읽고, 위로 올려 지난 줄을 봐요"
         tabIndex={0}
-        className="st-strip -mt-[54px] flex min-h-0 flex-1 touch-pan-y flex-col overflow-y-auto pt-[64px] outline-offset-[-3px]"
+        className="relative flex min-h-0 flex-1 flex-col outline-offset-[-3px]"
         onKeyDown={(e) => {
           if (e.target !== e.currentTarget) return;
-          if (e.key === "ArrowRight") to(now + 1);
-          if (e.key === "ArrowLeft") to(now - 1);
+          if (["ArrowRight", "ArrowDown", " ", "Enter"].includes(e.key))
+            forward();
+          else if (e.key === "ArrowLeft") to(now - 1);
+          else if (e.key === "ArrowUp") log.current?.scrollBy({ top: -140 });
+          else return;
+          e.preventDefault();
         }}
-        onPointerDown={(e) => {
-          from.current = e.clientX;
-          swiped.current = false;
-        }}
-        onPointerUp={(e) => {
-          const move = e.clientX - (from.current ?? e.clientX);
-          from.current = null;
-          if (Math.abs(move) < 40) return;
-          swiped.current = true;
-          to(now + (move < 0 ? 1 : -1));
-        }}
-        onPointerCancel={() => (from.current = null)}
         onClick={(e) => {
-          if (
-            swiped.current ||
-            (e.target as Element).closest("button,a,textarea")
-          )
-            return;
-          if (open) return setOpen(false);
-          const b = e.currentTarget.getBoundingClientRect();
-          to(now + (e.clientX - b.left < b.width / 3 ? -1 : 1));
+          if ((e.target as Element).closest("button,a,textarea")) return;
+          forward();
         }}
       >
         {leaf && (
-          <Scenery leaf={leaf} gains={open ? [] : p.gains} still={still} />
+          <Scenery
+            leaf={leaf}
+            gains={open ? [] : p.gains}
+            still={still}
+            small={asking && p.choices.length > 0}
+          />
         )}
         {!leaf ? (
-          <p className="p-6 font-serif">{p.empty}</p>
+          <p className="p-6 pt-20 font-serif">{p.empty}</p>
         ) : (
           <div
-            key={leaf.turn + "." + now}
-            className="flex shrink-0 grow flex-col"
-            aria-live="polite"
+            ref={log}
+            data-looking={looking}
+            className="mood-log st-strip min-h-0 flex-1 overflow-y-auto overscroll-contain"
+            onScroll={(e) => {
+              const y = e.currentTarget.scrollTop;
+              if (y >= home(now) - 24) turnTo(false);
+              else if (y < top.current) turnTo(true);
+              top.current = y;
+            }}
           >
             <div
-              className={
-                "mood-ink flex flex-col gap-[18px] px-7 leading-[1.85] " +
-                say +
-                "pt-4"
-              }
+              ref={body}
+              className="relative flex min-h-full flex-col justify-end"
             >
-              {leaf.lines.map((f, i) => (
-                <p
-                  key={i}
-                  style={{ "--i": i } as CSSProperties}
-                  className={
-                    f.kind === "player"
-                      ? "text-[var(--high)]"
-                      : f.kind === "monologue"
-                        ? "italic opacity-85"
-                        : ""
-                  }
-                >
-                  {f.speaker &&
-                    f.kind !== "player" &&
-                    f.speaker !== leaf.lines[i - 1]?.speaker && (
-                      <span className="block font-[family-name:var(--hand)] text-[15px] leading-[1.7] text-[var(--high)]">
-                        {f.speaker}
-                      </span>
-                    )}
-                  {f.kind === "player"
-                    ? "— " + f.text
-                    : f.kind === "dialogue"
-                      ? "“" + f.text.replace(/^["“]|["”]$/g, "") + "”"
-                      : f.text}
-                </p>
-              ))}
-              {end && p.busy && (
-                <p role="status" className="animate-pulse opacity-80">
-                  다음 장을 쓰고 있어요
-                </p>
-              )}
-            </div>
-            {end && answer && (
-              <div className="mt-auto flex flex-col gap-2.5 px-5 pt-6">
-                {p.finish ?? (
-                  <>
-                    {p.choices.map((c, i) => (
-                      <button
-                        key={c}
-                        type="button"
-                        style={{ "--i": i } as CSSProperties}
-                        data-picked={picked === null ? undefined : picked === i}
-                        onClick={() => pick(i)}
-                        className={"mood-choice " + say}
-                      >
-                        {c}
-                      </button>
-                    ))}
-                    {own === leaf.turn || !p.choices.length ? (
-                      <Composer {...p} dark />
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={picked !== null}
-                        className="mx-auto flex min-h-11 items-center gap-2 px-4 font-serif text-[15px] text-[var(--high)]"
-                        onClick={() => setOwn(leaf.turn)}
-                      >
-                        <Icon name="pen" size={14} />
-                        직접 쓰기
-                      </button>
-                    )}
-                    {!!p.passing?.length && (
-                      <div
-                        role="group"
-                        aria-label="시간 보내기"
-                        className="flex flex-wrap justify-center gap-x-1 border-t border-white/15 pt-1.5"
-                      >
-                        {p.passing.map((c) => (
-                          <button
-                            key={c}
-                            type="button"
-                            disabled={picked !== null}
-                            className="min-h-11 px-2.5 text-[13px] text-white/75 hover:text-white"
-                            onClick={() => p.onPass?.(c)}
-                          >
-                            {c}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </>
+              <div
+                role="log"
+                className={
+                  "flex flex-col gap-[14px] px-7 pt-8 leading-[1.8] " +
+                  say +
+                  (asking || !end ? "pb-1" : "pb-[72px]")
+                }
+              >
+                {list.slice(0, now + 1).flatMap((l, i) =>
+                  l.lines.map((f) => {
+                    const before = list[i - 1];
+                    return (
+                      <Line
+                        key={i}
+                        f={f}
+                        i={i}
+                        named={
+                          !!f.speaker &&
+                          f.kind !== "player" &&
+                          (before?.turn !== l.turn ||
+                            f.speaker !== before.lines[0]?.speaker)
+                        }
+                        opacity={
+                          looking ? 0.92 : (faded[now - i] ?? faded.at(-1)!)
+                        }
+                      />
+                    );
+                  }),
+                )}
+                {end && p.busy && (
+                  <p role="status" className="animate-pulse opacity-80">
+                    이어지는 이야기를 쓰고 있어요
+                  </p>
                 )}
               </div>
-            )}
+              {!end && (
+                <div
+                  aria-hidden
+                  className="flex h-[68px] shrink-0 justify-center pt-6"
+                >
+                  <i className="mood-next" />
+                </div>
+              )}
+              {end && answer && (
+                <div className="flex flex-col gap-2.5 px-5 pb-1 pt-4">
+                  {p.finish ?? (
+                    <>
+                      {p.choices.map((c, i) => (
+                        <button
+                          key={c}
+                          type="button"
+                          style={{ "--i": i } as CSSProperties}
+                          data-picked={
+                            picked === null ? undefined : picked === i
+                          }
+                          onClick={() => pick(i)}
+                          className={"mood-choice " + say}
+                        >
+                          {c}
+                        </button>
+                      ))}
+                      {own === leaf.turn || !p.choices.length ? (
+                        <Composer {...p} dark />
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={picked !== null}
+                          className="mx-auto flex min-h-11 items-center gap-2 px-4 font-serif text-[15px] text-[var(--high)]"
+                          onClick={() => setOwn(leaf.turn)}
+                        >
+                          <Icon name="pen" size={14} />
+                          직접 쓰기
+                        </button>
+                      )}
+                      {!!p.passing?.length && (
+                        <div
+                          role="group"
+                          aria-label="시간 보내기"
+                          className="flex flex-wrap justify-center gap-x-1 border-t border-white/15 pt-1.5"
+                        >
+                          {p.passing.map((c) => (
+                            <button
+                              key={c}
+                              type="button"
+                              disabled={picked !== null}
+                              className="min-h-11 px-2.5 text-[13px] text-white/75 hover:text-white"
+                              onClick={() => p.onPass?.(c)}
+                            >
+                              {c}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
-      <div className="relative flex h-9 shrink-0 items-center justify-center font-serif text-[14px]">
-        <span aria-live="polite" className={p.day ? "text-[13px]" : ""}>
-          {p.day ?? "- " + (now + 1) + " -"}
-        </span>
+      <div className="relative flex h-9 shrink-0 items-center justify-center font-serif text-[13px]">
+        {looking ? (
+          <button
+            type="button"
+            className="h-9 px-4 font-semibold text-[var(--high)]"
+            onClick={back}
+          >
+            읽던 곳으로 ↓
+          </button>
+        ) : (
+          <span aria-live="polite">{p.day}</span>
+        )}
         {p.busy && (
           <button
             type="button"

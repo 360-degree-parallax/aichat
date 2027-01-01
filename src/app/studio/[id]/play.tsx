@@ -184,6 +184,7 @@ export function Play({
       setAuto(false);
       setAt(n);
     },
+    onLook: (on: boolean) => on && setAuto(false),
     busy,
     title,
     sub,

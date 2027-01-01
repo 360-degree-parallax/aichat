@@ -3,6 +3,8 @@ import { assetUrl } from "../lib/browser";
 import type { Sound } from "../lib/cue";
 // Everything the play screen can be heard doing. Phones allow sound only after
 // a touch, and only Web Audio can change the volume on an iPhone.
+// A finger counts as a touch only once it lifts, so pressing down is too early.
+const touches = ["pointerup", "click", "keydown"];
 let ctx: AudioContext | null = null;
 let noise: AudioBuffer;
 let now: { id: string; stop: () => void; volume: (v: number) => void } | null =
@@ -18,8 +20,7 @@ function audio() {
     if (document.hidden) return;
     void c.resume().then(() => now?.volume(wanted?.level ?? 0));
   };
-  addEventListener("pointerdown", wake);
-  addEventListener("keydown", wake);
+  for (const e of touches) addEventListener(e, wake);
   document.addEventListener("visibilitychange", () =>
     document.hidden ? void c.suspend() : wake(),
   );
@@ -51,7 +52,7 @@ export function music(sound: Sound | null | undefined, volume: number) {
   const play = () => {
     if (!over) void player.play().catch(() => {});
   };
-  addEventListener("pointerdown", play);
+  for (const e of touches) addEventListener(e, play);
   const mine = {
     id: sound.id,
     volume(v: number) {
@@ -60,7 +61,7 @@ export function music(sound: Sound | null | undefined, volume: number) {
     },
     stop() {
       over = true;
-      removeEventListener("pointerdown", play);
+      for (const e of touches) removeEventListener(e, play);
       fade(0);
       setTimeout(() => {
         player.pause();
