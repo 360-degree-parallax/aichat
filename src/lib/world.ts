@@ -1,3 +1,4 @@
+import { timetable, validTable, dayPlanner } from "./timetable";
 import {
   inventory,
   needs,
@@ -47,6 +48,7 @@ const rule = z.strictObject({
   changes: z.array(change).max(16).default([]),
 });
 const beat = z.strictObject({
+  slot: name.optional(),
   needs,
   id: name,
   kind: z.enum(["event", "quest", "complete", "fail", "route", "ending"]),
@@ -73,6 +75,7 @@ const beat = z.strictObject({
   changes: rule.shape.changes,
 });
 export const world = z.strictObject({
+  timetable: timetable.optional(),
   inventory: inventory.optional(),
   calendar: calendar.optional(),
   day: z.int().min(1).max(100000).default(1),
@@ -109,6 +112,25 @@ export function validWorld(w: World, scenes: Set<string>) {
   const places = new Set(w.places);
   const actors = new Set(w.actors.map((a) => a.id));
   const vars = new Map(w.variables.map((v) => [v.id, v]));
+  if (
+    w.timetable &&
+    (!w.calendar ||
+      w.free ||
+      w.rules.some(
+        (r) =>
+          r.pace ||
+          (!r.command &&
+            (r.minutes || r.moves.some((m) => m.who === "player"))),
+      ) ||
+      !validTable(
+        w.timetable,
+        w.minute,
+        places,
+        new Set(w.rules.flatMap((r) => (r.command ? [r.command] : []))),
+        (id, x) => vars.has(id) && valid(vars.get(id)!, x),
+      ))
+  )
+    return false;
   const beats = w.beats ?? [];
   if (
     !validateStock(
@@ -121,6 +143,12 @@ export function validWorld(w: World, scenes: Set<string>) {
   const seen = new Map<string, (typeof beats)[number]>();
   for (const b of beats) {
     if (
+      (b.slot &&
+        (!w.timetable ||
+          ![
+            w.timetable.slots,
+            ...w.timetable.overrides.map((o) => o.slots),
+          ].some((list) => list.some((x) => x.title === b.slot)))) ||
       seen.has(b.id) ||
       b.requires.some(
         (id) => !seen.has(id) || seen.get(id).kind === "ending",
@@ -214,6 +242,9 @@ export function createWorld(
   const bag = w.inventory ? possessions(w.inventory, locations) : undefined;
   const defs = new Map(w.variables.map((v) => [v.id, v]));
   const values = new Map(w.variables.map((v) => [v.id, v.initial]));
+  const scheduleDay = w.timetable
+    ? dayPlanner(w.timetable, w.calendar!.epoch, w.day, values)
+    : undefined;
   const agenda = w.calendar
     ? schedule(w.calendar, clock, locations, values, emit)
     : undefined;
@@ -238,7 +269,8 @@ export function createWorld(
   }
   function act(scene: string, text: string, id?: number) {
     if (groups.has(text.trim())) return apply(scene, text);
-    if (!id && agenda && !free) advance(w.calendar!.turnMinutes);
+    if (!id && agenda && !free && !scheduleDay)
+      advance(w.calendar!.turnMinutes);
     if (!Number.isInteger(id) || !id || id < 1 || id > w.rules.length) return;
     const selected = w.rules[id - 1];
     if (!selected.intent || (selected.scene && selected.scene !== scene))
@@ -273,13 +305,26 @@ export function createWorld(
         r.when.every((c) => values.get(c.id) === c.equals),
     );
     if (!r)
-      return selected || rules.some((x) => x.intent || x.transaction || x.needs)
+      return (scheduleDay && command) ||
+        selected ||
+        rules.some((x) => x.intent || x.transaction || x.needs)
         ? { status: "blocked" as const }
         : undefined;
+    const step =
+      scheduleDay && r.command
+        ? scheduleDay.prepare(
+            r.command,
+            clock,
+            r.minutes,
+            r.moves.find((m) => m.who === "player")?.to,
+          )
+        : undefined;
+    if (scheduleDay && r.command && !step)
+      return { status: "blocked" as const };
     if (r.transaction && !bag?.apply(r.transaction))
       return { status: "blocked" as const };
     if (r.pace) free = r.pace === "free";
-    const minutes = agenda && free ? 0 : r.minutes;
+    const minutes = step?.minutes ?? (agenda && free ? 0 : r.minutes);
     advance(minutes, () => {
       for (const m of r.moves) {
         locations.set(m.who, m.to);
@@ -287,10 +332,12 @@ export function createWorld(
       }
       update(r.changes);
     });
+    step?.commit();
     return {
+      plan: step?.plan,
       status: "applied" as const,
       command: r.command,
-      intent: r.intent ?? (r.transaction ? r.command : undefined),
+      intent: r.intent ?? (r.transaction || step ? r.command : undefined),
       minutes,
     };
   }
@@ -310,6 +357,7 @@ export function createWorld(
   }
   function matches(b: NonNullable<World["beats"]>[number]) {
     return (
+      (!b.slot || scheduleDay?.title() === b.slot) &&
       (!b.needs || bag?.has(b.needs)) &&
       clock >= (b.day - 1) * 1440 + b.minute &&
       (!b.at || locations.get("player") === b.at) &&
@@ -332,6 +380,7 @@ export function createWorld(
       .filter((v) => privateView || (!v.hidden && visible.has(v.owner)))
       .map((v) => ({ id: v.id, owner: v.owner, value: values.get(v.id)! }));
     return {
+      ...(scheduleDay ? { timetable: scheduleDay.view(clock) } : {}),
       ...(bag ? { inventory: bag.view(privateView) } : {}),
       ...(agenda ? { calendar: agenda.view(privateView) } : {}),
       day: Math.floor(clock / 1440) + 1,

@@ -1046,3 +1046,172 @@ test("inventory shop visibility and handoff depend on location", () => {
     false,
   );
 });
+
+const slots40 = [
+  {
+    title: "수업",
+    minute: 480,
+    points: 1,
+    choices: [
+      { command: "출석", cost: 1 },
+      { command: "결석", finish: true },
+      { command: "예약", finish: true, plan: ["훈련", "훈련", "취침"] },
+    ],
+  },
+  {
+    title: "오후",
+    minute: 780,
+    points: 2,
+    places: ["야영지"],
+    choices: [
+      { command: "훈련", cost: 1 },
+      { command: "선물" },
+      { command: "도주", cost: 1 },
+      { command: "무리", cost: 1 },
+    ],
+  },
+  { title: "밤", minute: 1200, choices: [{ command: "취침", finish: true }] },
+];
+const w40 = {
+  ...saga.world,
+  places: ["야영지", "숲"],
+  calendar: { epoch: "2028-03-03", turnMinutes: 60 },
+  timetable: {
+    slots: slots40,
+    overrides: [
+      {
+        weekdays: [6, 7],
+        slots: [
+          {
+            title: "휴일",
+            minute: 480,
+            choices: [{ command: "취침", finish: true }],
+          },
+        ],
+      },
+    ],
+  },
+  rules: [
+    {
+      command: "훈련",
+      intent: "훈련하기",
+      minutes: 30,
+      changes: [{ id: "보상", add: 1 }],
+    },
+    { command: "출석" },
+    { command: "결석", changes: [{ id: "보상", add: -1 }] },
+    { command: "취침" },
+    { command: "예약" },
+    { command: "선물" },
+    { command: "도주", moves: [{ who: "player", to: "숲" }] },
+    { command: "무리", minutes: 500 },
+  ],
+  beats: [beat("졸업", "ending", { day: 100 })],
+};
+const p40 = plot.parse({ ...saga, world: w40 });
+const run40 = (rows = [], text = "", id) =>
+  direct(
+    p40,
+    0,
+    rows.map((x) => row36(x)),
+    text,
+    id,
+  );
+test("timetable freezes dialogue and validates exact, semantic and zero-cost choices", () => {
+  const start = run40();
+  assert.deepEqual(run40(Array(30).fill("안녕")).world, start.world);
+  for (const r of [
+    run40([], "훈련"),
+    run40([], "연습한다", 1),
+    run40([], "취침"),
+  ]) {
+    assert.equal(r.action.status, "blocked");
+    assert.deepEqual(r.world, start.world);
+  }
+  assert.equal(run40([], "결석").world.variables[0].value, -1);
+  const after = run40(["출석", "선물"], "연습한다", 1);
+  assert.equal(after.world.minute, 810);
+  assert.equal(after.world.timetable.left, 1);
+  for (const cmd of ["도주", "무리"]) {
+    const r = run40(["출석", "훈련"], cmd);
+    assert.equal(r.action.status, "blocked");
+    assert.deepEqual(r.world, after.world);
+  }
+  assert.equal(run40(["출석", "훈련"], "훈련").world.timetable.title, "밤");
+});
+test("timetable rolls through weekend, resets points, replays a preset and stops at events", () => {
+  const day = ["출석", "훈련", "훈련", "취침"];
+  const next = run40(day);
+  assert.equal(next.world.day, 2);
+  assert.equal(next.world.timetable.title, "휴일");
+  assert.deepEqual(next.world.timetable.previous.actions, day);
+  assert.equal(run40([...day, "취침", "취침"]).world.timetable.left, 1);
+  const preset = run40([], "예약");
+  assert.deepEqual(preset.world, run40(["예약"]).world);
+  assert.equal(preset.world.variables[0].value, 2);
+  assert.equal(preset.world.day, 2);
+  const p = plot.parse({
+    ...saga,
+    world: {
+      ...w40,
+      beats: [beat("야습", "event", { slot: "밤" }), ...w40.beats],
+    },
+  });
+  const r = direct(p, 0, [], "예약");
+  assert.equal(r.world.timetable.title, "밤");
+  assert.deepEqual(r.story.events, ["야습"]);
+});
+test("timetable rejects invalid clocks, commands and missing exits", () => {
+  for (const slots of [
+    [{ ...slots40[0], minute: 1 }],
+    [slots40[0], slots40[0]],
+    [{ ...slots40[0], choices: [{ command: "선물" }] }],
+    [{ ...slots40[0], choices: [{ command: "몰래", finish: true }] }],
+  ]) {
+    assert.equal(
+      plot.safeParse({ ...saga, world: { ...w40, timetable: { slots } } })
+        .success,
+      false,
+    );
+  }
+});
+test("timetable enforces attendance windows and switches tomorrow's template from world state", () => {
+  const slots = [
+    {
+      title: "등교",
+      minute: 480,
+      choices: [
+        { command: "훈련" },
+        { command: "출석", throughMinute: 500, finish: true },
+        { command: "결석", fromMinute: 501, finish: true },
+        { command: "취침", finish: true },
+      ],
+    },
+  ];
+  const p = plot.parse({
+    ...saga,
+    world: {
+      ...w40,
+      timetable: {
+        slots,
+        overrides: [
+          {
+            when: { id: "보상", equals: 0 },
+            from: 2,
+            to: 2,
+            slots: [{ ...slots[0], title: "보충수업" }],
+          },
+        ],
+      },
+    },
+  });
+  assert.equal(direct(p, 0, [], "결석").action.status, "blocked");
+  const rows = [row36("훈련")];
+  const r = direct(p, 0, rows, "출석");
+  assert.equal(r.action.status, "blocked");
+  assert.equal(
+    r.world.timetable.choices.some((x) => x.command === "출석"),
+    false,
+  );
+  assert.equal(direct(p, 0, rows, "결석").world.timetable.title, "보충수업");
+});

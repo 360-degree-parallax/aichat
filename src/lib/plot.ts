@@ -178,6 +178,28 @@ export function direct(
       mind ? bySpeaker : undefined,
     );
   }
+  type Action = ReturnType<ReturnType<typeof createWorld>["act"]>;
+  const hold = (a: Action) => p.world?.timetable?.holdDialogue && !a;
+  function resolveAction(a: Action, rel: History["relation"]) {
+    const cues = advanceMind(a?.command, rel) ?? [];
+    const completed: string[] = [];
+    let minutes = a?.minutes ?? 0;
+    for (const command of a?.plan ?? []) {
+      if (
+        cues.length ||
+        arc?.finished() ||
+        current.ending ||
+        current.next.length
+      )
+        break;
+      const result = state?.act(current.id, command);
+      if (result?.status !== "applied") break;
+      completed.push(command);
+      minutes += result.minutes;
+      cues.push(...(advanceMind(command, rel) ?? []));
+    }
+    return { cues, completed, minutes };
+  }
   const enter = () => {
     mind?.run({ enter: current.id }, index);
     if (!index) state?.init();
@@ -200,8 +222,8 @@ export function direct(
       bySpeaker.set(current.speaker, row.relation);
     }
     const result = state?.act(current.id, row.question, row.action_id);
-    if (result?.status === "blocked") continue;
-    advanceMind(result?.command, row.relation);
+    if (result?.status === "blocked" || hold(result)) continue;
+    resolveAction(result, row.relation);
     if (state?.paused()) continue;
     if (current.ending || arc?.finished()) {
       ended = true;
@@ -240,12 +262,13 @@ export function direct(
   if (relation === undefined)
     relation =
       (mind ? bySpeaker.get(current.speaker) : rows.at(-1)?.relation) ?? null;
-  const cues =
-    text && !ended && action?.status !== "blocked"
-      ? advanceMind(action?.command, relation)
+  const resolution =
+    text && !ended && action?.status !== "blocked" && !hold(action)
+      ? resolveAction(action, relation)
       : undefined;
   const progress = arc?.view();
   const finalTurn =
+    !(text && hold(action)) &&
     !state?.paused() &&
     action?.status !== "blocked" &&
     (current.ending || !!progress?.ending);
@@ -304,6 +327,18 @@ export function direct(
             visible.place,
           ]
         : undefined,
+      "시간표(현재,잔여,한도,다음,시작분)·대화정지": visible?.timetable && [
+        visible.timetable.title,
+        visible.timetable.left ?? "-",
+        visible.timetable.points ?? "-",
+        visible.timetable.next ?? "다음날",
+        visible.timetable.nextMinute,
+      ],
+      "선택(행동,비용,종료)": visible?.timetable?.choices.map((a) => [
+        a.command,
+        a.cost,
+        a.finish,
+      ]),
       소지금: visible?.inventory && [
         visible.inventory.currency,
         visible.inventory.balance,
@@ -350,7 +385,8 @@ export function direct(
       자유진행: progress?.free
         ? "유저 선택만 반영. 사건·제삼자 개입, 시간·장면·결말 강제✕"
         : undefined,
-      연출: cues,
+      연출: resolution?.cues,
+      예약실행: resolution?.completed,
       진행중: mind
         ? undefined
         : progress?.quests
@@ -365,7 +401,7 @@ export function direct(
         action?.status === "blocked"
           ? "실행 불가. 성공·효과·숨은 이유 창작✕"
           : action?.intent
-            ? { 실행: action.intent, 경과분: action.minutes }
+            ? { 실행: action.intent, 경과분: resolution?.minutes }
             : actions.length
               ? "미승인. 대화만, 성공 묘사✕"
               : undefined,

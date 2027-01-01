@@ -235,6 +235,22 @@ try {
         },
         world: {
           places: ["역"],
+          timetable: {
+            holdDialogue: false,
+            slots: [
+              {
+                title: "개찰",
+                minute: 480,
+                points: 1,
+                choices: [{ command: "입장", cost: 1 }],
+              },
+              {
+                title: "탑승",
+                minute: 487,
+                choices: [{ command: "하차", finish: true }],
+              },
+            ],
+          },
           inventory: {
             items: [{ id: "배지", unique: true }],
             stock: [{ owner: "world", item: "배지" }],
@@ -299,6 +315,7 @@ try {
               minutes: 7,
               changes: [{ id: "표", add: -1 }],
             },
+            { command: "하차" },
           ],
         },
         samples: [
@@ -382,6 +399,7 @@ try {
       assert.deepEqual(history.progress.world.inventory.items, [
         { item: "배지", count: 1, equipped: false },
       ]);
+      assert.equal(history.progress.world.timetable.title, "탑승");
       assert.equal(history.progress.world.minute, 487);
       assert.equal(
         history.progress.world.calendar.appointments[0].status,
