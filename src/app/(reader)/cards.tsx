@@ -97,13 +97,11 @@ export const Counts = ({ likes, plays }: { likes: number; plays: number }) => (
 );
 export function Card({
   work: w,
-  rank,
   place,
   className = "",
 }: {
   work: Work;
-  rank?: number;
-  // The same order as rank, small enough for a grid.
+  // Where it stands in an ordered list.
   place?: number;
   className?: string;
 }) {
@@ -111,22 +109,12 @@ export function Card({
     <Link
       href={"/works/" + w.id}
       className={
-        "flex min-w-0 snap-start flex-col gap-[3px] rounded-xl " +
-        (rank ? "pl-[46px] " : "") +
-        className
+        "flex min-w-0 snap-start flex-col gap-[3px] rounded-xl " + className
       }
     >
       <span className="relative mb-1.5 block">
-        {rank && (
-          <span
-            aria-label={rank + "위"}
-            className="absolute -bottom-1 -left-[46px] w-14 text-center text-[112px] font-extrabold leading-[.9] tracking-[-6px] text-white [-webkit-text-stroke:2px_#B4B4BB]"
-          >
-            {rank}
-          </span>
-        )}
         <Thumb work={w} />
-        {w.exclusive && !rank && <Only corner />}
+        {w.exclusive && <Only corner />}
         {place && (
           <span
             aria-label={place + "위"}
@@ -173,14 +161,13 @@ export function Shelf({
           )}
         </div>
       </div>
-      <div className="st-strip flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 py-1">
+      <div className="st-strip relative flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 py-1">
         {children}
       </div>
     </section>
   );
 }
 export const narrow = "w-[158px] shrink-0";
-export const ranked = "w-[206px] shrink-0";
 export function State({
   error,
   retry,

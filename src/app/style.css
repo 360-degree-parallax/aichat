@@ -180,35 +180,6 @@ textarea {
   );
   mix-blend-mode: soft-light;
 }
-.mood-posters {
-  isolation: isolate;
-  container-type: size;
-  background:
-    radial-gradient(70% 34% at 12% 106%, rgb(220 57 125 / 0.5), transparent),
-    radial-gradient(80% 38% at 92% 106%, rgb(155 59 214 / 0.55), transparent),
-    #060409;
-}
-/* --lead is what stands above the picture, when there is room for it. */
-.mood-poster {
-  position: absolute;
-  inset-inline: 0;
-  top: min(var(--lead, 0px), calc(100cqh - 310px - 112cqw));
-  height: clamp(125cqw, (100cqh - 310px - var(--lead, 0px)) / 0.93, 156cqw);
-  mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    #000 min(var(--lead, 0px), 36px) 94%,
-    transparent
-  );
-  opacity: 0;
-  transition: opacity 0s 1.1s;
-}
-/* The new one fades in over the old, so the screen never dims between them. */
-.mood-poster[data-now] {
-  z-index: 1;
-  opacity: 1;
-  transition: opacity 1.1s ease-in-out;
-}
 .mood-graded {
   isolation: isolate;
   background: radial-gradient(

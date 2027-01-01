@@ -70,7 +70,7 @@ export function Step({
   flip: { at, go },
   count,
 }: {
-  flip: Turn;
+  flip: Pick<Turn, "at" | "go">;
   count: number;
 }) {
   if (count < 2) return null;

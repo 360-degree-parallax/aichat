@@ -4,6 +4,14 @@ export type Update = { date: string; title: string; lines: string[] };
 export const updates: Update[] = [
   {
     date: "2027-01-02",
+    title: "홈이 새로워졌어요",
+    lines: [
+      "큰 포스터를 옆으로 넘기며 이야기를 골라요.",
+      "읽던 이야기는 홈에서 바로 이어서 읽을 수 있어요.",
+    ],
+  },
+  {
+    date: "2027-01-02",
     title: "월드가 열렸어요",
     lines: [
       "한 이야기에서 대화를 100턴 나누면 그 이야기의 월드에 들어갈 수 있어요.",
