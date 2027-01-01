@@ -1,3 +1,4 @@
+import { profile as proseProfile } from "../../../lib/prose";
 import { paceRelation } from "../../../lib/quality";
 import { dialogue, permittedSpeech } from "../../../lib/minds";
 import { copies, selectSamples } from "../../../lib/references";
@@ -423,6 +424,19 @@ async function handlePOST(req: Request) {
         decision.relationship,
         job.frozenPlot.quality.maxStep,
       );
+    if (
+      scenePlan?.paceLocked &&
+      !scenePlan.scriptedLove &&
+      /연인|교제|사귀|재회|약혼|결혼|부부|애인|커플|연애|dating/i.test(
+        decision.relationship.status,
+      )
+    ) {
+      const previous = current(r, personal);
+      decision.relationship = {
+        ...decision.relationship,
+        status: previous.status,
+      };
+    }
     const actionId = regenerate ? job.previousAction : decision.actionId;
     if (
       job.frozenPlot &&
@@ -442,13 +456,7 @@ async function handlePOST(req: Request) {
       if (scenePlan.story?.free && job.secret) job.secret.events = [];
     }
     // A relationship model cannot independently unlock a gated romance.
-    if (
-      scenePlan &&
-      job.frozenPlot?.romance?.some(
-        (x) =>
-          "minTurns" in x && x.minTurns && x.who === scenePlan!.current.speaker,
-      )
-    ) {
+    if (scenePlan && scenePlan.scriptedLove) {
       const partner = scenePlan.romance?.find(
         (x) => x.who === scenePlan!.current.speaker,
       );
@@ -512,7 +520,7 @@ async function handlePOST(req: Request) {
         "chat",
         selected,
         prepared.metrics.tokens,
-        outputLimit(),
+        outputLimit(!!scenePlan),
       );
   } catch (err) {
     await complete(relationSlot, req.signal.aborted ? "cancel" : "error");
@@ -624,13 +632,15 @@ async function handlePOST(req: Request) {
                   ? system.map((m) => m.content).join("\n\n")
                   : system,
                 messages: prompt,
-                maxOutputTokens: outputLimit(),
+                maxOutputTokens: outputLimit(!!scenePlan),
                 maxRetries: 0,
                 abortSignal: signal,
                 onError: () => {
                   failed = true;
                 },
                 onFinish: (event) => {
+                  if (scenePlan && event.finishReason === "length")
+                    usage.outputTruncated = true;
                   Object.assign(usage, event.usage, {
                     cacheRead:
                       event.usage.inputTokenDetails?.cacheReadTokens ?? 0,
@@ -687,9 +697,11 @@ async function handlePOST(req: Request) {
           chatSlot = undefined;
           // A rejected generation releases the hold without a second model call.
           if (scenePlan) {
+            usage.prose = { version: "1.0", ...proseProfile(answer) };
             const reason = scenePlan.qualityCheck(answer);
-            if (reason || !valid(answer)) {
-              usage.qualityFailure = reason ?? "policy";
+            if (reason || usage.outputTruncated || !valid(answer)) {
+              usage.qualityFailure =
+                reason ?? (usage.outputTruncated ? "truncated" : "policy");
               throw Error("quality");
             }
           }

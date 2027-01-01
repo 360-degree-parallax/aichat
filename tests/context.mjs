@@ -467,3 +467,36 @@ test("directed prompts preserve pinned rules and retrieve relevant cards across 
     delete process.env.PROMPT_COMPACT;
   }
 });
+
+test("directed LUCID v1 style is fixed, output budget honors explicit limits", async () => {
+  const { outputLimit } = await import("../src/lib/context.ts");
+  const prior = process.env.CHAT_OUTPUT_TOKENS;
+  try {
+    delete process.env.CHAT_OUTPUT_TOKENS;
+    assert.equal(outputLimit(true), 2048);
+    assert.equal(outputLimit(false), 1024);
+    process.env.CHAT_OUTPUT_TOKENS = "777";
+    assert.equal(outputLimit(true), 777);
+    process.env.CHAT_MODE = "mock";
+    const build = (guide) =>
+      context(
+        { ...room, story: true },
+        [],
+        "안녕",
+        relation,
+        signal,
+        undefined,
+        undefined,
+        "",
+        guide,
+      );
+    assert.match(
+      (await build("장면")).system[0].content,
+      /LUCID 기본 문체 v1.0/,
+    );
+    assert.doesNotMatch((await build()).system[0].content, /LUCID 기본 문체/);
+  } finally {
+    if (prior === undefined) delete process.env.CHAT_OUTPUT_TOKENS;
+    else process.env.CHAT_OUTPUT_TOKENS = prior;
+  }
+});

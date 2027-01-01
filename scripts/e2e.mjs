@@ -494,6 +494,13 @@ try {
       version: 1,
       tier: "standard",
     });
+    const records = await db`select usage from chat_turns where chat_id=${chatId} and status='complete'`;
+    assert.equal(records.length, 5);
+    for (const { usage } of records) {
+      assert.equal(usage.prose.version, "1.0");
+      assert.ok(usage.prose.chars > 0);
+      assert.match(usage.prose.pattern, /^[말글]{1,8}$/u);
+    }
     // Isolate failure scenarios per run so the three-failure cooldown remains active.
     const probes = process.argv.includes("--quality")
       ? ["AGENCY", "CONTINUITY", "REPETITION"]

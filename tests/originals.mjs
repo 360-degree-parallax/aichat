@@ -1980,3 +1980,86 @@ test("quality clamps both directions, rejects unknown actors and impossible thre
       false,
     );
 });
+
+const { profile: profile50, feedback: feedback50 } =
+  await import("../src/lib/prose.ts");
+test("quality 50 counts visible Unicode and adjusts length and shape without echoing history", () => {
+  const raw = "[대사|진] 네🌿\n[독백|진] 음\n밤\n[선택] 비공개";
+  assert.deepEqual(profile50(raw), {
+    chars: 4,
+    dialoguePct: 50,
+    range: "short",
+    starts: "말",
+    ends: "글",
+    pattern: "말글",
+  });
+  for (const n of [1000, 1300])
+    assert.equal(profile50("가".repeat(n)).range, "target");
+  assert.match(feedback50([raw, raw, raw]).join(), /1250.*지문으로 시작.*교차/);
+  assert.doesNotMatch(feedback50([raw, raw, raw]).join(), /비공개|진|🌿/);
+  assert.match(
+    feedback50(["가".repeat(1301), "가".repeat(1301)]).join(),
+    /1050/,
+  );
+  assert.match(feedback50(Array(10).fill("「응」")).join(), /편중/);
+  assert.deepEqual(feedback50([]), []);
+});
+test("quality 50 blocks player narration, split contradictions and locked romance", () => {
+  const check = run44([], "안녕").qualityCheck;
+  for (const x of [
+    "나는 요상하게도 마음이 약해졌다.",
+    "문이 열렸다. 당신은 기꺼이 동의했다.",
+    "[독백|나] 행복해.",
+    "나는 그의 손을 잡았다.",
+  ])
+    assert.equal(check(x), "agency", x);
+  for (const x of [
+    "[독백|진] 나는 행복했다.",
+    "[선택] 나는 행복했다.",
+    "하나는 웃었다.",
+    "나는 행복했다고 말하지 않았다.",
+  ])
+    assert.equal(check(x), undefined, x);
+  assert.equal(check("다리는\n[대사|진] 멀쩡하다."), "continuity");
+  assert.equal(check("[선택] 다리는 멀쩡하다."), "continuity");
+  assert.equal(check("[대사|진] 너랑 다시 만나고 싶어서."), "pace");
+});
+test("quality 50 pace follows speaker and selected branch, keeps explicit romance authoritative", () => {
+  const base = {
+    starts: ["a"],
+    bible: "밤",
+    scenes: [
+      { id: "a", chapter: "1", speaker: "진", goal: "대화", ending: true },
+    ],
+  };
+  const p = plot.parse({
+    ...base,
+    scenes: [
+      { ...base.scenes[0], ending: false, next: [{ after: 20, to: "b" }] },
+      { ...base.scenes[0], id: "b" },
+    ],
+  });
+  const rows = Array.from({ length: 10 }, () => ({
+    question: "네",
+    answer: "[대사|진] 잠깐.",
+    relation: null,
+  }));
+  const before = direct(p, 0, rows.slice(1), "안녕");
+  assert.equal(before.paceLocked, true);
+  assert.match(before.prompt, /지문으로 시작/);
+  assert.equal(direct(p, 0, rows, "안녕").paceLocked, false);
+  assert.equal(
+    direct(
+      { ...p, quality: { ...p44.quality, minRelationshipTurns: 0 } },
+      0,
+      [],
+      "안녕",
+    ).paceLocked,
+    false,
+  );
+  assert.equal(
+    plot.safeParse({ ...base, quality: { minRelationshipTurns: -1 } }).success,
+    false,
+  );
+  assert.equal(run44([], "안녕").scriptedLove, true);
+});
