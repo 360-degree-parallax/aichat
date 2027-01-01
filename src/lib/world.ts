@@ -1,3 +1,11 @@
+import {
+  combat,
+  challenge,
+  verdict,
+  validCombat,
+  referee,
+  roundAction,
+} from "./combat";
 import { growth, growthGate, validGrowth, develop } from "./growth";
 import { timetable, validTable, dayPlanner } from "./timetable";
 import {
@@ -32,6 +40,7 @@ const change = z.union([
   z.strictObject({ id: name, add: number }),
 ]);
 const rule = z.strictObject({
+  challenge,
   requiresGrowth: growthGate,
   needs,
   transaction,
@@ -50,6 +59,7 @@ const rule = z.strictObject({
   changes: z.array(change).max(16).default([]),
 });
 const beat = z.strictObject({
+  verdict,
   requiresGrowth: growthGate,
   slot: name.optional(),
   needs,
@@ -78,6 +88,7 @@ const beat = z.strictObject({
   changes: rule.shape.changes,
 });
 export const world = z.strictObject({
+  combat: combat.optional(),
   growth: growth.optional(),
   timetable: timetable.optional(),
   inventory: inventory.optional(),
@@ -113,6 +124,7 @@ function valid(v: Variable, x: Value) {
   );
 }
 export function validWorld(w: World, scenes: Set<string>) {
+  if (!validCombat(w)) return false;
   const places = new Set(w.places);
   const actors = new Set(w.actors.map((a) => a.id));
   const vars = new Map(w.variables.map((v) => [v.id, v]));
@@ -259,6 +271,10 @@ export function createWorld(
     ? develop(w.growth, seed, w.day, w.calendar!.epoch)
     : undefined;
   const bag = w.inventory ? possessions(w.inventory, locations) : undefined;
+  const judge =
+    w.combat || w.rules.some((r) => r.challenge)
+      ? referee(w.combat, seed, locations, bag, training)
+      : undefined;
   const defs = new Map(w.variables.map((v) => [v.id, v]));
   const values = new Map(w.variables.map((v) => [v.id, v.initial]));
   const scheduleDay = w.timetable
@@ -279,18 +295,58 @@ export function createWorld(
     rules.push(r);
     groups.set(r.command, rules);
   }
+  function eligible(r: World["rules"][number], scene: string) {
+    return (
+      (!r.requiresGrowth || training?.allows(r.requiresGrowth)) &&
+      (!r.needs || bag?.has(r.needs)) &&
+      (!r.scene || scene === r.scene) &&
+      (!r.present ||
+        r.present.every(
+          (id) => locations.get(id) === locations.get("player"),
+        )) &&
+      (!r.intent ||
+        r.changes.every(
+          (c) =>
+            !("add" in c) ||
+            c.add >= 0 ||
+            (values.get(c.id) as number) + c.add >=
+              (defs.get(c.id)!.min ?? -1000000),
+        )) &&
+      (!r.at || r.at === locations.get("player")) &&
+      r.when.every((c) => values.get(c.id) === c.equals)
+    );
+  }
+  function moves(scene: string) {
+    if (!judge?.active()) return undefined;
+    return w.rules.flatMap((r) =>
+      r.command &&
+      roundAction(r.challenge) &&
+      eligible(r, scene) &&
+      judge.ready(r.challenge, r.command)
+        ? [
+            {
+              command: r.command,
+              mana: r.challenge?.kind === "attack" ? r.challenge.mana : 0,
+            },
+          ]
+        : [],
+    );
+  }
   function candidates(scene: string, text: string) {
     if (groups.has(text.trim())) return [];
     return w.rules.flatMap((r, i) =>
-      r.intent && (!r.scene || r.scene === scene)
+      r.intent &&
+      (!r.scene || r.scene === scene) &&
+      roundAction(r.challenge) === !!judge?.active()
         ? [{ id: i + 1, intent: r.intent }]
         : [],
     );
   }
   function act(scene: string, text: string, id?: number) {
+    judge?.begin();
     training?.begin();
     if (groups.has(text.trim())) return apply(scene, text);
-    if (!id && agenda && !free && !scheduleDay)
+    if (!id && agenda && !free && !scheduleDay && !judge?.active())
       advance(w.calendar!.turnMinutes);
     if (!Number.isInteger(id) || !id || id < 1 || id > w.rules.length) return;
     const selected = w.rules[id - 1];
@@ -306,35 +362,20 @@ export function createWorld(
     const rules = groups.get(command?.trim());
     if (!rules) return;
     const r = rules.find(
-      (r) =>
-        (!r.requiresGrowth || training?.allows(r.requiresGrowth)) &&
-        (!r.needs || bag?.has(r.needs)) &&
-        (!selected || r === selected) &&
-        (!r.scene || scene === r.scene) &&
-        (!r.present ||
-          r.present.every(
-            (id) => locations.get(id) === locations.get("player"),
-          )) &&
-        (!r.intent ||
-          r.changes.every(
-            (c) =>
-              !("add" in c) ||
-              c.add >= 0 ||
-              (values.get(c.id) as number) + c.add >=
-                (defs.get(c.id)!.min ?? -1000000),
-          )) &&
-        (!r.at || r.at === locations.get("player")) &&
-        r.when.every((c) => values.get(c.id) === c.equals),
+      (r) => (!selected || r === selected) && eligible(r, scene),
     );
     if (!r)
       return (command && (scheduleDay || training?.has(command))) ||
-        rules.some((x) => x.requiresGrowth) ||
+        rules.some((x) => x.requiresGrowth || x.challenge) ||
         selected ||
         rules.some((x) => x.intent || x.transaction || x.needs)
         ? { status: "blocked" as const }
         : undefined;
+    if (r.command && judge && !judge.ready(r.challenge, r.command))
+      return { status: "blocked" as const };
+    const round = roundAction(r.challenge);
     const step =
-      scheduleDay && r.command
+      !round && scheduleDay && r.command
         ? scheduleDay.prepare(
             r.command,
             clock,
@@ -342,16 +383,19 @@ export function createWorld(
             r.moves.find((m) => m.who === "player")?.to,
           )
         : undefined;
-    if (scheduleDay && r.command && !step)
+    if (!round && scheduleDay && r.command && !step)
       return { status: "blocked" as const };
     if (r.command && training && !training.can(r.command))
       return { status: "blocked" as const };
     if (r.transaction && !bag?.apply(r.transaction))
       return { status: "blocked" as const };
-    if (r.command) training?.apply(r.command);
+    if (r.challenge) judge!.run(r.challenge, r.command!);
+    const failed = !!r.challenge && judge?.failed();
+    if (r.command && !failed) training?.apply(r.command);
     if (r.pace) free = r.pace === "free";
     const minutes = step?.minutes ?? (agenda && free ? 0 : r.minutes);
     advance(minutes, () => {
+      if (failed) return;
       for (const m of r.moves) {
         locations.set(m.who, m.to);
         agenda?.activities.delete(m.who);
@@ -360,12 +404,16 @@ export function createWorld(
     });
     step?.commit();
     return {
-      plan: step?.plan,
+      plan: r.challenge ? undefined : step?.plan,
+      failed,
       status: "applied" as const,
       command: r.command,
       intent:
         r.intent ??
-        (r.transaction || step || (r.command && training?.has(r.command))
+        (r.challenge ||
+        r.transaction ||
+        step ||
+        (r.command && training?.has(r.command))
           ? r.command
           : undefined),
       minutes,
@@ -387,6 +435,7 @@ export function createWorld(
   }
   function matches(b: NonNullable<World["beats"]>[number]) {
     return (
+      (!b.verdict ? !judge?.failed() : judge?.matches(b.verdict)) &&
       (!b.requiresGrowth || training?.allows(b.requiresGrowth)) &&
       (!b.slot || scheduleDay?.title() === b.slot) &&
       (!b.needs || bag?.has(b.needs)) &&
@@ -395,7 +444,7 @@ export function createWorld(
       b.when.every((c) => values.get(c.id) === c.equals)
     );
   }
-  function view(privateView = false) {
+  function view(privateView = false, scene = "") {
     const place = locations.get("player")!;
     const actors = w.actors
       .filter(
@@ -411,6 +460,7 @@ export function createWorld(
       .filter((v) => privateView || (!v.hidden && visible.has(v.owner)))
       .map((v) => ({ id: v.id, owner: v.owner, value: values.get(v.id)! }));
     return {
+      ...(judge ? { challenge: { ...judge.view(), moves: moves(scene) } } : {}),
       ...(training ? { growth: training.view(privateView) } : {}),
       ...(scheduleDay ? { timetable: scheduleDay.view(clock) } : {}),
       ...(bag ? { inventory: bag.view(privateView) } : {}),
@@ -423,6 +473,7 @@ export function createWorld(
     };
   }
   return {
+    fighting: () => !!judge?.active(),
     giftAffinity: (actor?: string) => bag?.affinity(actor) ?? 0,
     init: () => advance(0),
     apply,

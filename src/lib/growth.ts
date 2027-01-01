@@ -384,6 +384,12 @@ export function develop(c: Config, seed: string, start: number, epoch: string) {
     begin: () => {
       current = undefined;
     },
+    value: (id: string) => stats.get(id)!.value,
+    award: (points: number) => {
+      const actual = Math.min(99 * c.xpPerLevel - xp, points);
+      xp += actual;
+      return actual;
+    },
     has: (command: string) => effects.has(command),
   };
 }

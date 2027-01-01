@@ -262,7 +262,10 @@ try {
               {
                 title: "탑승",
                 minute: 487,
-                choices: [{ command: "하차", finish: true }],
+                choices: [
+                  { command: "하차", finish: true },
+                  { command: "서울역 5" },
+                ],
               },
             ],
           },
@@ -331,6 +334,7 @@ try {
               changes: [{ id: "표", add: -1 }],
             },
             { command: "하차" },
+            { command: "서울역 5", challenge: { kind: "check", chance: 100 } },
           ],
         },
         samples: [
@@ -414,6 +418,7 @@ try {
       assert.deepEqual(history.progress.world.inventory.items, [
         { item: "배지", count: 1, equipped: false },
       ]);
+      assert.equal(history.progress.world.challenge.result.result, "success");
       assert.equal(history.progress.world.growth.stats[0].value, 5);
       assert.equal(history.progress.world.timetable.title, "탑승");
       assert.equal(history.progress.world.minute, 487);

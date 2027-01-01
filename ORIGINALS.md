@@ -368,3 +368,53 @@ world에 다음처럼 설정한다. 예시는 진이 있는 장소에서 꽃을 
 - 시험과 대회는 각 명령당 하루 1회다. pass는 기준 능력치, top은 대회 순위 상한이다. 경쟁자 점수는 시작 시점 initial에 경과 일수 × daily를 더한다. 동점은 공동 순위로 계산한다. 예를 들어 1위가 두 명이면 다음은 3위다. 참가자는 공개 배우만 허용한다. 승급 자격 promotion은 합격하면 유지된다.
 - 규칙과 사건의 requiresGrowth는 ability, level, skill, job, promotion을 모두 만족해야 통과한다. 사건에는 이번 행동의 outcome 및 top도 사용할 수 있다. 결과값은 훈련 success·critical·failure, 시험과 시합 pass·fail, 휴식 rest다. 직업과 스킬은 조건을 만족하면 자동으로 열리며 동시에 여러 개를 보유할 수 있다.
 - progress.world.growth에서 현재 성장 상태와 last를 확인한다. 시합 후 다른 활동을 하면 직전 순위표는 previousContest에 남는다. weekly와 monthly는 각각 월요일과 월초에 마감된 직전 기간의 경험치·레벨·능력치·숙련도 증감이다. 월요일이 1일이면 둘 다 마감한다. 자정을 넘기는 행동의 성과는 시작일에 반영한다. 관리자 시뮬레이션에서만 경쟁자의 현재 능력치 전체를 조회한다.
+
+## 42차 전투와 범용 행동 판정
+
+아래 world 예시에서는 설득에 성공하면 전투를 피한다. 실패하면 진을 동료로 영입하고 도전할 수 있다. 도주하거나 항복하면 다시 도전할 수 있다.
+
+```json
+{
+  "places":["성문"], "start":"성문",
+  "actors":[{"id":"진","place":"성문"}],
+  "inventory":{"items":[{"id":"문장","unique":true}],"stock":[{"owner":"world","item":"문장"}]},
+  "combat":{
+    "player":{"hp":30,"mp":5,"attack":5,"defense":2,"speed":8},
+    "allies":[{"id":"진","hp":15,"attack":4,"speed":6}],
+    "encounters":[{
+      "id":"성문 전투","escape":70,
+      "enemies":[{"id":"수문장","hp":24,"attack":8,"speed":4,"weak":"빛","tactic":"weakest"}],
+      "loot":[{"item":"문장"}]
+    }]
+  },
+  "rules":[
+    {"command":"설득","intent":"수문장에게 통행을 부탁한다","challenge":{"kind":"check","chance":40}},
+    {"command":"영입","challenge":{"kind":"recruit","actor":"진"}},
+    {"command":"도전","challenge":{"kind":"start","encounter":"성문 전투"}},
+    {"command":"공격","intent":"무기로 공격한다","challenge":{"kind":"attack"}},
+    {"command":"섬광","intent":"빛 마법을 쓴다","challenge":{"kind":"attack","element":"빛","mana":5,"power":3,"status":"stun"}},
+    {"command":"방어","challenge":{"kind":"guard"}},
+    {"command":"도주","challenge":{"kind":"flee"}},
+    {"command":"항복","challenge":{"kind":"surrender"}}
+  ],
+  "beats":[
+    {"id":"허가","kind":"ending","title":"통행 허가","cue":"문이 열린다.","action":"설득","verdict":{"result":"success"}},
+    {"id":"승리","kind":"ending","title":"돌파","cue":"문장을 손에 넣는다.","verdict":{"encounter":"성문 전투","result":"victory"}},
+    {"id":"패배","kind":"ending","title":"포로","cue":"무기를 빼앗긴다.","verdict":{"result":"defeat"}}
+  ]
+}
+```
+
+### 일반 판정
+
+- combat 없이 check만 등록해도 된다. 설득·잠입·협상·탐색처럼 작가가 정한 명령에 intent를 붙여 자연어 해석을 허용한다. 각 challenge는 고유한 command를 사용한다.
+- 성공률은 chance + 성장 능력치 stat 값 − difficulty + 지정한 item을 착용했을 때의 bonus다. 판정 범위는 0~100%다. 방 ID, 명령과 유효 시도 순번으로 판정한다. limit 기본값은 1회, 최대 100회로 분기 전체에 적용된다.
+- 실패도 시간표와 소모품 비용을 쓴다. 거래는 consume만 허용한다. 실패 시 moves·changes·성장 효과·행동 기억·일반 장면 이동은 적용하지 않는다. 실패 전용 사건에 action과 verdict.result의 failure를 함께 지정한다. 성공은 success다. 승인 자체가 거절된 행동은 시도에 포함하지 않는다.
+
+### 전투 규칙
+
+- 동료는 공개 배우 중 recruit로 최대 3명 영입한다. dismiss로 내보낼 수 있다. 전투 시작 시 같은 장소에 있는 동료만 참여한다. 조우당 적은 1~6명이며 매 전투는 설정한 HP와 MP로 시작한다. 적과 동료는 skill에 power, mana, element, status를 넣으면 MP가 허용하는 동안 사용한다. tactic은 first, weakest(현재 HP 최저), strongest(공격력 최고) 중 선택한다.
+- 전투 시작은 시간표와 비용을 적용한다. 라운드 명령은 시간표에 등록할 필요가 없고 minutes는 0이다. 전투 중 대화는 라운드를 넘기지 않는다. 장비·스킬 조건은 needs 및 requiresGrowth로 제한한다. combat.gear에 `{"item":"검","attack":5,"defense":1,"speed":2}`를 넣으면 착용자에게 적용한다.
+- 속도 내림차순으로 행동한다. 동점은 플레이어, 동료, 적의 등록 순이다. 공격은 target을 지정할 수 있다. 공격력과 power 합에 weak 2배 또는 resist 0.5배를 적용하고 방어력을 뺀다. 방어 시 받는 피해를 절반으로 줄인다. 최종 피해는 내림하고 최소 1이다. poison은 다음 3회 행동 직전에 최대 HP의 10%를 올림해 차감한다. stun은 행동 1회를 건너뛴다.
+- 플레이어가 쓰러지면 defeat, 모든 적이 쓰러지면 victory다. flee는 escape 확률로 탈출하고 실패하면 적이 행동한다. surrender는 즉시 항복한다. 조건 없이 쓸 수 있는 항복 명령을 하나 둔다. 결과별 사건은 verdict에 victory, defeat, escape, surrender 중 하나와 선택적으로 encounter를 지정한다.
+- xp 보상에는 growth가 필요하다. loot 총량은 world 재고 이하여야 한다. 재고가 부족하면 조우를 시작할 수 없다. 같은 분기에서 승리한 조우는 다시 시작하지 않는다. progress.world.challenge에서 동료, 전투, 참가자 상태, 행동 후보, 피해 기록, 판정과 지급 보상을 확인한다.

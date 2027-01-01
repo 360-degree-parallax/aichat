@@ -167,9 +167,14 @@ export function direct(
   ) {
     mind?.run(on, index);
   }
-  function advanceMind(command: string | undefined, rel: History["relation"]) {
+  function advanceMind(
+    command: string | undefined,
+    rel: History["relation"],
+    failed = false,
+  ) {
     if (mind) bySpeaker.set(current.speaker, rel);
-    if (command) mind?.run({ action: command }, index);
+    if (command && !failed) mind?.run({ action: command }, index);
+    if (state?.fighting()) return [];
     return arc?.step(
       current.id,
       command,
@@ -179,13 +184,15 @@ export function direct(
     );
   }
   type Action = ReturnType<ReturnType<typeof createWorld>["act"]>;
-  const hold = (a: Action) => p.world?.timetable?.holdDialogue && !a;
+  const hold = (a: Action) =>
+    (state?.fighting() || p.world?.timetable?.holdDialogue) && !a;
   function resolveAction(a: Action, rel: History["relation"]) {
-    const cues = advanceMind(a?.command, rel) ?? [];
+    const cues = advanceMind(a?.command, rel, a?.failed) ?? [];
     const completed: string[] = [];
     let minutes = a?.minutes ?? 0;
     for (const command of a?.plan ?? []) {
       if (
+        state?.fighting() ||
         cues.length ||
         arc?.finished() ||
         current.ending ||
@@ -196,7 +203,8 @@ export function direct(
       if (result?.status !== "applied") break;
       completed.push(command);
       minutes += result.minutes;
-      cues.push(...(advanceMind(command, rel) ?? []));
+      cues.push(...(advanceMind(command, rel, result.failed) ?? []));
+      if (result.failed || state?.fighting()) break;
     }
     return { cues, completed, minutes };
   }
@@ -224,11 +232,12 @@ export function direct(
     const result = state?.act(current.id, row.question, row.action_id);
     if (result?.status === "blocked" || hold(result)) continue;
     resolveAction(result, row.relation);
-    if (state?.paused()) continue;
+    if (state?.paused() || state?.fighting()) continue;
     if (current.ending || arc?.finished()) {
       ended = true;
       break;
     }
+    if (result?.failed) continue;
     turn++;
     const next = current.next.find(
       (e) =>
@@ -269,10 +278,12 @@ export function direct(
   const progress = arc?.view();
   const finalTurn =
     !(text && hold(action)) &&
+    !state?.fighting() &&
     !state?.paused() &&
     action?.status !== "blocked" &&
     (current.ending || !!progress?.ending);
-  const visible = state?.view();
+  const visible = state?.view(false, current.id);
+  const contest = visible?.challenge;
   const growth = visible?.growth;
   const point = mind?.project(current.speaker);
   const facts = new Set([
@@ -335,11 +346,24 @@ export function direct(
         visible.timetable.next ?? "다음날",
         visible.timetable.nextMinute,
       ],
-      "선택(행동,비용,종료)": visible?.timetable?.choices.map((a) => [
-        a.command,
-        a.cost,
-        a.finish,
+      "선택(행동,비용,종료)": contest?.active
+        ? undefined
+        : visible?.timetable?.choices.map((a) => [a.command, a.cost, a.finish]),
+      동료: contest?.party,
+      전투: contest?.active,
+      "전투선택(명,MP)": contest?.moves?.map((x) => [x.command, x.mana]),
+      라운드: contest?.round,
+      "참가(명,적,HP,MP,독,기절)": contest?.units?.map((x) => [
+        x.id,
+        x.enemy,
+        x.hp,
+        x.mp,
+        x.poison,
+        x.stun,
       ]),
+      "행동자→대상→피해": contest?.log,
+      확정판정: contest?.result,
+      보상: contest?.reward,
       "성장(레벨,경험,피로,스트레스,부상,질병)": growth && [
         growth.level,
         growth.xp,
@@ -424,11 +448,13 @@ export function direct(
       행동:
         action?.status === "blocked"
           ? "실행 불가. 성공·효과·숨은 이유 창작✕"
-          : action?.intent
-            ? { 실행: action.intent, 경과분: resolution?.minutes }
-            : actions.length
-              ? "미승인. 대화만, 성공 묘사✕"
-              : undefined,
+          : action?.failed
+            ? "판정 실패. 성공 묘사✕"
+            : action?.intent
+              ? { 실행: action.intent, 경과분: resolution?.minutes }
+              : actions.length
+                ? "미승인. 대화만, 성공 묘사✕"
+                : undefined,
       미회수복선: mind ? undefined : [...clues].slice(-10),
       회수: current.resolve,
       화자기억: [...facts].slice(-12),
@@ -452,7 +478,7 @@ export function direct(
     actions,
     action,
     world: visible,
-    privateWorld: state?.view(true),
+    privateWorld: state?.view(true, current.id),
     current,
     turn,
     ended,

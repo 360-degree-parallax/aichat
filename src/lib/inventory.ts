@@ -260,6 +260,9 @@ export function possessions(c: Config, locations: Map<string, string>) {
     view,
     apply,
     has,
+    worn,
+    amount,
+    award: (id: string, count: number) => move("world", player, id, count),
     affinity: (actor?: string) => (actor ? (bonus.get(actor) ?? 0) : 0),
   };
 }

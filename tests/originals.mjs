@@ -1435,3 +1435,218 @@ test("growth stochastic rolls replay from branch attempts and blocked inventory 
   assert.equal(r.action.status, "blocked");
   assert.deepEqual(r.world, direct(trade, 0, [], "").world);
 });
+
+const actions42 = [
+  ["도전", { kind: "start", encounter: "숲" }],
+  ["공격", { kind: "attack" }],
+  [
+    "불꽃",
+    { kind: "attack", power: 3, mana: 5, element: "불", status: "stun" },
+  ],
+  ["독", { kind: "attack", status: "poison" }],
+  ["방어", { kind: "guard" }],
+  ["도주", { kind: "flee" }],
+  ["항복", { kind: "surrender" }],
+  ["영입", { kind: "recruit", actor: "진" }],
+  ["해산", { kind: "dismiss", actor: "진" }],
+  ["설득", { kind: "check", chance: 0, stat: "검술", item: "검", bonus: 90 }],
+  ["협상", { kind: "check", chance: 50, limit: 2 }],
+];
+const w42 = {
+  ...world41,
+  inventory: {
+    ...stock39,
+    items: [...stock39.items, { id: "훈장", unique: true }],
+    stock: [...stock39.stock, { owner: "world", item: "훈장" }],
+  },
+  combat: {
+    player: { hp: 20, mp: 5, attack: 4, speed: 5, defense: 1 },
+    allies: [{ id: "진", hp: 8, attack: 3, speed: 2 }],
+    gear: [{ item: "검", attack: 6 }],
+    encounters: [
+      {
+        id: "숲",
+        escape: 100,
+        enemies: [
+          {
+            id: "가시",
+            hp: 18,
+            attack: 6,
+            speed: 3,
+            weak: "불",
+            tactic: "weakest",
+          },
+        ],
+        xp: 100,
+        loot: [{ item: "훈장" }],
+      },
+    ],
+  },
+  rules: [
+    ...actions42.map(([command, challenge]) => ({
+      command,
+      intent: command + "하기",
+      challenge,
+      ...(command === "설득"
+        ? { changes: [{ id: "보상", add: 5 }], minutes: 10 }
+        : {}),
+    })),
+    ...world41.rules,
+    ...world39.rules.filter((r) => ["pickup", "equip"].includes(r.command)),
+  ],
+  beats: [
+    beat("거절", "event", { action: "설득", verdict: { result: "failure" } }),
+    beat("통과", "event", { action: "설득", verdict: { result: "success" } }),
+    beat("전리품", "event", {
+      verdict: { result: "victory", encounter: "숲" },
+    }),
+    beat("포로", "ending", { verdict: { result: "defeat" } }),
+  ],
+};
+const p42 = plot.parse({ ...saga, world: w42 });
+const run42 = (rows = [], text = "", id, p = p42, seed = "room42") =>
+  direct(
+    p,
+    0,
+    rows.map((x) => row36(x)),
+    text,
+    id,
+    seed,
+  );
+test("combat natural attacks, weakness, stun, mana, turn locks and one-time loot", () => {
+  const a = run42(["도전"], "불을 쏜다", 3);
+  assert.equal(a.world.challenge.units[1].hp, 4);
+  assert.equal(a.world.challenge.units[0].hp, 20);
+  assert.equal(a.world.challenge.units[0].mp, 0);
+  assert.deepEqual(a.world, run42(["도전", "불꽃"]).world);
+  for (const text of ["훈련", "불꽃", "pickup", "도전", "설득"]) {
+    const b = run42(["도전", "불꽃"], text);
+    assert.equal(b.action.status, "blocked");
+    assert.equal(b.world.challenge.round, 1);
+  }
+  const won = ["도전", "불꽃", "공격"];
+  const r = run42(won);
+  assert.equal(r.world.challenge.result.result, "victory");
+  assert.equal(r.world.growth.xp, 100);
+  assert.equal(r.world.inventory.items[0].item, "훈장");
+  assert.deepEqual(r.story.events, ["전리품"]);
+  assert.equal(run42(won, "도전").action.status, "blocked");
+  assert.equal(run42(won, "공격").world.growth.xp, 100);
+  assert.equal(run42(["도전"]).world.inventory.items.length, 0);
+  assert.doesNotMatch(run42(["도전"]).prompt, /훈장|weakest|전리품/);
+});
+test("combat guards, poison, defeat branch, escape and surrender", () => {
+  assert.equal(run42(["도전"], "방어").world.challenge.units[0].hp, 18);
+  assert.equal(run42(["도전"], "독").world.challenge.units[1].hp, 12);
+  assert.equal(
+    run42(["도전", "공격", "공격", "공격"], "공격").story.ending,
+    "포로",
+  );
+  for (const [cmd, res] of [
+    ["도주", "escape"],
+    ["항복", "surrender"],
+  ]) {
+    const r = run42(["도전"], cmd);
+    assert.equal(r.world.challenge.result.result, res);
+    assert.equal(r.world.growth.xp, 0);
+    assert.equal(run42(["도전", cmd], "도전").world.challenge.active, "숲");
+  }
+});
+test("combat ally priority, tactics, equipment and stat checks", () => {
+  const r = run42(["영입", "도전"], "공격");
+  assert.deepEqual(
+    r.world.challenge.units.map((u) => u.hp),
+    [20, 2, 11],
+  );
+  assert.equal(run42(["영입", "해산", "도전"]).world.challenge.units.length, 2);
+  const rows = ["pickup", "equip", "훈련"];
+  assert.equal(run42([...rows, "도전"], "공격").world.challenge.units[1].hp, 8);
+  assert.deepEqual(run42(rows, "설득").story.events, ["통과"]);
+  const failed = run42([], "설득");
+  assert.deepEqual(failed.story.events, ["거절"]);
+  assert.equal(failed.world.variables[0].value, 0);
+  assert.equal(failed.world.minute, 490);
+  assert.equal(run42(["설득"], "설득").action.status, "blocked");
+});
+test("combat checks replay and invalid encounter definitions are rejected", () => {
+  for (let i = 0; i < 15; i++) {
+    const seed = "room" + i;
+    assert.deepEqual(
+      run42([], "협상", undefined, p42, seed).world.challenge,
+      run42(["잡담", "협상"], "", undefined, p42, seed).world.challenge,
+    );
+  }
+  for (const patch of [
+    { allies: [{ id: "유령", hp: 1, attack: 1 }] },
+    { gear: [{ item: "꽃" }] },
+    {
+      encounters: [
+        { ...w42.combat.encounters[0], loot: [{ item: "훈장", count: 2 }] },
+      ],
+    },
+  ]) {
+    assert.equal(
+      plot.safeParse({
+        ...saga,
+        world: { ...w42, combat: { ...w42.combat, ...patch } },
+      }).success,
+      false,
+    );
+  }
+});
+test("combat freezes timetable and offers only affordable moves without spending a second point", () => {
+  const p = plot.parse({
+    ...saga,
+    world: {
+      ...w42,
+      timetable: {
+        slots: [
+          {
+            title: "모험",
+            minute: 480,
+            points: 2,
+            choices: [
+              { command: "도전", cost: 1 },
+              { command: "설득", cost: 1 },
+            ],
+          },
+        ],
+      },
+    },
+  });
+  const r = run42(["도전", "불꽃"], "대화", undefined, p);
+  assert.equal(r.world.timetable.left, 1);
+  assert.equal(r.world.minute, 480);
+  assert.ok(!r.world.challenge.moves.some((a) => a.command === "불꽃"));
+  assert.ok(r.world.challenge.moves.some((a) => a.command === "도주"));
+  assert.doesNotMatch(r.prompt, /설득/);
+  const win = run42(["도전", "불꽃"], "공격", undefined, p);
+  assert.equal(win.world.timetable.left, 1);
+  assert.equal(win.world.challenge.reward.xp, 100);
+});
+test("combat checks without a combat configuration skip failure changes but consume time", () => {
+  const p = plot.parse({
+    ...saga,
+    world: {
+      ...saga.world,
+      rules: [
+        {
+          command: "잠입",
+          minutes: 20,
+          challenge: { kind: "check", chance: 0 },
+          changes: [{ id: "보상", add: 1 }],
+        },
+      ],
+      beats: [
+        beat("발각", "ending", {
+          action: "잠입",
+          verdict: { result: "failure" },
+        }),
+      ],
+    },
+  });
+  const r = direct(p, 0, [], "잠입");
+  assert.equal(r.world.minute, 500);
+  assert.equal(r.world.variables[0].value, 0);
+  assert.equal(r.story.ending, "발각");
+});
