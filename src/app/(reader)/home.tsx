@@ -158,7 +158,7 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
               }}
             >
               <Pic
-                id={w.cover}
+                id={w.posters?.[0] ?? w.cover}
                 alt=""
                 className="h-full w-full bg-[#0A080E]!"
               />
@@ -172,17 +172,21 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
                 />
               ) : (
                 <>
-                  <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(10,8,14,0)_42%,rgba(10,8,14,.72)_70%,rgba(10,8,14,.94))]" />
+                  {!w.posters?.length && (
+                    <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(10,8,14,0)_42%,rgba(10,8,14,.72)_70%,rgba(10,8,14,.94))]" />
+                  )}
                   {w.exclusive && (
                     <span className="absolute left-3.5 top-3.5 flex">
                       <Only />
                     </span>
                   )}
-                  <div className="absolute inset-x-5 bottom-5 flex flex-col gap-2">
-                    <Title work={w} />
-                    <p className="line-clamp-2 text-[15px]">{w.intro}</p>
-                    <Facts work={w} />
-                  </div>
+                  {!w.posters?.length && (
+                    <div className="absolute inset-x-5 bottom-5 flex flex-col gap-2">
+                      <Title work={w} />
+                      <p className="line-clamp-2 text-[15px]">{w.intro}</p>
+                      <Facts work={w} />
+                    </div>
+                  )}
                   <Link
                     href={enter(w.id, library?.sessions)}
                     aria-label={w.title + " 읽기"}

@@ -70,7 +70,7 @@ export async function discover(user: string, params: URLSearchParams) {
  or w.id::text in (select lower(opening->>'workId') from chats where owner_id=${user} and opening->>'preview'='false'))
  ),cards as (
  select w.id,e.content ? 'plot' as directed,(select nickname from profiles where id=w.owner_id) as nickname,w.owner_id as author,w.owner_id=${user} as mine,e.version,e.summary,e.created_at,e.content->>'title' as title,e.content->>'intro' as intro,
- e.content->>'cover' as cover,e.content->>'logo' as logo,e.content->'lettering' as lettering,coalesce(e.content->'direction'->>'view','vn') as view,e.assets as images,e.places,
+ coalesce(e.content->>'cover',e.content->'posters'->>0) as cover,coalesce(e.content->'posters','[]') as posters,e.content->>'logo' as logo,e.content->'lettering' as lettering,coalesce(e.content->'direction'->>'view','vn') as view,e.assets as images,e.places,
  coalesce((e.content->>'exclusive')::boolean,false) as exclusive,
  jsonb_build_object('name',e.content->'cast'->0->>'name','line',coalesce(e.content->'cast'->0->>'line',''),'portrait',e.content->'cast'->0->'visuals'->>'portrait') as lead,
  e.content->>'tone' as tone,coalesce(e.content->>'genre','') as genre,coalesce(e.content->'tags','[]') as tags,
@@ -136,7 +136,7 @@ export async function writers(user: string, params: URLSearchParams) {
     return Response.json({
       writers:
         await db.execute(sql`select p.id,p.nickname,p.bio,count(*)::int as works,
- (select count(*)::int from follows where author=p.id) as followers,min(e.content->>'cover') as cover
+ (select count(*)::int from follows where author=p.id) as followers,min(coalesce(e.content->>'cover',e.content->'posters'->>0)) as cover
  from profiles p join works w on w.owner_id=p.id join editions e on e.work_id=w.id and e.version=w.published
  where ${live} and strpos(lower(p.nickname),lower(${d.q.replace(/^@/, "")}::text))>0
  group by p.id order by followers desc,p.nickname limit 30`),
@@ -146,7 +146,7 @@ export async function writers(user: string, params: URLSearchParams) {
   );
   // News is what the writer wrote when publishing, so nothing new to moderate.
   const news =
-    await db.execute(sql`select w.id,e.version,e.summary,e.created_at,now.content->>'title' as title,now.content->>'cover' as cover,
+    await db.execute(sql`select w.id,e.version,e.summary,e.created_at,now.content->>'title' as title,coalesce(now.content->>'cover',now.content->'posters'->>0) as cover,
  e.version=(select min(version) from editions where work_id=w.id) as first
  from works w join editions now on now.work_id=w.id and now.version=w.published join editions e on e.work_id=w.id
  where w.owner_id=${d.id} and ${live} order by e.created_at desc limit 30`);
@@ -158,7 +158,7 @@ export async function introduce(user: string, id: string) {
     sql`select e.version,e.content from works w join editions e on e.work_id=w.id and e.version=w.published where w.id=${id} and ${catalog(sql`w.owner_id`)} and not w.suspended and not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id)`,
   );
   if (!row) return status(404);
-  const { cast, media, cover } = row.content;
+  const { cast, media, cover, posters } = row.content;
   const items = media?.items ?? [];
   const open = items.filter((m) => m.public);
   return Response.json({
@@ -171,7 +171,11 @@ export async function introduce(user: string, id: string) {
     })),
     scenes: openings(row.content),
     gallery: [
-      ...new Set([cover, ...open.map((m) => m.assetId)].filter(Boolean)),
+      ...new Set(
+        [...(posters ?? []), cover, ...open.map((m) => m.assetId)].filter(
+          Boolean,
+        ),
+      ),
     ],
     locked: items.length - open.length,
   });

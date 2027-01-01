@@ -689,6 +689,7 @@ function Logotype({
 }
 export type Titled = {
   title: string;
+  posters?: string[];
   logo?: string | null;
   lettering?: Lettering | null;
   tags?: string[];
@@ -721,6 +722,8 @@ export function Title({
     };
   }, [id]);
   const ready = logo?.id === id;
+  // A finished thumbnail behind it already shows the title.
+  const drawn = !!work.posters?.length;
   const words = keywords(work.tags, work.genre);
   return (
     <>
@@ -730,7 +733,7 @@ export function Title({
         }
       >
         <span className="sr-only">{work.title}</span>
-        {id && !(ready && !logo!.url) ? (
+        {drawn ? null : id && !(ready && !logo!.url) ? (
           <span
             aria-hidden
             className={"block " + (bare ? "aspect-[5/2]" : "h-[124px]")}
@@ -756,7 +759,8 @@ export function Title({
       {!bare && words.length > 0 && (
         <p
           className={
-            "mt-3.5 flex flex-wrap gap-x-2 gap-y-1.5 text-[13px] font-semibold " +
+            (drawn ? "" : "mt-3.5 ") +
+            "flex flex-wrap gap-x-2 gap-y-1.5 text-[13px] font-semibold " +
             (left ? "" : "justify-center")
           }
         >

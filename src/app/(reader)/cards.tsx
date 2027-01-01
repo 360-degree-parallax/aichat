@@ -19,6 +19,7 @@ export type Work = {
   title: string;
   intro: string;
   cover: string | null;
+  posters?: string[];
   logo?: string | null;
   lettering?: Lettering | null;
   view: "vn" | "novel";
@@ -54,7 +55,7 @@ export const Only = ({ corner }: { corner?: boolean }) => (
     </span>
   </span>
 );
-// A thumbnail wears its logo, like the cover it opens.
+// A thumbnail wears its logo. A finished one already has its title drawn in.
 export const Thumb = ({
   work: w,
 }: {
@@ -65,11 +66,15 @@ export const Thumb = ({
     style={light(toneOf(w.id, w.tone))}
     className="relative block aspect-[3/4] w-full overflow-hidden rounded-xl text-white"
   >
-    <Pic id={w.cover} alt="" className="h-full w-full" />
-    <span className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_46%,color-mix(in_srgb,var(--deep)_88%,transparent)_86%,var(--deep))]" />
-    <span className="absolute inset-x-[7%] bottom-[6%] block">
-      <Title bare as="span" work={w} />
-    </span>
+    <Pic id={w.posters?.[0] ?? w.cover} alt="" className="h-full w-full" />
+    {!w.posters?.length && (
+      <>
+        <span className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_46%,color-mix(in_srgb,var(--deep)_88%,transparent)_86%,var(--deep))]" />
+        <span className="absolute inset-x-[7%] bottom-[6%] block">
+          <Title bare as="span" work={w} />
+        </span>
+      </>
+    )}
   </span>
 );
 export const Counts = ({ likes, plays }: { likes: number; plays: number }) => (

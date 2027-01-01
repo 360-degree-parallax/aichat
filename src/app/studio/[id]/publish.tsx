@@ -9,6 +9,9 @@ import { explain, Failure } from "../../../lib/browser";
 import {
   Area,
   Button,
+  Grip,
+  moved,
+  useSort,
   Chip,
   Dialog,
   Files,
@@ -57,6 +60,85 @@ function Preview() {
     </aside>
   );
 }
+const most = 10;
+// Finished thumbnails, title and all. Readers see them as they are.
+function Posters() {
+  const { d, change, upload } = useEditor();
+  const list = d.posters ?? [];
+  const put = (next: string[], undo?: string) =>
+    change((d) => void (d.posters = next.length ? next : undefined), undo);
+  const sort = useSort((a, b) => put(moved(list, a, b)));
+  const add = async (files: File[]) => {
+    for (const file of files.slice(0, most - list.length)) {
+      const id = await upload(file, "cover", (d.title || "작품") + " 통썸네일");
+      if (id)
+        change(
+          (d) => void (d.posters = [...(d.posters ?? []), id].slice(0, most)),
+        );
+    }
+  };
+  return (
+    <div className="flex flex-col gap-2.5">
+      <Label text="통썸네일 4:5" note={list.length + " / " + most} />
+      <p className="-mt-1 text-[13px] text-[#71717A]">
+        제목까지 그려 넣은 완성 이미지예요. 올리면 로고와 글자를 얹지 않고
+        그대로 보여요. 맨 앞이 대표이고, 홈에서는 차례로 바뀌어요.
+      </p>
+      <ol className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
+        {list.map((id, i) => (
+          <li
+            key={id}
+            {...sort.row(i)}
+            className={
+              "relative flex flex-col gap-1 rounded-xl " +
+              (sort.over === i ? "ring-2 ring-[#C42C6B]" : "")
+            }
+          >
+            <Pic
+              id={id}
+              alt={"통썸네일 " + (i + 1)}
+              className="aspect-[4/5] w-full rounded-xl"
+            />
+            {!i && (
+              <span className="absolute left-1.5 top-1.5 rounded-md bg-[#C42C6B] px-2 py-0.5 text-[12px] font-bold text-white">
+                대표
+              </span>
+            )}
+            <span className="flex justify-between">
+              <Grip {...sort.handle(i, list.length, "통썸네일 " + (i + 1))} />
+              <button
+                type="button"
+                aria-label={"통썸네일 " + (i + 1) + " 삭제"}
+                className="flex h-7 w-7 items-center justify-center text-[#71717A] hover:text-[#18181B]"
+                onClick={() =>
+                  put(
+                    list.filter((x) => x !== id),
+                    "통썸네일을 지웠어요.",
+                  )
+                }
+              >
+                <Icon name="trash" size={16} />
+              </button>
+            </span>
+          </li>
+        ))}
+        {list.length < most && (
+          <li>
+            <Files
+              multiple
+              label="통썸네일 올리기"
+              className="flex aspect-[4/5] flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#A1A1AA] text-[13px] font-semibold"
+              onFiles={add}
+            >
+              <Icon name="plus" size={18} />
+              여러 장 올리기
+            </Files>
+          </li>
+        )}
+      </ol>
+    </div>
+  );
+}
 export function Publish() {
   const { d, change, upload } = useEditor();
   const [own, setOwn] = useState(!!d.genre && !genres.includes(d.genre));
@@ -66,7 +148,7 @@ export function Publish() {
         <Head title="발행 설정" note="홈과 상세 페이지에 보이는 내용이에요." />
         <div className="flex gap-5 max-sm:flex-col">
           <div className="flex flex-col gap-2">
-            <Label text="썸네일 3:4" required />
+            <Label text="썸네일 3:4" required={!d.posters?.length} />
             <Files
               label={d.cover ? "썸네일 바꾸기" : "썸네일 넣기"}
               className="aspect-[3/4] w-[182px] overflow-hidden rounded-[14px]"
@@ -98,7 +180,8 @@ export function Publish() {
             />
           </div>
         </div>
-        <Logo />
+        <Posters />
+        {!d.posters?.length && <Logo />}
         <div className="flex flex-col gap-2">
           <Label text="장르" />
           <div className="flex flex-wrap gap-2">

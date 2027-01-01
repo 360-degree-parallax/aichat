@@ -75,6 +75,8 @@ export const draft = z
       .transform((tags) => [...new Set(tags)]),
     cover: asset.optional(),
     logo: asset.optional(),
+    // Finished thumbnails with the title already drawn in. The first one leads.
+    posters: z.array(asset).max(10).optional(),
     lettering: z
       .strictObject({
         style: z.enum(logoNames),
@@ -98,7 +100,7 @@ export const draft = z
           music: asset.optional(),
         }),
       )
-      .max(11)
+      .max(30)
       .default([]),
     media: z
       .strictObject({
@@ -275,7 +277,7 @@ export function problems(d: Draft) {
 // A cover is needed to appear in the catalog, not to test an idea.
 export const unready = (d: Draft) => [
   ...problems(d),
-  ...(d.cover ? [] : ["cover"]),
+  ...(d.cover || d.posters?.length ? [] : ["cover"]),
 ];
 // The first lines of every start. Readers see them free, before they play.
 export const teaser = 6;
@@ -309,6 +311,7 @@ export function pictures(d: Draft) {
   const open = [
     d.cover,
     d.logo,
+    ...(d.posters ?? []),
     ...(d.media?.items ?? []).filter((m) => m.public).map((m) => m.assetId),
     ...d.cast.map((c) => c.visuals?.portrait),
     ...openings(d).flatMap((s) =>

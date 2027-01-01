@@ -36,7 +36,9 @@ export function Issue({ works }: { works: Work[] }) {
               <PlateLink href={enter(w.id, library?.sessions)}>
                 {mine
                   ? "이어서 대화하기"
-                  : "지금 " + name.split(" ")[0] + " 만나기"}
+                  : w.posters?.length
+                    ? "이야기 시작하기"
+                    : "지금 " + name.split(" ")[0] + " 만나기"}
               </PlateLink>
             </Cover>
           );

@@ -962,10 +962,7 @@ function Scenery({
   const url = useImage(id);
   return (
     // It gives way when the choices need the room.
-    <div
-      className="mood-stage relative shrink-0"
-      style={{ height: small ? "36%" : "54%" }}
-    >
+    <div className="mood-stage relative shrink-0" data-small={small}>
       {url && (
         <div
           key={id}
@@ -1100,10 +1097,16 @@ export function Book(p: Common) {
     const most = el.scrollHeight - el.clientHeight;
     return line ? Math.min(most, Math.max(0, line.offsetTop - 28)) : most;
   };
+  // The bottom edge fades while there is more to read below it.
+  const hint = (el: HTMLElement) => {
+    const rest = el.scrollHeight - el.clientHeight - el.scrollTop;
+    el.dataset.more = String(rest > 8);
+  };
   const note = (i: number) => {
     const line = lineAt(i);
     const el = log.current!;
     top.current = el.scrollTop;
+    hint(el);
     if (line) stood.current = { i, y: line.offsetTop - el.scrollTop };
   };
   useLayoutEffect(() => {
@@ -1205,13 +1208,13 @@ export function Book(p: Common) {
         ) : (
           <div
             ref={log}
-            data-looking={looking}
             className="mood-log st-strip min-h-0 flex-1 overflow-y-auto overscroll-contain"
             onScroll={(e) => {
               const y = e.currentTarget.scrollTop;
               if (y >= home(now) - 24) turnTo(false);
               else if (y < top.current) turnTo(true);
               top.current = y;
+              hint(e.currentTarget);
             }}
           >
             <div
@@ -1262,35 +1265,38 @@ export function Book(p: Common) {
                 </div>
               )}
               {end && answer && (
-                <div className="flex flex-col gap-2.5 px-5 pb-1 pt-4">
+                <div className="flex flex-col gap-2.5 px-5 pb-1 pt-3">
                   {p.finish ?? (
                     <>
-                      {p.choices.map((c, i) => (
-                        <button
-                          key={c}
-                          type="button"
-                          style={{ "--i": i } as CSSProperties}
-                          data-picked={
-                            picked === null ? undefined : picked === i
-                          }
-                          onClick={() => pick(i)}
-                          className={"mood-choice " + say}
-                        >
-                          {c}
-                        </button>
-                      ))}
-                      {own === leaf.turn || !p.choices.length ? (
+                      <div className="flex flex-col px-2 empty:hidden">
+                        {p.choices.map((c, i) => (
+                          <button
+                            key={c}
+                            type="button"
+                            style={{ "--i": i } as CSSProperties}
+                            data-picked={
+                              picked === null ? undefined : picked === i
+                            }
+                            onClick={() => pick(i)}
+                            className="mood-choice font-serif text-[calc(16px*var(--say,1))]"
+                          >
+                            {c}
+                          </button>
+                        ))}
+                        {!!p.choices.length && own !== leaf.turn && (
+                          <button
+                            type="button"
+                            disabled={picked !== null}
+                            className="flex min-h-11 items-center gap-2 border-t border-white/[.11] text-left font-serif text-[14px] text-[var(--high)] opacity-80"
+                            onClick={() => setOwn(leaf.turn)}
+                          >
+                            <Icon name="pen" size={14} />
+                            직접 쓰기
+                          </button>
+                        )}
+                      </div>
+                      {(own === leaf.turn || !p.choices.length) && (
                         <Composer {...p} dark />
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={picked !== null}
-                          className="mx-auto flex min-h-11 items-center gap-2 px-4 font-serif text-[15px] text-[var(--high)]"
-                          onClick={() => setOwn(leaf.turn)}
-                        >
-                          <Icon name="pen" size={14} />
-                          직접 쓰기
-                        </button>
                       )}
                       {!!p.passing?.length && (
                         <div

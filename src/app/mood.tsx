@@ -4,7 +4,14 @@ import "@fontsource/hahmlet/700.css";
 import "@fontsource/diphylleia";
 import "@fontsource/yeon-sung";
 import Link from "next/link";
-import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  type ButtonHTMLAttributes,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { useImage } from "../lib/browser";
 import { tones, type Tone } from "../lib/tone";
 import { Pic } from "./studio/ui";
 import { Title, type Titled } from "./title";
@@ -70,6 +77,34 @@ export function Art({
         </div>
       )}
       <div className="mood-grain absolute inset-0" />
+    </div>
+  );
+}
+// Finished thumbnails fill the width and take turns. Each keeps its title, so
+// it moves up on a short screen rather than under the words below.
+function Posters({ ids }: { ids: string[] }) {
+  const [at, setAt] = useState(0);
+  const n = ids.length;
+  const now = at % n;
+  const next = (now + 1) % n;
+  const ready = useImage(ids[next]);
+  useEffect(() => {
+    if (n < 2 || !ready) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setTimeout(() => setAt(next), 3800);
+    return () => clearTimeout(t);
+  }, [n, next, ready]);
+  return (
+    <div aria-hidden className="mood-posters absolute inset-0 overflow-hidden">
+      {ids.map(
+        (id, i) =>
+          (i === now || i === next || i === (now + n - 1) % n) && (
+            <div key={id} className="mood-poster" data-now={i === now || null}>
+              <Pic id={id} alt="" className="h-full w-full bg-transparent!" />
+            </div>
+          ),
+      )}
+      <div className="absolute inset-x-0 top-0 z-[1] h-28 bg-gradient-to-b from-black/50 to-transparent" />
     </div>
   );
 }
@@ -147,8 +182,12 @@ export function Cover({
       style={light(tone)}
       className="relative h-full overflow-hidden text-white"
     >
-      <Art id={image} graded={graded} position={position} />
-      {framed && (
+      {work?.posters?.length ? (
+        <Posters ids={work.posters} />
+      ) : (
+        <Art id={image} graded={graded} position={position} />
+      )}
+      {framed && !work?.posters?.length && (
         <div
           aria-hidden
           className="mood-frame absolute inset-x-3 bottom-[calc(var(--dock)-6px)] top-16"
@@ -168,7 +207,7 @@ export function Cover({
           (nav ? "bottom-[100px]" : "bottom-6")
         }
       >
-        {over && <p className="mood-over">{over}</p>}
+        {over && !work?.posters?.length && <p className="mood-over">{over}</p>}
         {work ? <Title work={work} /> : <Lettering text={title} />}
         {text && (
           <p className="mood-line mt-4 line-clamp-2 max-w-full">{text}</p>

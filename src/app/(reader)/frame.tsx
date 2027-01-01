@@ -12,6 +12,7 @@ export type Play = {
   work_id: string;
   start: string;
   cover: string | null;
+  posters?: string[];
   logo?: string | null;
   lettering?: Lettering | null;
   tags?: string[];
