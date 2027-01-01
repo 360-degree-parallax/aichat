@@ -373,5 +373,11 @@ export function possessions(c: Config, locations: Map<string, string>) {
     },
     award: (id: string, count: number) => move("world", player, id, count),
     affinity: (actor?: string) => (actor ? (bonus.get(actor) ?? 0) : 0),
+    balance: () => balance(player),
+    fund: (n: number) =>
+      void balances.set(
+        player,
+        Math.max(0, Math.min(100000000, Math.round(n))),
+      ),
   };
 }

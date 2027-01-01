@@ -1216,6 +1216,7 @@ export function createWorld(
     fighting: () => !!judge?.active(),
     foe: () => judge?.about(),
     giftAffinity: (actor?: string) => bag?.affinity(actor) ?? 0,
+    purse: bag && { balance: bag.balance, fund: bag.fund },
     init: () => advance(0),
     score: (values: Values) => void (scores = values),
     apply,

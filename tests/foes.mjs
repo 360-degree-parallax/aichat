@@ -294,3 +294,41 @@ test("the screen gets moves, chances and weak hits, not the writer's notes", () 
   const burnt = run(p, ["의뢰 나가기", "사용 · 화염병"]);
   assert(burnt.world.challenge.log[0].endsWith("→약점"));
 });
+
+test("money kept as a stat of the same name is one purse", () => {
+  const p = plot.parse(raw());
+  const slots = [
+    { id: "g", name: "골드", type: "number", who: null, min: 0, max: 1000 },
+  ];
+  const go = (rows, text, initial = { g: 500 }) =>
+    direct(p, 0, rows, text, undefined, "x", null, { slots, initial });
+  const still = go([], "안녕");
+  assert.equal(still.world.inventory.balance, 500);
+  assert.equal(still.coin, undefined);
+  // What the judge wrote down last turn is what can be spent now.
+  const row = (question, g) => ({
+    question,
+    relation: null,
+    ...(g === undefined ? {} : { stats: { g } }),
+  });
+  const met = [row("의뢰 나가기", 620)];
+  assert.equal(go(met, "안녕").world.inventory.balance, 620);
+  const won = go(met, "사용 · 화염병");
+  assert.equal(won.world.challenge.result.result, "victory");
+  assert.deepEqual(won.coin, { stat: "g", delta: 7 });
+  assert.equal(won.world.inventory.balance, 627);
+  // Replaying the same turn with its saved stat does not pay twice.
+  assert.equal(
+    go([...met, row("사용 · 화염병", 627)], "안녕").world.inventory.balance,
+    627,
+  );
+  // The studio's test talk saves no stats, so the purse just carries on.
+  assert.equal(
+    go([row("의뢰 나가기"), row("사용 · 화염병")], "안녕").world.inventory
+      .balance,
+    507,
+  );
+  // Another name stays apart.
+  slots[0].name = "용돈";
+  assert.equal(go([], "안녕").world.inventory.balance, 50);
+});

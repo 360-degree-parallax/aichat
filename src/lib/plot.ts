@@ -251,8 +251,26 @@ export function direct(
     felt.has(who)
       ? felt.read(who, rel ?? { affinity: 0, trust: 0 }, values)
       : rel;
+  // Money the work also tracks as a stat of the same name is one purse. The
+  // stat holds it between turns, and the world adds what it paid or took.
+  const coin = state?.purse
+    ? tracked?.slots.find(
+        (s) =>
+          !s.who &&
+          s.type === "number" &&
+          s.name === p.world!.inventory!.currency,
+      )?.id
+    : undefined;
+  let counted: Values | undefined, purse: number | undefined;
   function measure() {
     state?.score(values);
+    const held = coin && values[coin];
+    // Rows without stats, as in the studio's test talk, keep the purse as it is.
+    if (typeof held === "number" && values !== counted) {
+      state!.purse!.fund(held);
+      counted = values;
+      purse = state!.purse!.balance();
+    }
     for (const who of felt.people)
       bySpeaker.set(who, feel(who, bySpeaker.get(who) ?? null));
   }
@@ -845,6 +863,10 @@ export function direct(
     firedBeats: p.world?.beats?.filter((b) => arc?.has(b.id)).map((b) => b.id),
     finalTurn,
     gains,
+    coin:
+      coin && purse !== undefined && state!.purse!.balance() !== purse
+        ? { stat: coin, delta: state!.purse!.balance() - purse }
+        : undefined,
     actions,
     action,
     world: visible,

@@ -585,6 +585,10 @@ export function Items() {
                 }
               />
             </div>
+            <p className="text-[13px] text-[#71717A]">
+              주인공 상태값에 같은 이름의 숫자가 있으면 그 값과 한 지갑으로
+              써요.
+            </p>
           </Group>
         )}
       </Main>
