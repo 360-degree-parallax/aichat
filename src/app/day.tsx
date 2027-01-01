@@ -36,7 +36,37 @@ export function DayPanel({
       on = el.children[now.index] as HTMLElement;
     el.scrollLeft = on.offsetLeft - (el.clientWidth - on.clientWidth) / 2;
   }, [now.index]);
-  const first = now.choices.findIndex((c) => !("blocked" in c));
+  const first = now.choices.find((c) => !("blocked" in c));
+  // Ways to skip ahead stand side by side under the things worth doing.
+  const skips = now.choices.some((c) => c.gain)
+    ? now.choices.filter((c) => !c.gain && !c.cost)
+    : [];
+  const choice = (c: (typeof now.choices)[number]) => {
+    const blocked = "blocked" in c;
+    return (
+      <button
+        key={c.command}
+        type="button"
+        disabled={busy || blocked}
+        onClick={() => onPick(c.command)}
+        className={
+          "mood-choice tall flex items-center justify-between gap-4 font-serif text-[calc(16px*var(--say,1))] " +
+          (c === first ? "mood-main" : "disabled:opacity-40")
+        }
+      >
+        <span className="min-w-0 [overflow-wrap:anywhere]">{c.command}</span>
+        {(blocked || c.cost > 0 || c.gain) && (
+          <span className="shrink-0 font-sans text-[13px] font-normal opacity-90">
+            {blocked
+              ? "지금은 못 해요"
+              : [c.gain, c.cost > 0 && "행동력 " + c.cost]
+                  .filter(Boolean)
+                  .join(" · ")}
+          </span>
+        )}
+      </button>
+    );
+  };
   return (
     <section
       ref={box}
@@ -84,30 +114,10 @@ export function DayPanel({
           ))}
         </ol>
         <div className="mt-5 flex flex-col">
-          {now.choices.map((c, i) => {
-            const blocked = "blocked" in c;
-            return (
-              <button
-                key={c.command}
-                type="button"
-                disabled={busy || blocked}
-                onClick={() => onPick(c.command)}
-                className={
-                  "mood-choice tall flex items-center justify-between gap-4 font-serif text-[calc(16px*var(--say,1))] " +
-                  (i === first ? "mood-main" : "disabled:opacity-40")
-                }
-              >
-                <span className="min-w-0 [overflow-wrap:anywhere]">
-                  {c.command}
-                </span>
-                {(blocked || c.cost > 0) && (
-                  <span className="shrink-0 font-sans text-[13px] font-normal opacity-90">
-                    {blocked ? "지금은 못 해요" : "행동력 " + c.cost}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+          {now.choices.filter((c) => !skips.includes(c)).map(choice)}
+          {skips.length > 0 && (
+            <div className="flex gap-5">{skips.map(choice)}</div>
+          )}
           <div className="flex gap-5">
             {agenda.calendar && (
               <button
@@ -198,9 +208,12 @@ export function Week({
   const calendar = agenda.calendar!;
   const monday = today - calendar.weekday + 1;
   const weekday = (day: number) => weekdays[(((day - monday) % 7) + 7) % 7];
-  const appointments = calendar.appointments
+  const listed = calendar.appointments
     .filter((a) => a.day >= monday || a.status === "waiting")
     .sort((a, b) => a.day - b.day || a.minute - b.minute);
+  // This week, and the next one to look forward to.
+  const later = listed.findIndex((a) => a.day > monday + 6);
+  const appointments = later < 0 ? listed : listed.slice(0, later + 1);
   const anniversaries = [
     ...calendar.anniversaries.map((title) => ({ title, day: today })),
     ...calendar.soon,
@@ -268,7 +281,11 @@ export function Week({
             tone="text-[#FF9CC3]"
             title={a.title}
             note={a.actor + " · " + period(a.minute)}
-            end={states[a.status]}
+            end={
+              a.status === "planned" && a.day > monday + 6
+                ? a.day - today + "일 남았어요"
+                : states[a.status]
+            }
           />
         ))}
         {anniversaries.map((a) => (

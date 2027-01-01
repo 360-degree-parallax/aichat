@@ -420,17 +420,23 @@ export function createWorld(
     if (r.command && !failed) training?.apply(r.command);
     if (r.pace) free = r.pace === "free";
     const minutes = step?.minutes ?? (agenda && free ? 0 : r.minutes);
-    advance(minutes, () => {
+    const travel = () => {
       if (failed) return;
       for (const m of r.moves) {
         locations.set(m.who, m.to);
         agenda?.activities.delete(m.who);
       }
-      update(r.changes);
+    };
+    const first = !!step && !!w.timetable!.arriveFirst;
+    if (first) travel();
+    advance(minutes, () => {
+      if (!first) travel();
+      if (!failed) update(r.changes);
     });
     step?.commit();
     return {
       plan: r.challenge ? undefined : step?.plan,
+      gain: failed ? undefined : step?.gain,
       failed,
       status: "applied" as const,
       command: r.command,

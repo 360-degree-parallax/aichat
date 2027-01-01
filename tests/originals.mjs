@@ -1248,6 +1248,70 @@ test("timetable enforces attendance windows and switches tomorrow's template fro
   assert.equal(direct(p, 0, rows, "결석").world.timetable.title, "보충수업");
 });
 
+test("timetable spends the slot where the action leads, so an appointment there is kept", () => {
+  const make = (arriveFirst) =>
+    plot.parse({
+      ...saga,
+      world: {
+        ...saga.world,
+        places: ["야영지", "숲"],
+        actors: [{ id: "진", place: "숲" }],
+        calendar: {
+          epoch: "2028-03-03",
+          appointments: [
+            {
+              id: "만남",
+              day: 1,
+              minute: 510,
+              place: "숲",
+              actor: "진",
+              title: "숲 약속",
+            },
+          ],
+        },
+        timetable: {
+          arriveFirst,
+          slots: [
+            {
+              title: "아침",
+              minute: 480,
+              choices: [
+                { command: "숲으로", finish: true, gain: "진 호감" },
+                { command: "쉬기", finish: true },
+              ],
+            },
+            {
+              title: "밤",
+              minute: 1200,
+              choices: [{ command: "쉬기", finish: true }],
+            },
+          ],
+        },
+        rules: [
+          { command: "숲으로", moves: [{ who: "player", to: "숲" }] },
+          { command: "쉬기" },
+        ],
+        beats: [beat("졸업", "ending", { day: 100 })],
+      },
+    });
+  const at = (p, text) => direct(p, 0, [], text);
+  const met = at(make(true), "숲으로");
+  assert.equal(met.world.place, "숲");
+  assert.equal(met.world.calendar.appointments[0].status, "onTime");
+  assert.equal(met.action.gain, "진 호감");
+  assert.match(met.prompt, /진 호감/);
+  assert.match(met.prompt, /숲 약속","onTime","진"/);
+  assert.equal(
+    at(make(true), "쉬기").world.calendar.appointments[0].status,
+    "missed",
+  );
+  // Without it, the reader arrives when the slot is over.
+  assert.equal(
+    at(make(), "숲으로").world.calendar.appointments[0].status,
+    "missed",
+  );
+  assert.equal(at(make(true), "").world.timetable.choices[0].gain, "진 호감");
+});
 test("timetable marks what cannot be done now and lists the day", () => {
   const blocked = (w) =>
     w.timetable.choices.filter((c) => c.blocked).map((c) => c.command);

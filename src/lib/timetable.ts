@@ -14,6 +14,8 @@ const option = z.strictObject({
   cost: z.int().min(0).max(100).default(0),
   finish: z.boolean().default(false),
   plan: z.array(key).min(1).max(31).optional(),
+  // What the reader can expect from it, in a word or two.
+  gain: key.optional(),
 });
 const slots = z
   .array(
@@ -31,6 +33,8 @@ const day = z.int().min(1).max(100000);
 export const timetable = z.strictObject({
   slots,
   holdDialogue: z.boolean().default(true),
+  // The time is spent where the action leads, not on the way there.
+  arriveFirst: z.boolean().optional(),
   overrides: z
     .array(
       z.strictObject({
@@ -153,6 +157,7 @@ export function dayPlanner(
     return {
       minutes: finish ? until : duration,
       plan: a.plan,
+      gain: a.gain,
       commit() {
         actions.push(command);
         if (actions.length > 32) actions.shift();
@@ -178,9 +183,10 @@ export function dayPlanner(
       left,
       choices: slot.choices
         .filter((a) => choice(a.command, clock))
-        .map(({ command, cost, finish }) => ({
+        .map(({ command, cost, finish, gain }) => ({
           command,
           cost,
+          ...(gain ? { gain } : {}),
           finish: finish || (cost > 0 && cost === left),
         })),
       next: list[index + 1]?.title,

@@ -578,10 +578,14 @@ export function direct(
         visible.calendar.period,
         ...visible.calendar.anniversaries,
       ],
-      "약속(일차,분,장소,제목,상태)": group
+      "약속(일차,분,장소,제목,상태,상대)": group
         ? undefined
         : visible?.calendar?.appointments
-            .filter((a) => a.actor === current.speaker)
+            .filter(
+              (a) =>
+                a.actor === current.speaker ||
+                visible!.actors.some((x) => x.id === a.actor),
+            )
             .sort(
               (a, b) =>
                 Math.abs(
@@ -592,7 +596,7 @@ export function direct(
                 ),
             )
             .slice(0, 3)
-            .map((a) => [a.day, a.minute, a.place, a.title, a.status]),
+            .map((a) => [a.day, a.minute, a.place, a.title, a.status, a.actor]),
       현장: visible?.actors.map((a) =>
         a.activity ? [a.id, a.activity] : a.id,
       ),
@@ -622,7 +626,11 @@ export function direct(
           : action?.failed
             ? "판정 실패. 성공 묘사✕"
             : action?.intent
-              ? { 실행: action.intent, 경과분: resolution?.minutes }
+              ? {
+                  실행: action.intent,
+                  경과분: resolution?.minutes,
+                  기대효과: action.gain,
+                }
               : actions.length
                 ? "미승인. 대화만, 성공 묘사✕"
                 : undefined,
