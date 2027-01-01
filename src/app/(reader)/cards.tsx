@@ -2,8 +2,12 @@
 import Link from "next/link";
 import { type ReactNode } from "react";
 import { explain } from "../../lib/browser";
+import { keywords, type Lettering } from "../../lib/logo";
 import { short } from "../session";
+import { toneOf } from "../../lib/tone";
+import { light } from "../mood";
 import { Icon, Pic } from "../studio/ui";
+import { Title, type Titled } from "../title";
 
 export type Work = {
   id: string;
@@ -14,6 +18,8 @@ export type Work = {
   title: string;
   intro: string;
   cover: string | null;
+  logo?: string | null;
+  lettering?: Lettering | null;
   view: "vn" | "novel";
   genre: string;
   tags: string[];
@@ -40,6 +46,38 @@ export const Only = ({ corner }: { corner?: boolean }) => (
     }
   >
     FEVER ONLY
+  </span>
+);
+// A thumbnail wears its logo, like the cover it opens.
+export const Thumb = ({
+  work: w,
+}: {
+  work: Titled & { id: string; cover?: string | null; tone?: string | null };
+}) => (
+  <span
+    aria-hidden
+    style={light(toneOf(w.id, w.tone))}
+    className="relative block aspect-[3/4] w-full overflow-hidden rounded-xl text-white"
+  >
+    <Pic id={w.cover} alt="" className="h-full w-full" />
+    <span className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_46%,color-mix(in_srgb,var(--deep)_88%,transparent)_86%,var(--deep))]" />
+    <span className="absolute inset-x-[7%] bottom-[6%] block">
+      <Title bare as="span" work={w} />
+    </span>
+  </span>
+);
+export const Counts = ({ likes, plays }: { likes: number; plays: number }) => (
+  <span className="flex items-center gap-2.5 text-[12px] text-[#71717A]">
+    <span className="flex items-center gap-1">
+      <Icon name="heart" size={14} />
+      <span className="sr-only">좋아요</span>
+      {short(likes)}
+    </span>
+    <span className="flex items-center gap-1">
+      <Icon name="chat" size={14} />
+      <span className="sr-only">대화</span>
+      {short(plays)}
+    </span>
   </span>
 );
 export function Card({
@@ -72,35 +110,24 @@ export function Card({
             {rank}
           </span>
         )}
-        <Pic
-          id={w.cover}
-          alt=""
-          className="relative aspect-[3/4] w-full rounded-xl"
-        />
+        <Thumb work={w} />
         {w.exclusive && !rank && <Only corner />}
         {place && (
           <span
             aria-label={place + "위"}
-            className="absolute bottom-2 left-2 flex h-8 min-w-8 items-center justify-center rounded-lg bg-[#18181B] px-2 text-[16px] font-extrabold text-white"
+            className="absolute right-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#140a1c]/90 px-1.5 text-[13px] font-extrabold text-white"
           >
             {place}
           </span>
         )}
       </span>
       <span className="truncate text-[15px] font-bold">{w.title}</span>
-      <span className="truncate text-[13px] text-[#71717A]">{w.intro}</span>
-      <span className="flex items-center gap-2 text-[12px] text-[#71717A]">
-        <span className="flex items-center gap-1">
-          <Icon name="chat" size={14} />
-          {short(w.plays)}
-        </span>
-        <span className="truncate rounded bg-[#F8F8FA] px-1">{writer(w)}</span>
-      </span>
-      {!rank && w.tags.length > 0 && (
-        <span className="truncate text-[12px] text-[#71717A]">
-          {w.tags.map((t) => "#" + t).join(" ")}
+      {keywords(w.tags, w.genre).length > 0 && (
+        <span className="truncate text-[13px] text-[#71717A]">
+          {keywords(w.tags, w.genre).join(" · ")}
         </span>
       )}
+      <Counts likes={w.likes} plays={w.plays} />
     </Link>
   );
 }

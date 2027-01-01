@@ -1,4 +1,5 @@
 "use client";
+import type { Lettering } from "../../lib/logo";
 import Link from "next/link";
 import { createContext, useContext, type ReactNode } from "react";
 import { Phone } from "../phone";
@@ -11,6 +12,10 @@ export type Play = {
   work_id: string;
   start: string;
   cover: string | null;
+  logo?: string | null;
+  lettering?: Lettering | null;
+  tags?: string[];
+  genre?: string;
   tone?: string | null;
   nickname: string | null;
   open: boolean | null;
@@ -23,6 +28,11 @@ export type Play = {
     portrait: string | null;
     background: string | null;
   } | null;
+};
+// From home a work opens on its prologue, or where the reader left off.
+export const enter = (id: string, sessions: Play[] = []) => {
+  const mine = sessions.find((s) => s.work_id === id);
+  return mine ? "/play/" + mine.id : "/start/" + id + "?now=1";
 };
 export type Library = { sessions: Play[]; met: number; following: string[] };
 type Notice = {

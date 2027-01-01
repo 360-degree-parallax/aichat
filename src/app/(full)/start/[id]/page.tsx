@@ -4,13 +4,15 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ start?: string | string[] }>;
+  searchParams: Promise<{ start?: string | string[]; now?: string }>;
 }) {
-  const start = Number((await searchParams).start);
+  const query = await searchParams;
+  const start = Number(query.start);
   return (
     <Start
       id={(await params).id}
       start={Number.isInteger(start) && start > 0 ? start : 0}
+      direct={query.now === "1"}
     />
   );
 }

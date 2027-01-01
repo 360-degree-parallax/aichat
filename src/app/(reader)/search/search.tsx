@@ -220,7 +220,8 @@ function Results({ query }: { query: Query }) {
     ];
   return (
     <section className="flex flex-col gap-4">
-      <h1 className="font-serif text-[24px] font-bold">
+      {/* The tab above already says so. */}
+      <h1 className={ranks ? "sr-only" : "font-serif text-[24px] font-bold"}>
         {title}
         {!!first.data?.total && !ranks && (
           <span className="ml-2 text-[#71717A]">{first.data.total}</span>

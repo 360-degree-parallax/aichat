@@ -1,5 +1,8 @@
 "use client";
+import { keywords } from "../../../lib/logo";
 import { toneNames, tones } from "../../../lib/tone";
+import { Counts, Only, Thumb, type Work } from "../../(reader)/cards";
+import { useLoad } from "../../session";
 import { aimed, aims } from "../../../lib/taste";
 import { useState } from "react";
 import { explain, Failure } from "../../../lib/browser";
@@ -21,45 +24,35 @@ import {
   Count,
 } from "../ui";
 import { useEditor, type Edition } from "./editor";
+import { Logo } from "./logo";
 import { Main } from "./parts";
 const genres = ["현대", "로맨스", "판타지", "스릴러", "오피스", "학원"];
 function Preview() {
-  const { d } = useEditor();
+  const { d, work } = useEditor();
+  // Counts come from the open version. A new work starts from nothing.
+  const live = useLoad<{ works: Work[] }>(
+    work.published ? "works?scope=public&id=" + work.id : null,
+  ).data?.works[0];
+  const words = keywords(d.tags, d.genre);
+  const title = d.title || "제목";
   return (
     <aside
-      aria-label="상세 페이지 미리보기"
-      className="st-scroll shrink-0 overflow-y-auto border-l border-[#E4E4E7] bg-[#F8F8FA] max-lg:hidden lg:w-[320px] xl:w-[380px]"
+      aria-label="배치 예시"
+      className="st-scroll shrink-0 overflow-y-auto border-l border-[#E4E4E7] bg-[#FAFAFB] max-lg:hidden lg:w-[320px] xl:w-[380px]"
     >
       <div className="flex h-12 items-center border-b border-[#E4E4E7] bg-white px-4 text-[15px] font-bold">
-        상세 페이지 미리보기
+        배치 예시
       </div>
-      <div className="flex flex-col gap-3 px-6 py-6 xl:px-10">
-        <Pic
-          id={d.cover}
-          alt=""
-          className="aspect-[3/4] w-full rounded-[18px]"
-        />
-        <div className="text-[20px] font-bold">{d.title || "제목"}</div>
-        {d.intro && (
-          <p className="whitespace-pre-wrap leading-[1.6] text-[#3F3F46]">
-            {d.intro}
-          </p>
-        )}
-        {d.tags.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {d.tags.map((t) => (
-              <Chip key={t} tone="white">
-                {t}
-              </Chip>
-            ))}
-          </div>
-        )}
-        <div
-          aria-hidden
-          className="flex h-12 items-center justify-center rounded-[10px] bg-[#C42C6B] text-[15px] font-semibold text-white"
-        >
-          플레이
+      <div className="mx-auto flex max-w-[330px] flex-col gap-1.5 px-5 py-5">
+        <div className="relative">
+          <Thumb work={{ ...d, id: work.id, title }} />
+          {d.exclusive && <Only corner />}
         </div>
+        <b className="mt-2 text-[17px] leading-[1.35]">{title}</b>
+        <span className="text-[14px] text-[#71717A]">
+          {words.join(" · ") || "키워드를 넣으면 여기에 보여요"}
+        </span>
+        <Counts likes={live?.likes ?? 0} plays={live?.plays ?? 0} />
       </div>
     </aside>
   );
@@ -105,6 +98,7 @@ export function Publish() {
             />
           </div>
         </div>
+        <Logo />
         <div className="flex flex-col gap-2">
           <Label text="장르" />
           <div className="flex flex-wrap gap-2">
@@ -202,7 +196,7 @@ export function Publish() {
           </div>
         </div>
         <Words
-          label="특징"
+          label="키워드 (앞의 3개가 표지에 보여요)"
           length={30}
           values={d.tags}
           onChange={(v) => change((d) => void (d.tags = v))}
