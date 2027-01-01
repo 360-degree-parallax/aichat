@@ -31,8 +31,23 @@ const fighter = z.strictObject({
 });
 const npc = fighter.extend({ id: key });
 export const combat = z.strictObject({
+  controller: key.optional(),
+  formation: z.enum(["단독", "파티"]).optional(),
+  leveling: z
+    .strictObject({
+      xpPerLevel: n.min(1).default(100),
+      cap: z.int().min(2).max(100).default(100),
+      hp: n.default(3),
+      attack: n.default(1),
+      defense: n.default(1),
+      recipients: z.enum(["조작 캐릭터", "참전 전원"]).default("조작 캐릭터"),
+    })
+    .optional(),
   player: fighter,
-  allies: z.array(npc).max(32).default([]),
+  allies: z
+    .array(npc.extend({ autoJoin: z.boolean().optional() }))
+    .max(32)
+    .default([]),
   gear: z
     .array(
       z.strictObject({
@@ -57,8 +72,8 @@ export const combat = z.strictObject({
           .default([]),
       }),
     )
-    .min(1)
-    .max(64),
+    .max(64)
+    .default([]),
 });
 export const challenge = z
   .discriminatedUnion("kind", [
@@ -108,8 +123,15 @@ export function validCombat(w: z.infer<typeof world>) {
     w.inventory?.items.some((x) => x.id === id && x.slot);
   const known = (id: string) => c?.encounters.some((e) => e.id === id);
   if (c) {
+    const dynamic = w.autonomy?.some(
+      (p) => p.feature === "전투" && p.mode !== "작가 지정",
+    );
+    if (!dynamic && !c.encounters.length && !w.autonomy) return false;
     const ids = c.allies.map((x) => x.id);
     if (
+      (c.controller &&
+        (!w.actors.some((a) => a.id === c.controller && !a.hidden) ||
+          ids.includes(c.controller))) ||
       c.player.skill ||
       !unique(ids) ||
       !ids.every((id) => w.actors.some((a) => a.id === id && !a.hidden)) ||
@@ -121,8 +143,13 @@ export function validCombat(w: z.infer<typeof world>) {
     const totals = new Map<string, number>();
     for (const e of c.encounters) {
       if (
-        (e.xp && !w.growth) ||
-        !unique(["player", ...ids, ...e.enemies.map((x) => x.id)]) ||
+        (e.xp && !w.growth && !c.leveling) ||
+        !unique([
+          "player",
+          ...(c.controller ? [c.controller] : []),
+          ...ids,
+          ...e.enemies.map((x) => x.id),
+        ]) ||
         !unique(e.loot.map((x) => x.item))
       )
         return false;
@@ -136,6 +163,8 @@ export function validCombat(w: z.infer<typeof world>) {
       )
         return false;
     if (
+      !dynamic &&
+      !!c.encounters.length &&
       !w.rules.some(
         (r) =>
           r.challenge?.kind === "surrender" &&
@@ -200,6 +229,7 @@ export function referee(
   bag?: ReturnType<typeof possessions>,
   training?: ReturnType<typeof develop>,
 ) {
+  if (c) c = { ...c, encounters: [...c.encounters] };
   const attempts = new Map<string, number>(),
     won = new Set<string>(),
     party = new Set<string>();
@@ -208,6 +238,22 @@ export function referee(
     round = 0,
     attempt = 0;
   let result: Verdict | undefined;
+  const lead = c?.controller ?? "player";
+  const levels = c?.leveling,
+    points = new Map<string, number>();
+  let gains: { id: string; xp: number; levels: number }[] = [];
+  function progress(id: string) {
+    const xp = points.get(id) ?? 0,
+      step = levels!.xpPerLevel;
+    const level = Math.min(levels!.cap, 1 + Math.floor(xp / step));
+    return {
+      id,
+      xp,
+      level,
+      current: xp % step,
+      next: level === levels!.cap ? null : step,
+    };
+  }
   let earned = 0;
   let log: string[] = [];
   const live = (enemy: boolean) =>
@@ -220,11 +266,17 @@ export function referee(
       case "check":
         return (attempts.get(command) ?? 0) < a.limit;
       case "recruit":
-        return party.size < 3 && !party.has(a.actor) && present(a.actor);
+        return (
+          c?.formation !== "단독" &&
+          party.size < 3 &&
+          !party.has(a.actor) &&
+          present(a.actor)
+        );
       case "dismiss":
         return party.has(a.actor);
       case "start":
         return (
+          present(lead) &&
           !won.has(a.encounter) &&
           c!.encounters
             .find((e) => e.id === a.encounter)!
@@ -242,6 +294,12 @@ export function referee(
   };
   function spawn(id: string, f: z.infer<typeof fighter>, enemy: boolean): Unit {
     const u = { ...f, id, enemy, hpMax: f.hp, poison: 0, stun: false };
+    if (!enemy && levels) {
+      const bonus = progress(id).level - 1;
+      u.hpMax = u.hp += bonus * levels.hp;
+      u.attack += bonus * levels.attack;
+      u.defense += bonus * levels.defense;
+    }
     if (!enemy)
       for (const g of c!.gear)
         if (bag!.worn(id, g.item)) {
@@ -257,7 +315,23 @@ export function referee(
     if (outcome === "victory") {
       won.add(e.id);
       for (const l of e.loot) bag!.award(l.item, l.count);
-      earned = e.xp ? training!.award(e.xp) : 0;
+      if (levels) {
+        gains = units
+          .filter(
+            (u) =>
+              !u.enemy && (u.id === lead || levels.recipients === "참전 전원"),
+          )
+          .map(({ id }) => {
+            const before = progress(id);
+            const xp = Math.min(
+              e.xp,
+              (levels.cap - 1) * levels.xpPerLevel - before.xp,
+            );
+            points.set(id, before.xp + xp);
+            return { id, xp, levels: progress(id).level - before.level };
+          });
+        earned = gains[0].xp;
+      } else earned = e.xp ? training!.award(e.xp) : 0;
     }
     fight = undefined;
   }
@@ -360,8 +434,8 @@ export function referee(
       attempt = (attempts.get(command) ?? 0) + 1;
       attempts.set(command, attempt);
       units = [
-        spawn("player", c!.player, false),
-        ...[...party].filter(present).map((id) =>
+        spawn(lead, c!.player, false),
+        ...companions().map((id) =>
           spawn(
             id,
             c!.allies.find((x) => x.id === id)!,
@@ -374,13 +448,37 @@ export function referee(
     }
     turn(a);
   }
+  function companions() {
+    if (c?.formation === "단독") return [];
+    return [
+      ...new Set([
+        ...party,
+        ...(c?.allies.filter((a) => a.autoJoin).map((a) => a.id) ?? []),
+      ]),
+    ]
+      .filter(present)
+      .slice(0, 3);
+  }
   function view() {
     const victory =
       result?.result === "victory"
         ? c?.encounters.find((x) => x.id === result?.encounter)
         : undefined;
     return {
-      party: [...party],
+      ...(c?.controller || c?.formation || levels
+        ? {
+            controller: lead,
+            available: present(lead),
+            formation: c?.formation ?? "파티",
+          }
+        : {}),
+      ...(levels
+        ? {
+            fighters: [lead, ...c!.allies.map((x) => x.id)].map(progress),
+            gains: victory ? gains : [],
+          }
+        : {}),
+      party: c?.formation ? companions() : [...party],
       active: fight?.id,
       round: fight || result?.encounter ? round : undefined,
       result,
@@ -399,7 +497,37 @@ export function referee(
       reward: victory ? { xp: earned, loot: victory.loot } : undefined,
     };
   }
+  function generated(
+    name: string,
+    difficulty: string,
+    xp: number,
+    turn: number,
+  ) {
+    if (!c || fight || !present(lead) || locations.has(name)) return false;
+    const id = "자율전투-" + turn;
+    if (c.encounters.some((e) => e.id === id)) return false;
+    const unit = spawn(lead, c.player, false);
+    const scale = difficulty === "어려움" ? 4 : difficulty === "쉬움" ? 2 : 3;
+    const enemy = npc.parse({
+      id: name,
+      hp: Math.min(10000, Math.max(1, unit.attack * scale)),
+      attack: Math.min(
+        10000,
+        unit.defense + Math.max(1, Math.floor((unit.hp * scale) / 13)),
+      ),
+    });
+    c.encounters.push({
+      id,
+      enemies: [enemy],
+      xp: levels || training ? xp : 0,
+      escape: 80,
+      loot: [],
+    });
+    run({ kind: "start", encounter: id }, id);
+    return true;
+  }
   return {
+    generated,
     ready,
     run,
     view,

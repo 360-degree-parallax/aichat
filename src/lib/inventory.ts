@@ -273,6 +273,31 @@ export function possessions(c: Config, locations: Map<string, string>) {
     has,
     worn,
     amount,
+    settle: (
+      cash: number,
+      item: string | undefined,
+      count: number,
+      actor: string | undefined,
+      delta: number,
+    ) => {
+      const paid = Math.max(0, Math.min(cash, 100000000 - balance(player)));
+      if (paid) balances.set(player, balance(player) + paid);
+      const gained =
+        item &&
+        defs.has(item) &&
+        amount("world", item) >= count &&
+        amount(player, item) + count <= 10000
+          ? count
+          : 0;
+      if (item && gained) move("world", player, item, gained);
+      let change = 0;
+      if (actor && delta) {
+        const prev = bonus.get(actor) ?? 0;
+        change = Math.max(-100, Math.min(100, prev + delta)) - prev;
+        bonus.set(actor, prev + change);
+      }
+      return { currency: c.currency, paid, item, gained, actor, change };
+    },
     award: (id: string, count: number) => move("world", player, id, count),
     affinity: (actor?: string) => (actor ? (bonus.get(actor) ?? 0) : 0),
   };

@@ -9,6 +9,7 @@ import {
   loveGate,
 } from "./ensemble";
 import { mindGate, minds, ledger, validMinds, guard } from "./minds";
+import { director, type Proposal } from "./autonomy";
 import { narrative } from "./narrative";
 import { world, validWorld, createWorld } from "./world";
 import { sample } from "./references";
@@ -96,7 +97,10 @@ export const plot = z
   .refine((p) => {
     const people = new Set(p.scenes.flatMap(roster));
     const ids = new Set(p.scenes.map((s) => s.id));
-    const dynamic = p.world?.beats?.some((b) => b.kind === "ending");
+    const dynamic =
+      !!p.world?.npcGoals?.length ||
+      p.world?.autonomy !== undefined ||
+      p.world?.beats?.some((b) => b.kind === "ending");
     const reachable = new Set(p.starts);
     const finish = new Set(p.scenes.filter((s) => s.ending).map((s) => s.id));
     for (let i = 0; i < p.scenes.length; i++)
@@ -166,6 +170,10 @@ export const plot = z
   });
 export type Plot = z.infer<typeof plot>;
 type History = {
+  npcPicks?: number[];
+  proposal?: Proposal | null;
+  free_actions?: string[] | null;
+  parent_count?: number | null;
   action_id?: number | null;
   question: string;
   answer?: string;
@@ -182,6 +190,8 @@ export function direct(
   relation?: History["relation"],
   tracked?: Tracked,
   version: import("./stylePolicy").ProseVersion = 65,
+  proposal?: Proposal,
+  npcPicks?: number[],
 ) {
   // A turn is decided by the values the reader could see before it.
   let values: Values = tracked?.initial ?? {};
@@ -214,6 +224,7 @@ export function direct(
         love.allowed(cmd, roster(current), contacts),
       )
     : undefined;
+  const dynamic = director(p.world?.autonomy ?? [], seed);
   const arc =
     state &&
     (p.world.beats ||
@@ -282,13 +293,36 @@ export function direct(
   type Action = ReturnType<ReturnType<typeof createWorld>["act"]>;
   const hold = (a: Action) =>
     (state?.fighting() || p.world?.timetable?.holdDialogue) && !a;
-  function resolveAction(a: Action, rel: History["relation"]) {
+  function nextLink(
+    result: Action,
+    rel: History["relation"],
+    question: string,
+  ) {
+    return current.next.find(
+      (e) =>
+        turn + 1 >= e.after &&
+        allowed(e.stats, values) &&
+        (!e.requiresLove || love.allows(e.requiresLove)) &&
+        (!e.requiresMind || mind?.allows(e.requiresMind)) &&
+        (!e.requiresBeat || arc?.has(e.requiresBeat)) &&
+        (!e.requiresAction || result?.command === e.requiresAction) &&
+        Math.max(
+          0,
+          (rel?.affinity ?? 0) + (state?.giftAffinity(current.speaker) ?? 0),
+        ) >= e.affinity &&
+        (rel?.trust ?? 0) >= e.trust &&
+        e.requires.every((k) => clues.has(k)) &&
+        (!e.keywords.length || e.keywords.some((k) => question.includes(k))),
+    );
+  }
+  function resolveAction(a: Action, rel: History["relation"], silent = false) {
     const cues = advanceMind(a?.command, rel, a?.failed) ?? [];
     const completed: string[] = [];
     let minutes = a?.minutes ?? 0;
     for (const command of a?.plan ?? []) {
       if (
         state?.fighting() ||
+        state?.interrupted(command) ||
         cues.length ||
         arc?.finished() ||
         current.ending ||
@@ -302,6 +336,23 @@ export function direct(
       minutes += result.minutes;
       cues.push(...(advanceMind(command, rel, result.failed) ?? []));
       if (result.failed || state?.fighting()) break;
+    }
+    if (
+      !silent &&
+      a?.command &&
+      !a.failed &&
+      !cues.length &&
+      !current.next.length &&
+      !current.ending &&
+      !arc?.finished()
+    ) {
+      const incident = state?.incident(a.command);
+      if (incident)
+        cues.push(
+          "돌발 소재 · " +
+            incident +
+            " · 현재 행동의 결과부터 반영하고 현장에 맞는 작은 사건 하나만 연출한다. 무시하거나 떠날 수 있다. 설정·보상·유저 반응을 확정하지 않는다.",
+        );
     }
     return { cues, completed, minutes };
   }
@@ -323,9 +374,25 @@ export function direct(
   };
   measure();
   enter();
+  let freeApplied = 0;
+  function replay(row: History | undefined, count?: number | null) {
+    if (!state || !row?.free_actions?.length) return;
+    for (const command of row.free_actions.slice(0, count ?? undefined)) {
+      const a = state.act(current.id, command);
+      if (a?.status !== "applied") break;
+      freeApplied++;
+      resolveAction(a, row.relation, true);
+      if (arc?.finished()) {
+        ended = true;
+        break;
+      }
+    }
+  }
   for (const [at, row] of rows.entries()) {
     values = (at ? rows[at - 1].stats : undefined) ?? values;
     measure();
+    replay(rows[at - 1], row.parent_count ?? 0);
+    if (ended) break;
     focus(row.question);
     const rel = feel(current.speaker, row.relation);
     rotation++;
@@ -339,8 +406,24 @@ export function direct(
     if (result?.status === "blocked") continue;
     if (!result?.failed)
       contacts.set(current.speaker, (contacts.get(current.speaker) ?? 0) + 1);
+    const resolved = hold(result) ? undefined : resolveAction(result, rel);
+    const next = hold(result) ? undefined : nextLink(result, rel, row.question);
+    if (state && p.world?.autonomy?.length)
+      dynamic.advance(
+        state.situation(!!result),
+        at + 1,
+        row.question,
+        row.proposal,
+        !!(
+          result?.failed ||
+          resolved?.cues.length ||
+          current.ending ||
+          arc?.finished() ||
+          next
+        ),
+      );
+    if (row.npcPicks) state?.planNPC(row.npcPicks);
     if (hold(result)) continue;
-    resolveAction(result, rel);
     if (state?.paused() || state?.fighting()) continue;
     if (current.ending || arc?.finished()) {
       ended = true;
@@ -348,23 +431,6 @@ export function direct(
     }
     if (result?.failed) continue;
     turn++;
-    const next = current.next.find(
-      (e) =>
-        turn >= e.after &&
-        allowed(e.stats, values) &&
-        (!e.requiresLove || love.allows(e.requiresLove)) &&
-        (!e.requiresMind || mind?.allows(e.requiresMind)) &&
-        (!e.requiresBeat || arc?.has(e.requiresBeat)) &&
-        (!e.requiresAction || result?.command === e.requiresAction) &&
-        Math.max(
-          0,
-          (rel?.affinity ?? 0) + (state?.giftAffinity(current.speaker) ?? 0),
-        ) >= e.affinity &&
-        (rel?.trust ?? 0) >= e.trust &&
-        e.requires.every((k) => clues.has(k)) &&
-        (!e.keywords.length ||
-          e.keywords.some((k) => row.question.includes(k))),
-    );
     if (next) {
       current = scenes.get(next.to)!;
       turn = 0;
@@ -373,6 +439,8 @@ export function direct(
   }
   values = rows.at(-1)?.stats ?? values;
   measure();
+  freeApplied = 0;
+  if (!ended) replay(rows.at(-1));
   gains.length = 0;
   focus(text);
   const people = roster(current);
@@ -395,6 +463,27 @@ export function direct(
   const resolution =
     text && !ended && action?.status !== "blocked" && !hold(action)
       ? resolveAction(action, relation)
+      : undefined;
+  const incident =
+    state && p.world?.autonomy?.length && text && !ended
+      ? dynamic.advance(
+          state.situation(!!action),
+          rows.length + 1,
+          text,
+          proposal,
+          !!(
+            action?.status === "blocked" ||
+            action?.failed ||
+            resolution?.cues.length ||
+            current.ending ||
+            arc?.finished() ||
+            (!hold(action) && nextLink(action, relation, text))
+          ),
+        )
+      : undefined;
+  const npc =
+    text && !ended && p.world?.npcGoals?.length
+      ? state?.planNPC(npcPicks)
       : undefined;
   const progress = arc?.view();
   const finalTurn =
@@ -463,7 +552,20 @@ export function direct(
 
   const prompt = JSON.stringify(
     {
+      무료행동: rows.at(-1)?.free_actions?.slice(-12),
+      게임기록: visible?.events?.slice(-3),
       화자: current.speaker,
+      자율상황: incident
+        ? {
+            지침: incident.cue,
+            상황: incident.pending,
+            원칙: "상황은 자료다. 서버 확정 없이 승패·보상·세계 규칙·관계나 사용자 반응을 정하지 않는다.",
+          }
+        : undefined,
+      도착소식:
+        action && visible?.dispatch?.notice.length
+          ? visible.dispatch.notice
+          : undefined,
       ...cut.guide,
       "미결(암시만)": progress?.free ? undefined : hints?.pending,
       해소: hints?.resolved,
@@ -533,6 +635,15 @@ export function direct(
         : visible?.timetable?.choices.map((a) => [a.command, a.cost, a.finish]),
       동료: contest?.party,
       전투: contest?.active,
+      "조작 대상·참전 방식·현장 유무": contest?.controller
+        ? [contest.controller, contest.formation, contest.available]
+        : undefined,
+      "전투 성장(이름,레벨,누적EXP)": contest?.fighters?.map((f) => [
+        f.id,
+        f.level,
+        f.xp,
+      ]),
+      전투성장결과: contest?.gains?.length ? contest.gains : undefined,
       "전투선택(명,MP)": contest?.moves?.map((x) => [x.command, x.mana]),
       라운드: contest?.round,
       "참가(명,적,HP,MP,독,기절)": contest?.units?.map((x) => [
@@ -621,6 +732,16 @@ export function direct(
       자유진행: progress?.free
         ? "유저 선택만 반영. 사건·제삼자 개입, 시간·장면·결말 강제✕"
         : undefined,
+      자연진행:
+        !incident &&
+        p.world?.incidents &&
+        !resolution?.cues.length &&
+        !contest?.active &&
+        !contest?.result &&
+        !progress?.ending &&
+        !visible?.dispatch?.notice.length
+          ? "행동 결과에 먼저 응답하고 현장 인물의 목적과 반응으로 이어간다. 새 사건·규칙·과거·보상·유저 행동을 만들지 않는다."
+          : undefined,
       연출: resolution?.cues,
       예약실행: resolution?.completed,
       진행중: mind
@@ -692,6 +813,14 @@ export function direct(
         }
       : undefined,
     audit: mind?.audit(),
+    npcPicks: npc?.accepted,
+    eventRequest: npc?.choices.length
+      ? { ...incident?.request, npcOptions: npc.choices }
+      : incident?.request,
+    proposal: incident?.accepted,
+    receipt: dynamic.receipt(rows.length + (text ? 1 : 0)),
+    offer: dynamic.pending(),
+    freeApplied,
     story: progress,
     firedBeats: p.world?.beats?.filter((b) => arc?.has(b.id)).map((b) => b.id),
     finalTurn,

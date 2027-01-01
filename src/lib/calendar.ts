@@ -117,6 +117,10 @@ export function schedule(
   loc: Map<string, string>,
   values: Map<string, string | boolean | number>,
   emit: (s: Signal) => void,
+  background?: {
+    minutes: number[];
+    tick: (time: number, reserved: Set<string>) => void;
+  },
 ) {
   const epoch = Date.parse(c.epoch + "T00:00:00Z");
   const date = (d: number) => new Date(epoch + d * 86400000);
@@ -143,6 +147,7 @@ export function schedule(
   const pending = new Set<Calendar["appointments"][number]>();
   const times = [
     ...new Set([
+      ...(background?.minutes ?? []),
       start % D,
       0,
       ...[...c.routines, ...c.meetings, ...c.appointments].map((x) => x.minute),
@@ -182,11 +187,21 @@ export function schedule(
           (!x.day || x.day === d + 1) &&
           (!x.weekdays || x.weekdays.includes(weekday)) &&
           enabled(x);
+        const reserved = new Set<string>();
         for (const r of routines.get(m) ?? [])
           if (match(r)) {
+            reserved.add(r.who);
             loc.set(r.who, r.place);
             activities.set(r.who, r.activity);
           }
+        if (background) {
+          for (const a of pending) reserved.add(a.actor);
+          for (const a of appointments.get(m) ?? [])
+            if (stamp(a) === t && enabled(a)) reserved.add(a.actor);
+          for (const x of meetings.get(m) ?? [])
+            if (match(x)) for (const id of x.participants) reserved.add(id);
+          background.tick(t, reserved);
+        }
         if (t === end) arrive();
         if (m === 0 || t === start)
           for (const a of c.anniversaries)

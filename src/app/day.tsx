@@ -5,7 +5,16 @@ import type { createWorld } from "../lib/world";
 import { Sheet } from "./(full)/play/[id]/options";
 
 type World = ReturnType<ReturnType<typeof createWorld>["view"]>;
-export type Agenda = Pick<World, "day" | "timetable" | "calendar">;
+export type Agenda = Pick<
+  World,
+  | "day"
+  | "timetable"
+  | "calendar"
+  | "dispatch"
+  | "freeCommands"
+  | "bars"
+  | "events"
+>;
 
 const weekdays = "월화수목금토일";
 
@@ -54,7 +63,21 @@ export function DayPanel({
           (c === first ? "mood-main" : "disabled:opacity-40")
         }
       >
-        <span className="min-w-0 [overflow-wrap:anywhere]">{c.command}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">
+          {c.command}{" "}
+          {agenda.freeCommands?.includes(c.command) && (
+            <b className="text-xs">무료</b>
+          )}
+          {"end" in c && (
+            <small className="block">
+              {c.command === "통상 근무" ? "첫 구간 " : ""}
+              {Math.floor(c.end / 1440) + 1}일 {Math.floor((c.end % 1440) / 60)}
+              :{String(c.end % 60).padStart(2, "0")} 종료{" "}
+              {c.expense && "add" in c.expense && ` · ${c.expense.add}G`}
+              {c.conflict && " · 약속 주의 " + c.conflict}
+            </small>
+          )}
+        </span>
         {(blocked || c.cost > 0 || c.gain) && (
           <span className="shrink-0 font-sans text-[13px] font-normal opacity-90">
             {blocked
@@ -114,6 +137,51 @@ export function DayPanel({
           ))}
         </ol>
         <div className="mt-5 flex flex-col">
+          {!agenda.dispatch &&
+            agenda.events?.slice(-3).map((e, i) => <p key={i}>{e}</p>)}
+          {agenda.dispatch && (
+            <div className="mb-3 rounded-xl bg-white/10 p-3 text-sm">
+              <b>연락과 기록</b>
+              {agenda.dispatch.reviews.length > 0 && (
+                <details>
+                  <summary>진행 기록</summary>
+                  {agenda.dispatch.reviews.map((x) => (
+                    <p key={x}>{x}</p>
+                  ))}
+                </details>
+              )}
+              {agenda.dispatch.notice.map((s, i) => (
+                <p key={i}>{s}</p>
+              ))}
+              {agenda.dispatch.messages.length > 0 && (
+                <details open={agenda.dispatch.messages.some((m) => m.clash)}>
+                  <summary>
+                    받은 연락 · {agenda.dispatch.messages.length}
+                  </summary>
+                  {agenda.dispatch.messages.map((m) => (
+                    <p key={m.id} className="my-2">
+                      {m.day}일 {m.actor} · {m.channel} · {m.status}
+                      {m.clash && " · 같은 시각에 다른 약속이 있어요"}
+                      <br />
+                      {m.message}{" "}
+                      {m.time !== undefined &&
+                        ` / ${Math.floor(m.time / 1440) + 1}일 ${Math.floor((m.time % 1440) / 60)}:${String(m.time % 60).padStart(2, "0")} ${m.place}`}
+                    </p>
+                  ))}
+                </details>
+              )}
+              {agenda.dispatch.commands.map((s) => (
+                <button
+                  key={s}
+                  disabled={busy}
+                  className="mr-2 mt-2 rounded-full border px-2 py-1"
+                  onClick={() => onPick(s)}
+                >
+                  {s} {agenda.freeCommands?.includes(s) && " · 무료"}
+                </button>
+              ))}
+            </div>
+          )}
           {now.choices.filter((c) => !skips.includes(c)).map(choice)}
           {skips.length > 0 && (
             <div className="flex gap-5">{skips.map(choice)}</div>

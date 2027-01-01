@@ -137,6 +137,7 @@ export function dayPlanner(
     clock: number,
     duration: number,
     destination?: string,
+    boundaryTravel = false,
   ) {
     const slot = current(),
       a = choice(command, clock);
@@ -145,9 +146,12 @@ export function dayPlanner(
       (destination && slot.places && !slot.places.includes(destination))
     )
       return;
-    const finish = a.finish || (a.cost > 0 && a.cost === left);
     const until =
       (list[index + 1]?.minute ?? D + c.slots[0].minute) - (clock % D);
+    const finish =
+      a.finish ||
+      (a.cost > 0 && a.cost === left) ||
+      (boundaryTravel && !!destination && duration === until);
     // No action can cross a boundary without explicit completion or exhaustion.
     if (
       duration > until ||

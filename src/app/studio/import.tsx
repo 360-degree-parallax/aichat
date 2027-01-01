@@ -4,6 +4,7 @@ import { kindOf } from "../../lib/bonds";
 import { call, explain } from "../../lib/browser";
 import { lengthOf } from "../../lib/budget";
 import type { Divided } from "../../lib/divide";
+import { gamePlan, applyDesign } from "../../lib/gamePlan";
 import { weave } from "../../lib/plan";
 import { newLore, newStat, type Full } from "../../lib/upgrade";
 import { Area, Button, Dialog, Icon } from "./ui";
@@ -76,7 +77,11 @@ export function place(d: Full, r: Divided): string[] {
     }
   for (const s of r.starts)
     if (d.starts.length < 10) d.starts.push({ ...s, id: crypto.randomUUID() });
-  if (r.plan.length) {
+  if (r.gameSource) {
+    const game = gamePlan(d, r.gameSource);
+    applyDesign(d, game.plot);
+    notes.push(...game.notes);
+  } else if (r.plan.length) {
     const { plot, notes: more, rest } = weave(d, r.plan);
     if (plot) d.plot = plot;
     d.secretPrompt = join(d.secretPrompt, rest);
@@ -130,10 +135,16 @@ export function ImportDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Tried on a copy first, so that every doubt is told before it is kept.
-  const notes = useMemo(
-    () => (result ? place(structuredClone(d), result) : []),
-    [d, result],
-  );
+  const { notes, invalid } = useMemo(() => {
+    try {
+      return {
+        notes: result ? place(structuredClone(d), result) : [],
+        invalid: false,
+      };
+    } catch (e) {
+      return { notes: [String(e).slice(0, 400)], invalid: true };
+    }
+  }, [d, result]);
   const read = async (file?: File) => {
     if (!file) return;
     if (!/\.(txt|md)$/i.test(file.name) || file.size > 400000)
@@ -159,7 +170,7 @@ export function ImportDialog({
           <p className="text-[#71717A]">
             이렇게 나눴어요. 담은 뒤에도 자유롭게 고칠 수 있어요.
             {d.plot &&
-              result.plan.length > 0 &&
+              (result.gameSource || result.plan.length > 0) &&
               " 지금 있는 스토리 설계는 새 것으로 바뀌어요."}
           </p>
           <ul className="flex flex-wrap gap-x-5 gap-y-1">
@@ -216,7 +227,7 @@ export function ImportDialog({
       ) : (
         <Area
           label="기획서"
-          hint="제목을 보고 알맞은 곳에 나눠 담아요. 글은 바꾸지 않아요."
+          hint="제목을 보고 알맞은 곳에 나눠 담아요. 폐급 용사 규칙은 첫 줄에 # 게임 설계: 폐급 용사 를 적어 주세요."
           placeholder={
             "# 세계관\n비가 그치지 않는 도시…\n\n# 캐릭터\n## 재하\n말수가 적은 경호원…\n\n# 캐릭터 상태값\n- 호감도: 0~100, 시작 20. 다정하면 +3\n\n# 하루 일과\n- 09:00 아침 점검\n- 21:00 자유 시간\n\n# 스토리 설계\n## 첫 만남 (DAY 1~30)\n…\n\n# 사건\n## 월말 심사 (DAY 30·60·90)\n…\n\n# 결말\n## 재하와 떠난다\n조건: 재하 호감 80\n…"
           }
@@ -257,6 +268,7 @@ export function ImportDialog({
           disabled={busy || (!result && (!text.trim() || text.length > 40000))}
           onClick={() =>
             run(async () => {
+              if (invalid) throw Error(notes[0]);
               if (result) await onApply(result);
               else setResult(await call("works/import", "POST", { text }));
             })

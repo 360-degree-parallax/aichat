@@ -392,7 +392,17 @@ const swap = (v: unknown, from: string, to: string): unknown =>
             Object.entries(v).map(([k, x]) => [k, swap(x, from, to)]),
           )
         : v;
-const names = ["who", "name", "actor", "owner", "from", "to", "id", "stat"];
+const names = [
+  "controller",
+  "who",
+  "name",
+  "actor",
+  "owner",
+  "from",
+  "to",
+  "id",
+  "stat",
+];
 // Entries that speak of a removed character or stat go with it.
 const without = (v: unknown, gone: (s: string) => boolean): unknown =>
   Array.isArray(v)
@@ -462,8 +472,14 @@ export function follow(base: Base, d: Full): Plot | undefined {
     const i = base.starts.findIndex((x) => x.id === s.id);
     return base.plot!.starts[i] ?? base.plot!.starts[0];
   });
+  const linked = structuredClone(p as Plot);
+  for (const r of linked.world?.rules ?? [])
+    if (r.openingChoice !== undefined) {
+      const text = d.starts[0]?.choices?.[r.openingChoice]?.trim();
+      r.alias = text && text !== r.command ? text : undefined;
+    }
   const next = schema.safeParse({
-    ...(p as Plot),
+    ...linked,
     starts: starts.length ? starts : base.plot.starts.slice(0, 1),
   });
   return next.success ? next.data : base.plot;
