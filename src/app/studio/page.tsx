@@ -159,11 +159,7 @@ function List() {
               key={w.id}
               className="relative flex items-center gap-4 border-b border-[#E4E4E7] px-4 py-3 hover:bg-[#F8F8FA] md:px-7"
             >
-              <Pic
-                id={w.cover}
-                alt=""
-                className="h-[60px] w-[60px] rounded-xl"
-              />
+              <Pic id={w.cover} alt="" className="h-20 w-[60px] rounded-xl" />
               <div className="min-w-0 flex-1">
                 <Link
                   href={"/studio/" + w.id}

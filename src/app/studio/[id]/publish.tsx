@@ -35,7 +35,7 @@ function Preview() {
         <Pic
           id={d.cover}
           alt=""
-          className="aspect-square w-full rounded-[18px]"
+          className="aspect-[3/4] w-full rounded-[18px]"
         />
         <div className="text-[20px] font-bold">{d.title || "제목"}</div>
         {d.intro && (
@@ -71,10 +71,10 @@ export function Publish() {
         <Head title="발행 설정" note="홈과 상세 페이지에 보이는 내용이에요." />
         <div className="flex gap-5 max-sm:flex-col">
           <div className="flex flex-col gap-2">
-            <Label text="썸네일 1:1" required />
+            <Label text="썸네일 3:4" required />
             <Files
               label={d.cover ? "썸네일 바꾸기" : "썸네일 넣기"}
-              className="h-[182px] w-[182px] overflow-hidden rounded-[14px]"
+              className="aspect-[3/4] w-[182px] overflow-hidden rounded-[14px]"
               onFiles={async ([file]) => {
                 const id = await upload(file, "cover", d.title || "썸네일");
                 if (id) change((d) => void (d.cover = id));

@@ -71,7 +71,7 @@ export function Card({
         <Pic
           id={w.cover}
           alt=""
-          className="relative aspect-square w-full rounded-xl"
+          className="relative aspect-[3/4] w-full rounded-xl"
         />
         {w.exclusive && !rank && <Only corner />}
         {place && (
