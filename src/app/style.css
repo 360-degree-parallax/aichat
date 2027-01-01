@@ -411,6 +411,18 @@ textarea {
 .mood-cut {
   mask-image: linear-gradient(to bottom, #000 70%, transparent);
 }
+/* Everyone but the speaker stands in shade. */
+.mood-person {
+  transition:
+    transform 0.4s ease-out,
+    filter 0.4s ease-out;
+}
+.mood-person[data-lead="true"] {
+  z-index: 1;
+}
+.mood-person[data-shade="true"] {
+  filter: brightness(0.5);
+}
 .mood-plain {
   isolation: isolate;
   background: radial-gradient(80% 70% at 50% 34%, #f4f2f1, #b5b1b1);

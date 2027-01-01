@@ -15,7 +15,8 @@ import { light } from "../../../mood";
 import { State } from "../../../(reader)/cards";
 import { sizeNames, sizes, usePref, type Size } from "../../../session";
 import { Icon } from "../../../studio/ui";
-import { Book, Lines, read, split, today, useTalk } from "../../../talk";
+import { split } from "../../../../lib/scene";
+import { Book, Lines, read, today, useTalk } from "../../../talk";
 import { History, Media, Menu, Models, type Page } from "./menu";
 import { Choose, Group, Pick, Sheet, Toggle, Volume } from "./options";
 
