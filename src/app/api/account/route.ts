@@ -140,6 +140,14 @@ export async function DELETE(req: Request) {
   if (!user) return status(401);
   const body = await req.json().catch(() => null);
   if (body?.confirm !== user) return status(400);
+  if (
+    (
+      await database().execute(
+        sql`select 1 from payment_orders where owner_id=${user} and (remaining>0 or state in ('confirming','refunding')) limit 1`,
+      )
+    ).length
+  )
+    return status(409);
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!key) return status(503);
   const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, {

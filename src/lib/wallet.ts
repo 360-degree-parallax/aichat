@@ -53,9 +53,23 @@ export async function settle(
     const [row] = await tx.execute<{ balance: number }>(
       sql`update wallets set held=held-${amount},balance=balance-${charge} where owner_id=${user} returning balance`,
     );
-    if (charge)
+    if (charge) {
+      // Paid lots are consumed first. A pending cancellation has its own hold.
+      let due = charge;
+      const lots = await tx.execute<{ id: string; remaining: number }>(
+        sql`select id,remaining from payment_orders where owner_id=${user} and state='paid' and remaining>0 order by approved_at,id for update`,
+      );
+      for (const lot of lots) {
+        const used = Math.min(due, lot.remaining);
+        await tx.execute(
+          sql`update payment_orders set remaining=remaining-${used} where id=${lot.id}`,
+        );
+        due -= used;
+        if (!due) break;
+      }
       await tx.execute(sql`insert into ledger(owner_id,request_id,external_key,kind,delta,balance_after)
  values(${user},${id},${"charge:" + id},'charge',${-charge},${row.balance})`);
+    }
   }
   return true;
 }

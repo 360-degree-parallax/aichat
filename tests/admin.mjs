@@ -67,6 +67,7 @@ test("admin roles, conflict detection, activation and scheduled placement", asyn
       403,
     );
     await api(m, path + "prompts", "GET", undefined, 403);
+    await api(b, "payments", "GET", undefined, 403);
     assert.equal((await api(m, "admin/settings")).env, "mock");
     await db`update admin_access set prompts=true,featured=true where id=${mod}`;
     const read = (section) => api(m, path + section);

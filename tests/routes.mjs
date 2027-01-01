@@ -17,6 +17,7 @@ const routes = {
   relationships: "GET PATCH",
   social: "GET POST DELETE",
   wallet: "GET",
+  payments: "GET POST",
   works: "GET POST PATCH DELETE",
   "works/play": "POST",
 };

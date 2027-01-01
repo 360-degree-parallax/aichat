@@ -158,3 +158,18 @@ available은 balance에서 held를 제외한 값이다. 비용 집계의 known_n
 - POST /api/admin/settings?section=prompts 또는 featured의 본문은 `{base,published,reason,config}`다. base는 최신 저장 ID(없으면 0)이며 충돌은 409, 미공개 작품은 422다. published=false는 초안이다. prompts 설정은 chat, story, relationship, leaf, parent 문자열 객체다. featured 설정은 id, slot(banner 또는 pick), start와 end(UTC ISO 문자열 또는 null) 객체 배열이다.
 - GET /api/featured는 사용자 차단을 반영한 공개 카드만 반환한다. 작품 시작은 기존 POST /api/works/play를 사용한다.
 - GET /api/admin/operations는 from과 to를 YYYY-MM-DD로 함께 전달하면 양 끝 날짜를 포함한 한국 시간 최대 366일을 조회한다. 생략 시 최근 24시간이다. traffic, daily, works는 해당 기간 집계다. pulse, memoryQueue, spend, paused는 현재 상태다.
+
+### 19차 결제
+
+인증된 이메일 또는 전화번호가 있는 비익명 회원만 접근할 수 있다. GET /api/payments는 mode, packages, 본인 최근 주문 100건을 반환한다. POST /api/payments 본문은 아래 세 종류다.
+
+```json
+{"action":"create","requestId":"발급한 UUID","amount":5000}
+{"action":"confirm","orderId":"서버가 반환한 UUID","amount":5000,"paymentKey":"토스 결제 성공 키"}
+{"action":"refund","orderId":"서버가 반환한 UUID"}
+```
+
+- create는 5000·10000·30000·50000원 중 하나를 선택한다. 동일 requestId와 금액으로 재요청하면 기존 주문을 반환한다. orderId, orderName, amount를 결제창에 사용한다.
+- confirm은 PG 응답의 키·주문·통화·금액·상태를 대조한다. state=paid일 때만 충전 완료다. refund는 본인의 미사용 주문 전체를 취소하며 state=refunded에서 완료된다. 지갑 원장에 topup과 refund가 기록된다. 남은 유료 크레딧이나 미확정 거래가 있으면 계정 삭제는 409다.
+- 미로그인 401, 미인증 회원 403, 입력 오류 400, 다른 계정 주문 404, 금액·상태·잔액 충돌 409, 확정 승인 거절 422, 미확정 또는 처리 오류 502, 결제 비활성 503이다. 응답 유실 시 새 주문을 만들지 말고 같은 요청을 재전송한다.
+- GET /api/admin/operations의 cash는 실결제 기준 gross, refunds, net, vat, fee, ai, margin과 미마감 일수 pending을 반환한다. 날짜 생략 시 cash는 한국 시간 오늘이다. 선택한 기간의 일부라도 미마감이면 fee, ai, margin은 null이다.

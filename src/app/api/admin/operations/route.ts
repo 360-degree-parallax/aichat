@@ -1,3 +1,5 @@
+import { finance } from "../../../../lib/finance";
+import { mode } from "../../../../lib/payments";
 import { access, environment } from "../../../../lib/admin";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -106,6 +108,10 @@ async function operations(req: Request) {
         events,
         reservations,
         memoryQueue,
+        cash: {
+          ...(await finance(tx, dates.success ? dates.data : undefined)),
+          mode: mode(),
+        },
         traffic,
         daily,
         works,

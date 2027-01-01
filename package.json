@@ -7,6 +7,8 @@
     "start": "next start --hostname 127.0.0.1",
     "local": "node scripts/local.mjs",
     "worker": "node --env-file-if-exists=.env.local scripts/worker.mjs",
+    "payments:retry": "node --env-file-if-exists=.env.local scripts/reconcile.mjs",
+    "finance:close": "node --env-file-if-exists=.env.local scripts/close-day.mjs",
     "test": "node --test tests/*.mjs",
     "db:stop": "supabase stop"
   },

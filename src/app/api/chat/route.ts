@@ -159,6 +159,15 @@ export async function POST(req: Request) {
     )
       return status(409);
     if (live()) {
+      // A development wallet must never fund paid Claude calls after a mode switch.
+      if (
+        (
+          await tx.execute(
+            sql`select 1 from payment_orders where owner_id=${user} and mode='test' and (remaining>0 or state='confirming') limit 1`,
+          )
+        ).length
+      )
+        return status(409);
       if (
         (
           await tx.execute(

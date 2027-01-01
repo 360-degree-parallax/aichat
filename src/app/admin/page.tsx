@@ -51,6 +51,17 @@ type Access = {
   roles: Record<Exclude<Tab, "worker"> | "control", boolean>;
 };
 type Report = {
+  cash: {
+    mode: string | null;
+    gross: number;
+    refunds: number;
+    net: number;
+    vat: number;
+    pending: number;
+    fee: number | null;
+    ai: number | null;
+    margin: number | null;
+  };
   paused: boolean;
   traffic: { users: number; turns: number; trials: number };
   scenario: { credits: number; estimatedMarginKrw: number };
@@ -176,6 +187,14 @@ function Monitor({
       <div className="line">
         {!worker && roles.analytics && (
           <>
+            <button
+              onClick={() => {
+                start(day(1));
+                end(day(1));
+              }}
+            >
+              어제
+            </button>
             {[1, 7, 30].map((n) => (
               <button
                 key={n}
@@ -274,9 +293,49 @@ function Monitor({
             <>
               <Stats
                 items={{
-                  "원화 매출": "결제 미연동",
+                  승인액: fmt(data.cash.gross) + "원",
+                  환불액: fmt(data.cash.refunds) + "원",
+                  순결제액: fmt(data.cash.net) + "원",
+                  "실매출 · VAT 제외":
+                    fmt(data.cash.net - data.cash.vat) + "원",
+                }}
+              />
+              <section>
+                <h2>
+                  실제 마진 · 결제일 기준　
+                  {data.cash.margin === null
+                    ? "정산 대기"
+                    : fmt(data.cash.margin) + "원"}
+                </h2>
+                <p>
+                  토스페이먼츠{" "}
+                  {data.cash.mode === "live"
+                    ? "운영"
+                    : data.cash.mode === "test"
+                      ? "테스트"
+                      : "비활성"}{" "}
+                  · 실결제만 집계 · 순부가세 {fmt(data.cash.vat)}원
+                </p>
+                {data.cash.margin === null ? (
+                  <p>
+                    미마감 또는 대조 불일치 {data.cash.pending}일 · 마감된
+                    날짜만 선택하면 확정 마진을 볼 수 있습니다.
+                  </p>
+                ) : (
+                  <p>
+                    실매출에서 결제 수수료 {fmt(data.cash.fee!)}원과 AI 청구액{" "}
+                    {fmt(data.cash.ai!)}원을 차감했습니다.
+                  </p>
+                )}
+                <p>
+                  충전 시점 기준으로 집계하며 미사용 잔액과 고정비는 조정하지
+                  않습니다.
+                </p>
+              </section>
+              <Stats
+                items={{
                   "차감 크레딧": fmt(data.scenario.credits) + " C",
-                  "확인 원가": cost("known_krw"),
+                  "사용량 기반 원가": cost("known_krw"),
                   "미확정 예약": cost("reserved_krw"),
                 }}
               />
@@ -284,7 +343,7 @@ function Monitor({
                 <h2>가정 마진　{fmt(data.scenario.estimatedMarginKrw)}원</h2>
                 <p>
                   모든 차감분을 1 C당 1원으로 가정합니다. 부가세와 수수료 3%,
-                  확인 원가와 미확정 예약액을 뺀 값입니다.
+                  사용량 기반 원가와 미확정 예약액을 뺀 값입니다.
                 </p>
                 <p>
                   크레딧 보류 {fmt(data.reservations.held)} C · 해제{" "}
