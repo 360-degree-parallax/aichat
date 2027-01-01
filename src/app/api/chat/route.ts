@@ -94,6 +94,7 @@ async function handleGET(req: Request) {
     .optional()
     .safeParse(params.get("model") ?? (trial ? "claude-haiku-5-5" : undefined));
   if (!selected.success) return status(400);
+  const picked = params.get("model") ? selected.data : undefined;
   const mode = z
     .enum(["vn", "novel"])
     .safeParse(new URL(req.url).searchParams.get("mode") ?? "novel");
@@ -143,6 +144,7 @@ async function handleGET(req: Request) {
       live(),
       r.summary_every,
       r.opening?.tier,
+      picked,
     );
     if (params.get("quote") === "1")
       return Response.json(
@@ -164,6 +166,7 @@ async function handleGET(req: Request) {
               live(),
               r.summary_every,
               r.opening?.tier,
+              picked,
             ).turnPrice
           : null,
         room: visible(r),
@@ -270,7 +273,7 @@ async function handlePOST(req: Request) {
     let samples: Plot["samples"] = [];
     let library: string[] = [];
     if (tier && r.opening) {
-      if (!secret || parsed.data.model) return status(400);
+      if (!secret) return status(400);
       const {
         plot,
         genre,
@@ -360,12 +363,13 @@ async function handlePOST(req: Request) {
     }
     const selected =
       tier && scenePlan
-        ? routeModel(
+        ? (parsed.data.model ??
+          routeModel(
             tier,
             scenePlan.current.important,
             !verified(profile),
             !!vertexPricing("gemini-3.8-flash"),
-          )
+          ))
         : (requested ?? preferred(r));
     const model = live() ? selected : "mock";
     const parent = rows.at(-1)?.request_id ?? null;
@@ -387,6 +391,7 @@ async function handlePOST(req: Request) {
       live(),
       r.summary_every,
       r.opening?.tier,
+      parsed.data.model,
     ).turnPrice;
     if (
       parsed.data.expectedPrice !== undefined &&
