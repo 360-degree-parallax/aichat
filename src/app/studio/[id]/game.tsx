@@ -24,11 +24,13 @@ type Schema = {
   maximum?: number;
   maxLength?: number;
 };
-const root = z.toJSONSchema(plot, {
+export const root = z.toJSONSchema(plot, {
   io: "input",
   unrepresentable: "any",
 }) as Schema;
 const names: Record<string, string> = {
+  foes: "등록한 적",
+  foesOnly: "등록한 적만 나오기",
   modules: "자동 규칙",
   indicators: "상단 지표",
   on: "발동 조건",
@@ -227,7 +229,7 @@ const names: Record<string, string> = {
   object: "설정",
   commandName: "명령",
 };
-const label = (x: string) => names[x] ?? x;
+export const label = (x: string) => names[x] ?? x;
 type Val = any;
 function seed(s: Schema): Val {
   const u = (s.anyOf ?? s.oneOf)?.[0];
@@ -261,9 +263,9 @@ function fits(s: Schema, v: Val): boolean {
   return s.type === "integer" ? Number.isInteger(v) : typeof v === s.type;
 }
 const button =
-  "rounded-lg border border-zinc-400/40 px-3 py-1.5 text-sm hover:bg-pink-500/10";
+  "rounded-[10px] border border-[#E4E4E7] bg-white px-3 py-1.5 text-[13px] font-semibold hover:bg-[#F8F8FA]";
 const field =
-  "w-full min-w-0 rounded-lg border border-zinc-400/40 bg-transparent px-3 py-2 text-sm";
+  "w-full min-w-0 rounded-[10px] border border-[#E4E4E7] bg-white px-3 py-2 text-[14px]";
 function Fold({
   title,
   children,
@@ -286,7 +288,7 @@ function Fold({
     </div>
   );
 }
-function Form({
+export function Form({
   s,
   v,
   on,
@@ -497,6 +499,220 @@ function Form({
     />
   );
 }
+const fields = root.properties!.world.properties!;
+// Adds one feature with everything it cannot do without.
+export function withFeature(p: Plot, k: string): Plot {
+  const next = structuredClone(p);
+  const world = (next.world ??= {
+    places: ["시작점"],
+    start: "시작점",
+    day: 1,
+    minute: 480,
+    variables: [],
+    rules: [],
+    actors: [],
+  });
+  const data = world as Record<string, Val>;
+  world.rules ??= [];
+  world.minute ??= 480;
+  if (k === "dispatch" || k === "timetable")
+    world.calendar ??= { ...seed(fields.calendar), epoch: "2000-01-01" };
+  if (k === "dispatch" && !world.timetable)
+    world.timetable = {
+      holdDialogue: true,
+      slots: [
+        {
+          title: "하루",
+          minute: world.minute,
+          points: 1,
+          choices: [{ command: "다음 날", cost: 1, finish: true }],
+        },
+      ],
+      overrides: [],
+    };
+  if (
+    k === "dispatch" &&
+    !world.rules.some((r) => r.command === "다음 날") &&
+    world.timetable?.slots.some((x) =>
+      x.choices.some((c) => c.command === "다음 날"),
+    )
+  )
+    world.rules.push({
+      command: "다음 날",
+      freeAction: true,
+      minutes: 0,
+      changes: [],
+      moves: [],
+      when: [],
+    });
+  if (k === "npcGoals") {
+    world.npcGoals = [
+      ...(world.npcGoals ?? []),
+      {
+        actor: world.actors[0]?.id ?? "",
+        goal: "새 목표",
+        activity: "주변 조사",
+        place: world.start,
+        minute: 540,
+        priority: 0,
+        workDays: 1,
+        repeatDays: 0,
+        waitDays: 0,
+        when: [],
+        changes: [],
+      },
+    ];
+  } else if (k === "modules")
+    world.modules = [
+      ...(world.modules ?? []),
+      {
+        id: "새 규칙 " + ((world.modules?.length ?? 0) + 1),
+        enabled: true,
+        on: "주기",
+        day: 1,
+        minute: 1080,
+        conditions: [],
+        effects: [],
+        repeat: "매번",
+        message: "하루 정산",
+      },
+    ];
+  else if (k === "indicators")
+    world.indicators = [
+      ...(world.indicators ?? []),
+      { name: "경과일", source: "일차", unit: "일" },
+    ];
+  else if (k === "dispatch")
+    world.dispatch = {
+      ...seed(fields.dispatch),
+      days: 90,
+      contacts: [],
+      freeReplies: true,
+    };
+  else if (k === "calendar")
+    world.calendar = { ...seed(fields.calendar), epoch: "2000-01-01" };
+  else data[k] = seed(fields[k]);
+  return next;
+}
+export function Autonomy({
+  p,
+  set,
+  skip,
+}: {
+  p: Plot;
+  set: (p: Plot) => void;
+  skip?: string[];
+}) {
+  const w = p.world!;
+  return (
+    <div className="space-y-3 text-sm">
+      <p>
+        작가 지정은 등록된 사건만, 유저 주도는 직접 시도할 때만, AI 자율은
+        조건에 맞으면 먼저 기회를 제안해요. 활동 완료나 전투 승리 시 설정한
+        보상을 지급해요. 아이템은 world 소유 재고에서 차감하며 호감도에는 인물
+        지정이 필요해요. 후속 기능이 전투이거나 AI 판단 조건이 있으면 제목을
+        비워 주세요.
+      </p>
+      {features
+        .filter((f) => !skip?.includes(f))
+        .map((feature) => {
+          const item = w.autonomy?.find((a) => a.feature === feature);
+          const update = (patch: Partial<NonNullable<typeof item>>) => {
+            const next = structuredClone(p),
+              world = next.world!;
+            const current =
+              item ?? autonomy.parse([{ feature, mode: "작가 지정" }])[0];
+            const data = { ...current, ...patch };
+            world.autonomy = [
+              ...(world.autonomy ?? []).filter((x) => x.feature !== feature),
+              data,
+            ];
+            if (
+              feature === "전투" &&
+              data.mode !== "작가 지정" &&
+              !world.combat
+            )
+              world.combat = combat.parse({
+                player: { hp: 30, attack: 8, defense: 2 },
+                formation: "단독",
+                leveling: {},
+              });
+            set(next);
+          };
+          return (
+            <div
+              key={feature}
+              className="rounded-xl border border-zinc-400/30 p-3"
+            >
+              <label className="flex items-center justify-between gap-4">
+                <b>{feature}</b>
+                <select
+                  className={button}
+                  aria-label={feature + " 진행 방식"}
+                  value={item?.mode ?? "작가 지정"}
+                  onChange={(e) =>
+                    update({
+                      mode: e.target.value as (typeof modes)[number],
+                    })
+                  }
+                >
+                  {modes.map((m) => (
+                    <option key={m}>{m}</option>
+                  ))}
+                </select>
+              </label>
+              {item && item.mode !== "작가 지정" && (
+                <div className="mt-2 space-y-2">
+                  <input
+                    aria-label={feature + " AI 판단 조건"}
+                    placeholder="추가 조건 (선택)"
+                    className={field}
+                    maxLength={200}
+                    value={item.condition ?? ""}
+                    onChange={(e) => update({ condition: e.target.value })}
+                  />
+                  <Fold title="발생 조건 · 완료 보상 · 후속 사건">
+                    <Form
+                      k="autonomy"
+                      s={{
+                        ...fields.autonomy.items,
+                        properties: Object.fromEntries(
+                          Object.entries(
+                            fields.autonomy.items!.properties!,
+                          ).filter(
+                            ([k]) =>
+                              ![
+                                "feature",
+                                "mode",
+                                "condition",
+                                ...(feature === "전투"
+                                  ? []
+                                  : ["xp", "difficulty"]),
+                                ...(item.mode === "AI 자율"
+                                  ? []
+                                  : ["chance", "cooldown"]),
+                              ].includes(k),
+                          ),
+                        ),
+                      }}
+                      v={item}
+                      on={(v) => {
+                        const next = structuredClone(p);
+                        next.world!.autonomy = next.world!.autonomy!.map((x) =>
+                          x.feature === feature ? v : x,
+                        );
+                        set(next);
+                      }}
+                    />
+                  </Fold>
+                </div>
+              )}
+            </div>
+          );
+        })}
+    </div>
+  );
+}
 export function GameDesign() {
   const { d, change } = useEditor();
   const [open, show] = useState(false),
@@ -543,101 +759,10 @@ export function GameDesign() {
     }
   };
   const w = p?.world;
-  const fields = root.properties!.world.properties!;
   const tabs = Object.keys(fields);
   const addFeature = (k: string) => {
     if (!p) return;
-    const next = structuredClone(p);
-    const world = (next.world ??= {
-      places: ["시작점"],
-      start: "시작점",
-      day: 1,
-      minute: 480,
-      variables: [],
-      rules: [],
-      actors: [],
-    });
-    const data = world as Record<string, Val>;
-    world.rules ??= [];
-    world.minute ??= 480;
-    if (k === "dispatch" || k === "timetable")
-      world.calendar ??= { ...seed(fields.calendar), epoch: "2000-01-01" };
-    if (k === "dispatch" && !world.timetable)
-      world.timetable = {
-        holdDialogue: true,
-        slots: [
-          {
-            title: "하루",
-            minute: world.minute,
-            points: 1,
-            choices: [{ command: "다음 날", cost: 1, finish: true }],
-          },
-        ],
-        overrides: [],
-      };
-    if (
-      k === "dispatch" &&
-      !world.rules.some((r) => r.command === "다음 날") &&
-      world.timetable?.slots.some((x) =>
-        x.choices.some((c) => c.command === "다음 날"),
-      )
-    )
-      world.rules.push({
-        command: "다음 날",
-        freeAction: true,
-        minutes: 0,
-        changes: [],
-        moves: [],
-        when: [],
-      });
-    if (k === "npcGoals") {
-      world.npcGoals = [
-        ...(world.npcGoals ?? []),
-        {
-          actor: world.actors[0]?.id ?? "",
-          goal: "새 목표",
-          activity: "주변 조사",
-          place: world.start,
-          minute: 540,
-          priority: 0,
-          workDays: 1,
-          repeatDays: 0,
-          waitDays: 0,
-          when: [],
-          changes: [],
-        },
-      ];
-    } else if (k === "modules")
-      world.modules = [
-        ...(world.modules ?? []),
-        {
-          id: "새 규칙 " + ((world.modules?.length ?? 0) + 1),
-          enabled: true,
-          on: "주기",
-          day: 1,
-          minute: 1080,
-          conditions: [],
-          effects: [],
-          repeat: "매번",
-          message: "하루 정산",
-        },
-      ];
-    else if (k === "indicators")
-      world.indicators = [
-        ...(world.indicators ?? []),
-        { name: "경과일", source: "일차", unit: "일" },
-      ];
-    else if (k === "dispatch")
-      world.dispatch = {
-        ...seed(fields.dispatch),
-        days: 90,
-        contacts: [],
-        freeReplies: true,
-      };
-    else if (k === "calendar")
-      world.calendar = { ...seed(fields.calendar), epoch: "2000-01-01" };
-    else data[k] = seed(fields[k]);
-    set(next);
+    set(withFeature(p, k));
     pick(k);
     say(label(k) + " 추가 · 아래에서 세부 내용을 수정하세요.");
   };
@@ -687,10 +812,11 @@ export function GameDesign() {
     <div className="my-4 rounded-2xl border border-pink-400/40 p-4">
       <b>게임 설계</b>
       <p className="my-2 text-sm">
-        시간과 장소, 행동 보상, 먼저 오는 연락과 전투를 한 판본에 담아요.
+        기능마다 따로 고치려면 왼쪽의 게임 시스템 메뉴를 쓰세요. 여기서는 설계
+        파일을 열고 저장하거나 모든 설정을 한 번에 봐요.
       </p>
       <button className={button} onClick={begin}>
-        게임 규칙 편집
+        전체 설정 한꺼번에 편집
       </button>
       {open && (
         <Dialog title="게임 설계" wide onClose={() => show(false)}>
@@ -835,124 +961,7 @@ export function GameDesign() {
                 ))}
               </div>
               <div className="max-h-[45vh] overflow-auto p-1" key={tab}>
-                {tab === "autonomy" && w && (
-                  <div className="space-y-3 text-sm">
-                    <p>
-                      작가 지정은 등록된 사건만, 유저 주도는 직접 시도할 때만,
-                      AI 자율은 조건에 맞으면 먼저 기회를 제안해요. 활동 완료나
-                      전투 승리 시 설정한 보상을 지급해요. 아이템은 world 소유
-                      재고에서 차감하며 호감도에는 인물 지정이 필요해요. 후속
-                      기능이 전투이거나 AI 판단 조건이 있으면 제목을 비워
-                      주세요.
-                    </p>
-                    {features.map((feature) => {
-                      const item = w.autonomy?.find(
-                        (a) => a.feature === feature,
-                      );
-                      const update = (
-                        patch: Partial<NonNullable<typeof item>>,
-                      ) => {
-                        const next = structuredClone(p),
-                          world = next.world!;
-                        const current =
-                          item ??
-                          autonomy.parse([{ feature, mode: "작가 지정" }])[0];
-                        const data = { ...current, ...patch };
-                        world.autonomy = [
-                          ...(world.autonomy ?? []).filter(
-                            (x) => x.feature !== feature,
-                          ),
-                          data,
-                        ];
-                        if (
-                          feature === "전투" &&
-                          data.mode !== "작가 지정" &&
-                          !world.combat
-                        )
-                          world.combat = combat.parse({
-                            player: { hp: 30, attack: 8, defense: 2 },
-                            formation: "단독",
-                            leveling: {},
-                          });
-                        set(next);
-                      };
-                      return (
-                        <div
-                          key={feature}
-                          className="rounded-xl border border-zinc-400/30 p-3"
-                        >
-                          <label className="flex items-center justify-between gap-4">
-                            <b>{feature}</b>
-                            <select
-                              className={button}
-                              aria-label={feature + " 진행 방식"}
-                              value={item?.mode ?? "작가 지정"}
-                              onChange={(e) =>
-                                update({
-                                  mode: e.target
-                                    .value as (typeof modes)[number],
-                                })
-                              }
-                            >
-                              {modes.map((m) => (
-                                <option key={m}>{m}</option>
-                              ))}
-                            </select>
-                          </label>
-                          {item && item.mode !== "작가 지정" && (
-                            <div className="mt-2 space-y-2">
-                              <input
-                                aria-label={feature + " AI 판단 조건"}
-                                placeholder="추가 조건 (선택)"
-                                className={field}
-                                maxLength={200}
-                                value={item.condition ?? ""}
-                                onChange={(e) =>
-                                  update({ condition: e.target.value })
-                                }
-                              />
-                              <Fold title="발생 조건 · 완료 보상 · 후속 사건">
-                                <Form
-                                  k="autonomy"
-                                  s={{
-                                    ...fields.autonomy.items,
-                                    properties: Object.fromEntries(
-                                      Object.entries(
-                                        fields.autonomy.items!.properties!,
-                                      ).filter(
-                                        ([k]) =>
-                                          ![
-                                            "feature",
-                                            "mode",
-                                            "condition",
-                                            ...(feature === "전투"
-                                              ? []
-                                              : ["xp", "difficulty"]),
-                                            ...(item.mode === "AI 자율"
-                                              ? []
-                                              : ["chance", "cooldown"]),
-                                          ].includes(k),
-                                      ),
-                                    ),
-                                  }}
-                                  v={item}
-                                  on={(v) => {
-                                    const next = structuredClone(p);
-                                    next.world!.autonomy =
-                                      next.world!.autonomy!.map((x) =>
-                                        x.feature === feature ? v : x,
-                                      );
-                                    set(next);
-                                  }}
-                                />
-                              </Fold>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                {tab === "autonomy" && w && <Autonomy p={p} set={set} />}
                 {tab === "modules" && (
                   <div className="my-2 text-sm">
                     발동 시점 → 조건 전체 충족 → 효과 순서로 실행합니다. 주기의

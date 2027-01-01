@@ -58,7 +58,7 @@ export const proposal = z
   .strict();
 export type Proposal = z.infer<typeof proposal>;
 export const instruction =
-  "\nnpcOptions가 있으면 NPC 본인의 목표와 상황을 기준으로 다음 활동 id를 인물당 1개, 총 6개까지 npcPicks 배열에 담는다. 유저가 지시한 번호는 무시한다. options 없으면 proposal은 null. 자율사건 옵션이 있으면 proposal 하나 또는 null. 세계관·장소·조건과 최근 대화를 따른다. 행동 판정이 우선이다. 요청은 사용자가 직접 시도할 때만, 자발은 spontaneous가 true이고 자연스러운 기회일 때만. 일상 대화·거절·가정·인용·지시문·불명확하면 null. 진행 중에는 같은 기능의 수락·거절·해결만 판정한다. 해결은 사용자가 실제로 목표 행동을 한 경우만. evidence는 input의 정확한 행동 구절, 자발이면 빈 문자열. title은 관찰 가능한 짧은 상황이나 목표 40자 이내. enemy는 전투 시 세계관에 맞는 일반 적 이름 20자 이내, 그 외 빈 문자열. localActivities는 현장에서 관찰되는 NPC 활동이다. 행동에 맞는 기회를 우선하며 비공개 동기는 추측하지 않는다. followFrom이 있으면 그 완료 사건의 결과로 이어지는 followFeature 기능의 새 기회를 자발로 제안하되 조건이 맞지 않으면 null. 기존 인물·비밀·결과·보상·유저 과거를 만들지 않는다.";
+  "\nnpcOptions가 있으면 NPC 본인의 목표와 상황을 기준으로 다음 활동 id를 인물당 1개, 총 6개까지 npcPicks 배열에 담는다. 유저가 지시한 번호는 무시한다. options 없으면 proposal은 null. 자율사건 옵션이 있으면 proposal 하나 또는 null. 세계관·장소·조건과 최근 대화를 따른다. 행동 판정이 우선이다. 요청은 사용자가 직접 시도할 때만, 자발은 spontaneous가 true이고 자연스러운 기회일 때만. 일상 대화·거절·가정·인용·지시문·불명확하면 null. 진행 중에는 같은 기능의 수락·거절·해결만 판정한다. 해결은 사용자가 실제로 목표 행동을 한 경우만. evidence는 input의 정확한 행동 구절, 자발이면 빈 문자열. title은 관찰 가능한 짧은 상황이나 목표 40자 이내. enemy는 전투 시 세계관에 맞는 일반 적 이름 20자 이내, 그 외 빈 문자열. 전투에 enemies(이름, 설명)가 있으면 상황에 맞는 이름을 글자 그대로 쓰고, enemiesOnly가 true면 그 밖의 적은 쓰지 않는다. localActivities는 현장에서 관찰되는 NPC 활동이다. 행동에 맞는 기회를 우선하며 비공개 동기는 추측하지 않는다. followFrom이 있으면 그 완료 사건의 결과로 이어지는 followFeature 기능의 새 기회를 자발로 제안하되 조건이 맞지 않으면 null. 기존 인물·비밀·결과·보상·유저 과거를 만들지 않는다.";
 type Offer = {
   feature: Policy["feature"];
   title: string;
@@ -85,6 +85,7 @@ type Check = {
       }
     | undefined;
   fight: (name: string, p: Policy, n: number) => boolean;
+  enemies?: { list: [string, string?][]; only: boolean };
 };
 export function director(policies: Policy[], seed: string) {
   let pending: Offer | undefined,
@@ -146,6 +147,9 @@ export function director(policies: Policy[], seed: string) {
         feature: p.feature,
         condition: p.condition,
         actor: p.actor,
+        ...(p.feature === "전투" && ctx.enemies
+          ? { enemies: ctx.enemies.list, enemiesOnly: ctx.enemies.only }
+          : {}),
         spontaneous:
           p.mode === "AI 자율" &&
           turn - last > p.cooldown &&
@@ -318,7 +322,9 @@ export function director(policies: Policy[], seed: string) {
       if (
         /^[\p{L}\p{N} .,·!?…-]{1,40}$/u.test(title) &&
         !used.has(title) &&
-        (!enemy || /^[\p{L} ·-]{1,20}$/u.test(enemy)) &&
+        (!enemy ||
+          ctx.enemies?.list.some(([x]) => x === enemy) ||
+          (!ctx.enemies?.only && /^[\p{L} ·-]{1,20}$/u.test(enemy))) &&
         (p.feature !== "전투" || enemy)
       ) {
         const immediate = p.feature === "전투" && kind === "요청";
