@@ -5,6 +5,7 @@ import "@fontsource/song-myung";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { auth } from "../../lib/browser";
+import { adult, Birth, Field, fine, keepDetails, Nickname } from "./details";
 import { Ask, box, Google, Kakao, main, Mark, wide } from "./parts";
 type Who = "loading" | "out" | "guest" | "in";
 type Social = "kakao" | "google";
@@ -27,6 +28,10 @@ export default function Login() {
   const [who, setWho] = useState<Who>("loading");
   const [mine, setMine] = useState("");
   const [email, setEmail] = useState("");
+  const [nickname, setNickname] = useState("");
+  const [birth, setBirth] = useState("");
+  // Someone who already joined only needs the address.
+  const [member, setMember] = useState(false);
   const [page, setPage] = useState<"start" | "mail" | "sent">("start");
   const [socials, setSocials] = useState<Social[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,7 +56,10 @@ export default function Login() {
         });
     setBusy(false);
     if (error) setNote("로그인하지 못했어요. 잠시 뒤 다시 해 주세요.");
-    else if (!provider) setPage("sent");
+    else if (!provider) {
+      if (!member) keepDetails({ nickname, birth });
+      setPage("sent");
+    }
   }
   const alert = note && (
     <p
@@ -100,7 +108,9 @@ export default function Login() {
             }}
           >
             <Ask
-              title="이메일을 입력해 주세요"
+              title={
+                member ? "이메일을 입력해 주세요" : "가입 정보를 알려 주세요"
+              }
               note="비밀번호는 필요 없어요. 메일로 받은 링크를 누르면 바로 시작돼요."
               onBack={() => open("start")}
               foot={
@@ -108,24 +118,45 @@ export default function Login() {
                   {alert}
                   <button
                     className={main}
-                    disabled={busy || !/^\S+@\S+\.\S+$/.test(email)}
+                    disabled={
+                      busy ||
+                      !/^\S+@\S+\.\S+$/.test(email) ||
+                      (!member && !(fine(nickname) && adult(birth)))
+                    }
                   >
                     링크 받기
+                  </button>
+                  <button
+                    type="button"
+                    className="h-11 text-[14px] text-white/80 underline underline-offset-4"
+                    onClick={() => setMember(!member)}
+                  >
+                    {member ? "처음 왔어요" : "이미 가입했어요"}
                   </button>
                 </>
               }
             >
-              <input
-                aria-label="이메일"
-                placeholder="이메일 주소 입력"
-                type="email"
-                autoComplete="email"
-                autoFocus
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value.trim())}
-                className={box}
-              />
+              <div className="flex flex-col gap-5">
+                <Field label="이메일">
+                  <input
+                    aria-label="이메일"
+                    placeholder="이메일 주소 입력"
+                    type="email"
+                    autoComplete="email"
+                    autoFocus
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value.trim())}
+                    className={box}
+                  />
+                </Field>
+                {!member && (
+                  <>
+                    <Nickname value={nickname} onChange={setNickname} />
+                    <Birth value={birth} onChange={setBirth} />
+                  </>
+                )}
+              </div>
             </Ask>
           </form>
         ) : page === "sent" ? (

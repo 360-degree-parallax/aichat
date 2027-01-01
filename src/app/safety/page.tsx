@@ -3,7 +3,7 @@ import { FeverBrand } from "../fever";
 import { Phone } from "../phone";
 import { useEffect, useState } from "react";
 import { api, session } from "./api";
-import { Join, type Answer } from "./join";
+import { Join } from "./join";
 import "./policy.css";
 type State = {
   accepted: boolean;
@@ -107,25 +107,23 @@ export default function Safety() {
       </div>
     );
   }
-  const join = (answer: Answer) =>
-    run(async () => {
-      const result = await api("safety", answer);
-      if (result.suspension) return set(result);
-      // Only a path on this site, so links cannot lead elsewhere.
-      const next = new URL(
-        new URLSearchParams(location.search).get("next") || "/",
-        location.origin,
-      );
-      location.replace(
-        next.origin === location.origin ? next.pathname + next.search : "/",
-      );
-    });
+  const joined = (result: Pick<State, "suspension">) => {
+    if (result.suspension) return set({ accepted: false, ...result });
+    // Only a path on this site, so links cannot lead elsewhere.
+    const next = new URL(
+      new URLSearchParams(location.search).get("next") || "/",
+      location.origin,
+    );
+    location.replace(
+      next.origin === location.origin ? next.pathname + next.search : "/",
+    );
+  };
   const [notices, notify] = useState<string[]>([]);
   if (state && !state.accepted && !state.suspension)
     return (
       <Phone bare>
         <main className="bg-[radial-gradient(120%_50%_at_50%_0%,#3a1450,#08060b_70%)] text-white">
-          <Join busy={busy} error={msg} onDone={(a) => void join(a)} />
+          <Join onDone={joined} />
         </main>
       </Phone>
     );

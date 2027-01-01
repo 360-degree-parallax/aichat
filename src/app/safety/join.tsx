@@ -1,61 +1,96 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { version } from "../../lib/policy";
+import {
+  adult,
+  Birth,
+  dropDetails,
+  fine,
+  keptDetails,
+  Nickname,
+  real,
+} from "../login/details";
 import { Ask, box, main, Mark } from "../login/parts";
+import { usePref } from "../session";
+import { api, session } from "./api";
 
 const papers = [
   ["terms", "이용약관", "/terms"],
   ["privacy", "개인정보 처리방침", "/privacy"],
 ] as const;
 const tick = "M5 12.500l4.500 4.500L19 7.500";
-// Eight digits, written as 2000.01.31.
-const dotted = (text: string) => {
-  const n = text.replace(/\D/g, "").slice(0, 8);
-  return [n.slice(0, 4), n.slice(4, 6), n.slice(6)].filter(Boolean).join(".");
-};
-// "2000-01-31", or nothing when there is no such day.
-const real = (text: string) => {
-  const day = text.replaceAll(".", "-");
-  const at = new Date(day + "T00:00:00Z");
-  return /^\d{4}-\d\d-\d\d$/.test(day) &&
-    day >= "1900" &&
-    !isNaN(+at) &&
-    at.toISOString().startsWith(day)
-    ? day
-    : "";
-};
-const old = (birth: string) => {
-  const today = new Date(Date.now() + 32400000).toISOString().slice(0, 10);
-  return birth <= String(Number(today.slice(0, 4)) - 19) + today.slice(4);
-};
-export type Answer = {
-  birth: string;
-  terms: boolean;
-  privacy: boolean;
-  version: typeof version;
-};
-// What a newcomer confirms once: the papers first, then the age.
-export function Join({
-  busy,
-  error,
-  onDone,
-}: {
-  busy: boolean;
-  error: string;
-  onDone: (answer: Answer) => void;
-}) {
+type Step = "papers" | "details" | "hero";
+type Suspended = { suspension?: { reason: string; until: string } };
+// What a newcomer answers once: the papers, whatever the sign-up page has not
+// asked yet, and the name of the protagonist.
+export function Join({ onDone }: { onDone: (result: Suspended) => void }) {
   const [agreed, setAgreed] = useState<string[]>([]);
-  const [step, setStep] = useState(1);
-  const [text, setText] = useState("");
+  const [step, setStep] = useState<Step>("papers");
+  const [nickname, setNickname] = useState("");
+  const [birth, setBirth] = useState("");
+  const [asks, setAsks] = useState<Step[]>(["papers", "details", "hero"]);
+  // A guest has no nickname, and a member keeps the one they have.
+  const [account, setAccount] = useState<"new" | "guest" | "member">();
+  const [taken, setTaken] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  // What people in a story call the reader. Each story can change it.
+  const [hero, setHero] = usePref<string>("name", "");
+  useEffect(() => {
+    void (async () => {
+      const s = await session();
+      const kind =
+        !s || s.user.is_anonymous
+          ? "guest"
+          : await api("account").then(
+              (a) => (a.profile?.nickname ? "member" : "new"),
+              () => "member" as const,
+            );
+      const kept = keptDetails();
+      if (kept) {
+        setNickname(kept.nickname);
+        setBirth(kept.birth);
+        setAsks(["papers", "hero"]);
+      }
+      setAccount(kind);
+    })();
+  }, []);
   const all = agreed.length === papers.length;
-  const birth = real(text);
-  const wrong =
-    text.length === 10 &&
-    (!birth
-      ? "날짜를 다시 확인해 주세요."
-      : !old(birth)
-        ? "만 19세 이상만 이용할 수 있어요."
-        : "");
+  const told = adult(birth) && (account !== "new" || fine(nickname));
+  const at = asks.indexOf(step);
+  const place: [number, number] = [at + 1, asks.length];
+  const next = () => setStep(asks[at + 1]);
+  const back = () => setStep(asks[at - 1]);
+  async function join() {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api("safety", {
+        birth: real(birth),
+        terms: all,
+        privacy: all,
+        version,
+      });
+      if (!result?.suspension && account === "new")
+        try {
+          await api("account", { kind: "profile", nickname }, "PATCH");
+        } catch (e) {
+          // Only the nickname is left to change.
+          if ((e as { status?: number }).status !== 409) throw e;
+          setTaken(true);
+          setAsks(["papers", "details", "hero"]);
+          setStep("details");
+          return;
+        }
+      dropDetails();
+      setHero(hero.trim());
+      onDone(result ?? {});
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   const Check = ({ on }: { on: boolean }) => (
     <span
       className={
@@ -66,10 +101,10 @@ export function Join({
       <Mark size={17} d={tick} />
     </span>
   );
-  if (step === 1)
+  if (step === "papers")
     return (
       <Ask
-        step={[1, 2]}
+        step={place}
         title={
           <>
             반가워요!
@@ -81,8 +116,8 @@ export function Join({
           <button
             type="button"
             className={main}
-            disabled={!all}
-            onClick={() => setStep(2)}
+            disabled={!all || !account}
+            onClick={next}
           >
             다음
           </button>
@@ -136,43 +171,92 @@ export function Join({
         </p>
       </Ask>
     );
+  if (step === "details")
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (told && !taken) next();
+        }}
+      >
+        <Ask
+          step={place}
+          title={
+            account === "new"
+              ? "가입 정보를 알려 주세요"
+              : "생년월일을 알려 주세요"
+          }
+          onBack={back}
+          foot={
+            <button className={main} disabled={!told || taken}>
+              다음
+            </button>
+          }
+        >
+          <div className="flex flex-col gap-5">
+            {account === "new" && (
+              <Nickname
+                value={nickname}
+                taken={taken}
+                onChange={(v) => {
+                  setTaken(false);
+                  setNickname(v);
+                }}
+              />
+            )}
+            <Birth value={birth} onChange={setBirth} />
+          </div>
+        </Ask>
+      </form>
+    );
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (birth && old(birth))
-          onDone({ birth, terms: true, privacy: true, version });
+        if (told && all && hero.trim() && !busy) void join();
       }}
     >
       <Ask
-        step={[2, 2]}
-        title="생년월일을 알려 주세요"
-        note="만 19세 이상인지 확인할 때만 쓰고 저장하지 않아요."
-        onBack={() => setStep(1)}
+        step={place}
+        title={
+          <>
+            이야기 속 주인공 이름을
+            <br />
+            정해 주세요
+          </>
+        }
+        note="상대가 이 이름으로 불러요. 작품마다 바꿀 수 있어요."
+        onBack={back}
         foot={
-          <button
-            className={main}
-            disabled={busy || !birth || !old(birth) || !all}
-          >
-            시작하기
-          </button>
+          <>
+            {error && (
+              <p
+                role="alert"
+                className="text-center text-[14px] text-[#FF9DBD]"
+              >
+                {error}
+              </p>
+            )}
+            <button className={main} disabled={busy || !told || !hero.trim()}>
+              시작하기
+            </button>
+          </>
         }
       >
         <input
-          name="birth"
-          aria-label="생년월일 8자리"
-          aria-invalid={!!wrong}
-          inputMode="numeric"
-          autoComplete="bday"
+          name="hero"
+          aria-label="주인공 이름"
+          autoComplete="off"
           autoFocus
-          placeholder="2000.01.31"
-          value={text}
-          onChange={(e) => setText(dotted(e.target.value))}
-          className={box + " tabular-nums tracking-wider"}
+          maxLength={12}
+          placeholder="주인공 이름 (12자까지)"
+          value={hero}
+          onChange={(e) => setHero(e.target.value.replace(/[|[\]{}]/g, ""))}
+          className={box}
         />
-        {(wrong || error) && (
-          <p role="alert" className="mt-3 px-1 text-[14px] text-[#FF9DBD]">
-            {wrong || error}
+        {hero.trim() && (
+          <p className="mt-6 text-balance text-center font-serif text-[20px] text-[#FFDBE7]">
+            “{hero.trim()}, 기다리고 있었어요.”
           </p>
         )}
       </Ask>
