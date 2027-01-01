@@ -92,6 +92,7 @@ export function Books({
             image={w.cover}
             over={ago(w.played_at)}
             title={w.title}
+            work={w}
             text={w.last?.speaker ? "“" + w.last.text + "”" : w.last?.text}
             href={"/play/" + w.id}
           >

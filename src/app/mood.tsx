@@ -7,6 +7,7 @@ import Link from "next/link";
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
 import { tones, type Tone } from "../lib/tone";
 import { Pic } from "./studio/ui";
+import { Title, type Titled } from "./title";
 
 export const light = (tone: Tone) =>
   ({
@@ -118,6 +119,7 @@ export function Cover({
   graded,
   over,
   title,
+  work,
   text,
   href,
   position,
@@ -130,6 +132,8 @@ export function Cover({
   graded?: boolean;
   over?: ReactNode;
   title: string;
+  // The title of a work wears its logo and keywords.
+  work?: Titled;
   text?: ReactNode;
   href?: string;
   position?: string;
@@ -165,7 +169,7 @@ export function Cover({
         }
       >
         {over && <p className="mood-over">{over}</p>}
-        <Lettering text={title} />
+        {work ? <Title work={work} /> : <Lettering text={title} />}
         {text && (
           <p className="mood-line mt-4 line-clamp-2 max-w-full">{text}</p>
         )}

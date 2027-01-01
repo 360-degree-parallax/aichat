@@ -7,7 +7,15 @@ import { useEffect, useState, type ReactNode } from "react";
 import { auth, call, explain, Failure } from "../../../lib/browser";
 import { Names } from "../../flip";
 import { ago, sizeNames, useLoad, usePref, type Size } from "../../session";
-import { Area, Dialog, Icon, Input, useToast } from "../../studio/ui";
+import {
+  Area,
+  Dialog,
+  Icon,
+  Input,
+  Pic,
+  useToast,
+  type Shape,
+} from "../../studio/ui";
 import { State } from "../cards";
 import { byWork, useReader, type Account } from "../frame";
 
@@ -27,8 +35,6 @@ const main =
   "h-11 rounded-full bg-[#C42C6B] px-5 font-semibold text-white hover:bg-[#A82259] disabled:opacity-50";
 const plain =
   "flex h-11 items-center justify-center rounded-full border border-[#E4E4E7] px-5 font-semibold hover:bg-[#F8F8FA] disabled:opacity-50";
-const row =
-  "flex min-h-[52px] w-full items-center justify-between gap-4 border-b border-[#F4F4F5] text-left";
 export default function Me() {
   const { library, account, accountError, reloadAccount } = useReader();
   const wallet = useLoad<Wallet>("wallet");
@@ -53,137 +59,206 @@ export default function Me() {
       ? ["남은 대화", Math.floor(w.available / w.turnPrice) + "번"]
       : ["크레딧", w ? w.available.toLocaleString() : "–"],
   ];
-  const option = (
+  const last = library?.sessions[0];
+  const panel = "rounded-[18px] border border-white/10 bg-white/[.055]";
+  const pick = (
     label: string,
     value: string,
     onChange: (v: string) => void,
     options: [string, string][],
   ) => (
-    <label className={row}>
-      {label}
-      <span className="relative flex items-center text-[#71717A]">
-        <select
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="h-11 appearance-none bg-white pr-6 text-right"
-        >
-          {options.map(([v, text]) => (
-            <option key={v} value={v}>
-              {text}
-            </option>
-          ))}
-        </select>
-        <span className="pointer-events-none absolute right-0">
-          <Icon name="down" size={14} />
-        </span>
-      </span>
-    </label>
-  );
-  const end = (note: ReactNode) => (
-    <span className="flex items-center gap-2 text-[#71717A]">
-      {note}
-      <Icon name="right" size={14} />
-    </span>
-  );
-  const open = (label: string, to: Sheet, note?: ReactNode) => (
-    <button type="button" className={row} onClick={() => setSheet(to)}>
-      {label}
-      {end(note)}
-    </button>
-  );
-  const link = (label: string, href: string, note?: ReactNode) => (
-    <Link href={href} className={row}>
-      {label}
-      {end(note)}
-    </Link>
-  );
-  const hero = library?.sessions[0];
-  const mine = (
-    <>
-      {link("알림", "/notices", unread ? unread + "개 안 읽음" : undefined)}
-      {open("이야기 속 나", "self", account.personas.length + "명")}
-      {link("좋아한 작품", "/search?shelf=liked")}
-      {link("찜한 작품", "/search?shelf=bookmarked")}
-      {account.studio && link("스튜디오", "/studio")}
-      {account.studio && link("작가 통계", "/creator")}
-    </>
-  );
-  const reading = (
-    <>
-      {option("글자 크기", size, (v) => setSize(v as Size), sizeNames)}
-      {option(
-        "좋아하는 이야기",
-        taste || "둘 다",
-        setTaste,
-        tastes.map((t) => [t, t]),
-      )}
-    </>
-  );
-  const settings = (
-    <>
-      {guest && open("크레딧 내역", "credit")}
-      {open("차단한 사람", "blocks", account.blocks.length || undefined)}
-      {link("충전과 환불", "/credits")}
-      {link("이용 안내와 신고 결과", "/safety")}
-      {link("로그인 계정", "/login", guest ? "게스트" : undefined)}
-      {open("탈퇴하기", "leave")}
-    </>
-  );
-  return (
-    <div className="mx-auto flex max-w-[900px] flex-col gap-5 px-5 py-4">
-      <header
-        style={light(hero ? toneOf(hero.work_id, hero.tone) : "rose")}
-        className="relative -mx-5 -mt-4 flex h-[calc(var(--tall)*0.4)] min-h-[250px] flex-col justify-end overflow-hidden px-5 pb-4 text-center text-white"
+    <div className="flex min-h-[58px] items-center justify-between gap-3 pl-4 pr-2">
+      <span className="shrink-0 text-[15px] font-semibold">{label}</span>
+      <span
+        role="group"
+        aria-label={label}
+        className="flex rounded-full bg-black/40 p-1"
       >
-        <Art id={hero?.cover} position="50% 12%" />
+        {options.map(([v, text]) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={v === value}
+            onClick={() => onChange(v)}
+            className={
+              "h-9 min-w-[54px] rounded-full px-2.5 text-[14px] font-semibold " +
+              (v === value
+                ? "bg-[image:var(--fever)] text-white"
+                : "text-[#B4B4BD]")
+            }
+          >
+            {text}
+          </button>
+        ))}
+      </span>
+    </div>
+  );
+  type Place = [label: string, icon: Shape, to: string | Sheet, note?: string];
+  // A link goes somewhere. Anything else opens over this page.
+  const go = (to: Place[2], className: string, children: ReactNode) =>
+    to?.startsWith("/") ? (
+      <Link key={to} href={to} className={className}>
+        {children}
+      </Link>
+    ) : (
+      <button
+        key={to}
+        type="button"
+        className={className}
+        onClick={() => setSheet(to as Sheet)}
+      >
+        {children}
+      </button>
+    );
+  const places: Place[] = [
+    ["알림", "bell", "/notices", unread ? unread + "개 안 읽음" : "모두 읽음"],
+    ["이야기 속 나", "face", "self", account.personas.length + "명"],
+    ["좋아한 작품", "heart", "/search?shelf=liked"],
+    ["찜한 작품", "mark", "/search?shelf=bookmarked"],
+    ...(account.studio
+      ? ([
+          ["스튜디오", "pen", "/studio"],
+          ["작가 통계", "gauge", "/creator"],
+        ] as Place[])
+      : ([
+          ["충전과 환불", "bolt", "/credits"],
+          ["크레딧 내역", "text", "credit"],
+        ] as Place[])),
+  ];
+  const settings: Place[] = [
+    ["로그인 계정", "user", "/login"],
+    ["이용 안내", "info", "/safety"],
+    ...(account.studio
+      ? ([["충전과 환불", "bolt", "/credits"]] as Place[])
+      : []),
+    ["차단한 사람", "lock", "blocks"],
+    ["탈퇴하기", "x", "leave"],
+  ];
+  return (
+    <div className="mx-auto flex max-w-[900px] flex-col">
+      <header
+        style={light(last ? toneOf(last.work_id, last.tone) : "violet")}
+        className="relative flex h-[calc(var(--tall)*0.47)] min-h-[330px] flex-col justify-end overflow-hidden px-5 text-white"
+      >
+        {last?.cover ? (
+          <Art id={last.cover} position="50% 0%" />
+        ) : (
+          <div aria-hidden className="mood-paper absolute inset-0" />
+        )}
+        <div
+          aria-hidden
+          className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_38%,rgb(10_8_14/.78)_72%,#0A080E)]"
+        />
+        {guest && (
+          <Link
+            href="/login"
+            className="absolute right-4 top-4 flex h-11 items-center rounded-full bg-[image:var(--fever)] px-5 text-[14px] font-semibold shadow-[0_4px_18px_rgb(0_0_0/.5)]"
+          >
+            로그인하기
+          </Link>
+        )}
         <div className="relative">
-          <h1 className="mood-title truncate text-[46px]">{name}</h1>
-          <dl className="mood-plate mt-3 grid grid-cols-3 px-4 py-3">
+          <div className="flex items-center gap-1">
+            <h1 className="mood-title min-w-0 truncate text-[40px]">{name}</h1>
+            <button
+              type="button"
+              aria-label="이름과 소개 바꾸기"
+              className="flex h-11 w-11 shrink-0 items-center justify-center text-white/85"
+              onClick={() => setSheet("name")}
+            >
+              <Icon name="pen" size={18} />
+            </button>
+          </div>
+          {account.profile?.bio && (
+            <p className="truncate text-[14px] text-white/80">
+              {account.profile.bio}
+            </p>
+          )}
+          <dl className="mood-glass mt-2.5 grid grid-cols-3 divide-x divide-white/15 rounded-[18px] py-3 text-center">
             {facts.map(([k, v]) => (
-              <div key={k}>
-                <dt className="text-[13px]">{k}</dt>
-                <dd className="text-[24px] leading-[1.2]">{v}</dd>
+              <div key={k} className="flex flex-col-reverse">
+                <dt className="text-[12px] text-white/75">{k}</dt>
+                <dd className="font-serif text-[23px] font-bold leading-[1.3]">
+                  {v}
+                </dd>
               </div>
             ))}
           </dl>
         </div>
       </header>
-      <div className="min-w-0 flex-1">
-        {account.profile?.bio && (
-          <p className="pb-4 text-[#71717A]">{account.profile.bio}</p>
-        )}
-        <div className="flex gap-2 pb-3">
-          {guest ? (
-            <Link
-              href="/login"
-              className={main + " flex flex-1 items-center justify-center"}
-            >
-              로그인하기
-            </Link>
-          ) : (
-            <button
-              type="button"
-              className={main + " flex-1"}
-              onClick={() => setSheet("credit")}
-            >
-              크레딧 보기
-            </button>
-          )}
-          <button
-            type="button"
-            className={plain + " flex-1"}
-            onClick={() => setSheet("name")}
-          >
-            이름 바꾸기
-          </button>
-        </div>
+      <div className="flex min-w-0 flex-col gap-3 px-5 pt-1">
         <Names names={["나", "설정"]} at={part} go={setPart} />
         {part === 0 ? (
-          mine
+          <>
+            {last && (
+              <Link
+                href={"/play/" + last.id}
+                className={
+                  panel + " flex items-center gap-3 overflow-hidden pr-4"
+                }
+              >
+                <Pic
+                  id={last.last?.portrait ?? last.cover}
+                  alt=""
+                  position="50% 12%"
+                  className="h-[68px] w-[68px] bg-[#26222E]!"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[12px] font-semibold text-[#FFB3CF]">
+                    이어서 읽기
+                  </span>
+                  <b className="block truncate text-[15px]">{last.title}</b>
+                  <span className="block truncate text-[13px] text-[#B4B4BD]">
+                    {last.last?.text ?? last.start}
+                  </span>
+                </span>
+                <Icon name="right" size={16} />
+              </Link>
+            )}
+            <div className="grid grid-cols-3 gap-2.5">
+              {places.map(([label, icon, to, note]) =>
+                go(
+                  to,
+                  panel +
+                    " flex h-[92px] flex-col items-center justify-center gap-1 text-center",
+                  <>
+                    <span className="text-[#FF8FB9]">
+                      <Icon name={icon} size={22} />
+                    </span>
+                    <span className="text-[14px] font-semibold">{label}</span>
+                    {note && (
+                      <span className="text-[12px] text-[#B4B4BD]">{note}</span>
+                    )}
+                  </>,
+                ),
+              )}
+            </div>
+          </>
         ) : (
           <>
-            {reading}
-            {settings}
+            <div className={panel + " divide-y divide-white/10"}>
+              {pick("글자 크기", size, (v) => setSize(v as Size), sizeNames)}
+              {pick(
+                "좋아하는 이야기",
+                taste || "둘 다",
+                setTaste,
+                tastes.map((t) => [t, t]),
+              )}
+            </div>
+            <div className={panel + " grid grid-cols-2 gap-x-2 p-1.5"}>
+              {settings.map(([label, icon, to]) =>
+                go(
+                  to,
+                  "flex h-[52px] items-center gap-2.5 rounded-xl px-3 text-left text-[15px] font-semibold hover:bg-white/5",
+                  <>
+                    <span className="text-[#B4B4BD]">
+                      <Icon name={icon} size={19} />
+                    </span>
+                    {label}
+                  </>,
+                ),
+              )}
+            </div>
           </>
         )}
       </div>

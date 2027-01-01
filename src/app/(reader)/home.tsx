@@ -5,17 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import { byTaste } from "../../lib/taste";
 import { short, useLoad, usePref } from "../session";
 import { Icon, Pic } from "../studio/ui";
-import {
-  Card,
-  narrow,
-  Only,
-  ranked,
-  Shelf,
-  State,
-  writer,
-  type Work,
-} from "./cards";
-import { Bell, byWork, useReader } from "./frame";
+import { light } from "../mood";
+import { Title } from "../title";
+import { toneOf } from "../../lib/tone";
+import { Card, narrow, Only, ranked, Shelf, State, type Work } from "./cards";
+import { Bell, byWork, enter, useReader } from "./frame";
 import { Faces } from "./faces";
 import { Issue } from "./issue";
 
@@ -28,18 +22,17 @@ export type Topics = {
 const Facts = ({ work: w }: { work: Work }) => (
   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
     <span className="flex items-center gap-1">
+      <Icon name="heart" size={16} />
+      {short(w.likes)}
+    </span>
+    <span className="flex items-center gap-1">
       <Icon name="chat" size={16} />
       {short(w.plays)}
     </span>
-    <span className="rounded bg-white/20 px-2 py-0.5">{writer(w)}</span>
-    {w.tags.slice(0, 5).map((t) => (
-      <span key={t} className="text-[#E4E4E7]">
-        #{t}
-      </span>
-    ))}
   </div>
 );
 function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
+  const { library } = useReader();
   const [at, setAt] = useState(0);
   const [on, setOn] = useState(
     () => !matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -160,6 +153,7 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
                 (d ? "" : "z-10")
               }
               style={{
+                ...light(toneOf(w.id, w.tone)),
                 transform: `translateX(calc(${d} * (100% + 2px))) scale(${d ? 0.93 : 1})`,
               }}
             >
@@ -185,15 +179,13 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
                     </span>
                   )}
                   <div className="absolute inset-x-5 bottom-5 flex flex-col gap-2">
-                    <h2 className="line-clamp-2 text-[30px] font-bold leading-[1.2] tracking-[-.5px]">
-                      {w.title}
-                    </h2>
+                    <Title work={w} />
                     <p className="line-clamp-2 text-[15px]">{w.intro}</p>
                     <Facts work={w} />
                   </div>
                   <Link
-                    href={"/works/" + w.id}
-                    aria-label={w.title + " 자세히 보기"}
+                    href={enter(w.id, library?.sessions)}
+                    aria-label={w.title + " 읽기"}
                     className="absolute inset-0 rounded-[20px] outline-offset-[-4px]! focus-visible:outline-white!"
                   />
                 </>

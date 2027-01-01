@@ -4,7 +4,7 @@ import { toneOf } from "../../lib/tone";
 import { Flip, Step, useFlip } from "../flip";
 import { Cover, PlateLink } from "../mood";
 import type { Work } from "./cards";
-import { useReader } from "./frame";
+import { enter, useReader } from "./frame";
 
 // A small catalog: one person fills the screen, and a swipe brings the next.
 export function Issue({ works }: { works: Work[] }) {
@@ -29,10 +29,11 @@ export function Issue({ works }: { works: Work[] }) {
               image={w.cover}
               over={name}
               title={w.title}
+              work={w}
               text={spoken ? "“" + spoken + "”" : w.intro || w.lead.line}
-              href={"/works/" + w.id}
+              href={enter(w.id, library?.sessions)}
             >
-              <PlateLink href={mine ? "/play/" + mine.id : "/works/" + w.id}>
+              <PlateLink href={enter(w.id, library?.sessions)}>
                 {mine
                   ? "이어서 대화하기"
                   : "지금 " + name.split(" ")[0] + " 만나기"}

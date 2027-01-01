@@ -1,3 +1,4 @@
+import { logoNames } from "./logo";
 import { toneNames } from "./tone";
 import { validMinds } from "./minds";
 import { plot } from "./plot";
@@ -73,6 +74,13 @@ export const draft = z
       .default([])
       .transform((tags) => [...new Set(tags)]),
     cover: asset.optional(),
+    logo: asset.optional(),
+    lettering: z
+      .strictObject({
+        style: z.enum(logoNames),
+        accent: field(80).optional(),
+      })
+      .optional(),
     exclusive: z.boolean().optional(),
     tone: z.enum(toneNames).optional(),
     plot: plot.optional(),
@@ -300,6 +308,7 @@ export function places(d: Draft) {
 export function pictures(d: Draft) {
   const open = [
     d.cover,
+    d.logo,
     ...(d.media?.items ?? []).filter((m) => m.public).map((m) => m.assetId),
     ...d.cast.map((c) => c.visuals?.portrait),
     ...openings(d).flatMap((s) =>

@@ -6,7 +6,7 @@ import { Flip, useFlip } from "../flip";
 import { Cover, light, PlateLink } from "../mood";
 import { Dialog, Icon, Pic } from "../studio/ui";
 import { Image, Still } from "../talk";
-import { writer, type Work } from "./cards";
+import type { Work } from "./cards";
 import { useReader } from "./frame";
 import { Comments, Report, Round, useActions, type Intro } from "./parts";
 
@@ -114,8 +114,8 @@ export function Leaves({
           framed
           tone={tone}
           image={work.cover}
-          over={work.genre}
           title={work.title}
+          work={work}
           text={work.intro}
         >
           <div className="h-[calc(var(--dock)+60px)]" />
@@ -200,10 +200,6 @@ export function Leaves({
                 처음부터 다시 시작
               </Link>
             )}
-            <Link href={"/authors/" + work.author} className={row}>
-              <Icon name="user" size={20} />
-              {writer(work)}
-            </Link>
             <button
               type="button"
               className={row}
