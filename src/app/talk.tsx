@@ -1236,8 +1236,8 @@ export function Book(p: Common) {
         <div className="mt-2 flex justify-end">
           <button
             type="button"
-            aria-label={story ? "무대로 보기" : "스토리로 보기"}
-            title={story ? "무대로 보기" : "스토리로 보기"}
+            aria-label={story ? "씬으로 보기" : "스토리로 보기"}
+            title={story ? "씬으로 보기" : "스토리로 보기"}
             onClick={() => {
               // The lines move to other places, so nothing slides up to them.
               stood.current = null;

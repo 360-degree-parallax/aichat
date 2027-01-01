@@ -374,10 +374,10 @@ textarea {
   transition: opacity 0.45s;
 }
 .mood-stage {
-  height: 54%;
+  height: 66%;
 }
 .mood-stage[data-small="true"] {
-  height: 44%;
+  height: 50%;
 }
 @media (max-height: 720px) {
   .mood-stage[data-small="true"] {
@@ -409,7 +409,7 @@ textarea {
   }
 }
 .mood-cut {
-  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+  mask-image: linear-gradient(to bottom, #000 78%, transparent);
 }
 /* Everyone but the speaker stands in shade. */
 .mood-person {
