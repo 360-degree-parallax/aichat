@@ -187,3 +187,8 @@ available은 balance에서 held를 제외한 값이다. 비용 집계의 known_n
 - PATCH /api/account에 kind=hideWork 또는 showWork와 작품 id를 보내면 204다. GET /api/account의 hiddenWorks는 차단한 작품 ID 목록이다. 작품 차단과 block은 별개다. 기존 방의 기록은 보존하고 새 답변 생성을 제한한다.
 - POST /api/social에서 kind=report, workId, reason 및 선택적 feedbackId를 받는다. 동일 판본에 진행 중인 같은 신고는 중복 생성하지 않는다. 계정당 최근 24시간 20건을 초과하면 429다.
 - GET /api/admin은 reports와 suspensions를 반환한다. PATCH의 기존 dismiss, remove 외에 `{"id":"신고 UUID","decision":"suspend","days":7,"reason":"제재 사유"}`와 `{"id":"정지 UUID","decision":"lift","reason":"해제 사유"}`를 지원한다. 기간은 1·7·30일이다. 대상 변경·이미 처리된 신고·이미 해제된 정지는 409다.
+
+## 23차 결제 검토
+
+- DELETE /api/account는 잔액이 없어도 검토 중인 주문이 있으면 409를 반환한다. 검토 해제 후 다시 요청한다.
+- GET /api/admin/operations의 cash.recoveryOnline은 결제 워커의 최근 신호 여부, cash.recoveryDue는 처리 기한이 된 주문 수다. 검토 또는 미확정 거래로 마감이 보류되면 해당 기간 확정 마진은 null이다. 화면에서 0원으로 변환하지 않는다.

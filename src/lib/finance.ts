@@ -11,7 +11,7 @@ export async function finance(tx: Tx, dates?: { from: string; to: string }) {
  select ${start}+i as day from generate_series(0,${end}-${start}) i
  ), totals as (
  select d.day,coalesce(c.gross,0) gross,coalesce(c.refunds,0) refunds,coalesce(c.vat,0) vat,
- f.fee,f.ai,f.day is not null and d.day<${today} and f.gross=coalesce(c.gross,0)
+ f.fee,f.ai,not cash_blocked(d.day) and f.day is not null and d.day<${today} and f.gross=coalesce(c.gross,0)
  and f.refunds=coalesce(c.refunds,0) and f.vat=coalesce(c.vat,0) as closed
  from days d left join cash_daily c using(day) left join finance_closings f using(day))
  select sum(gross) gross,sum(refunds) refunds,sum(vat) vat,sum(gross-refunds) net,

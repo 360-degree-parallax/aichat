@@ -53,6 +53,8 @@ type Access = {
 type Report = {
   cash: {
     reviews: number;
+    recoveryDue: number;
+    recoveryOnline: boolean;
     mode: string | null;
     gross: number;
     refunds: number;
@@ -317,16 +319,23 @@ function Monitor({
                       : "비활성"}{" "}
                   · 실결제만 집계 · 순부가세 {fmt(data.cash.vat)}원
                 </p>
+                {data.cash.mode && (
+                  <p>
+                    결제 복구 워커 ·{" "}
+                    {data.cash.recoveryOnline ? "응답 중" : "최근 신호 없음"} ·
+                    처리 대기 {data.cash.recoveryDue}건
+                  </p>
+                )}
                 {data.cash.reviews > 0 && (
                   <p role="alert">
-                    외부 취소 검토 {data.cash.reviews}건 · 원장 대조 전까지
-                    매출이 다를 수 있습니다.
+                    결제 검토 {data.cash.reviews}건 · 원장 대조 전까지 매출이
+                    다를 수 있습니다.
                   </p>
                 )}
                 {data.cash.margin === null ? (
                   <p>
-                    미마감 또는 대조 불일치 {data.cash.pending}일 · 마감된
-                    날짜만 선택하면 확정 마진을 볼 수 있습니다.
+                    결제 확인 중·미마감·대조 불일치 {data.cash.pending}일 ·
+                    마감된 날짜만 선택하면 확정 마진을 볼 수 있습니다.
                   </p>
                 ) : (
                   <p>

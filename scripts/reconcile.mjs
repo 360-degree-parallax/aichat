@@ -13,30 +13,45 @@ registerHooks({
 });
 import { sql } from "drizzle-orm";
 const { database } = await import("../src/lib/history.ts");
-const { mode, pay } = await import("../src/lib/payments.ts");
+const { mode, recoverOne } = await import("../src/lib/payments.ts");
+import { setTimeout as sleep } from "node:timers/promises";
 if (!mode()) throw Error("Payment mode is disabled");
-const db = database();
+const db = database(),
+  watch = process.argv.includes("--watch");
+let stop = false,
+  processed = 0,
+  lastPulse = 0;
+for (const sig of ["SIGTERM", "SIGINT"])
+  process.on(sig, () => {
+    stop = true;
+  });
 try {
-  const jobs = await db.execute(
-    sql`select id,owner_id,state,payment_key,amount from payment_orders where mode=${mode()} and state in ('confirming','refunding') order by created_at limit 100`,
-  );
-  for (const j of jobs) {
+  while (!stop && (watch || processed < 100)) {
     try {
-      const r = await pay(
-        j.owner_id,
-        j.state === "confirming"
-          ? {
-              action: "confirm",
-              orderId: j.id,
-              paymentKey: j.payment_key,
-              amount: j.amount,
-            }
-          : { action: "refund", orderId: j.id },
-      );
-      if (!r.ok) throw Error();
+      if (watch && Date.now() - lastPulse > 15000) {
+        await db.execute(
+          sql`insert into worker_pulse(mode,seen) values(${"payments:" + mode()},now()) on conflict(mode) do update set seen=excluded.seen`,
+        );
+        lastPulse = Date.now();
+      }
+      const state = await recoverOne();
+      if (state === "idle") {
+        if (!watch) break;
+        await sleep(5000);
+        continue;
+      }
+      processed++;
+      if (state === "review" || state === "deferred") {
+        console.error("payment recovery", state);
+        if (!watch) process.exitCode = 1;
+      } else console.log("payment recovery", state);
     } catch {
-      console.error("Review order", j.id);
-      process.exitCode = 1;
+      console.error("payment recovery database error");
+      if (!watch) {
+        process.exitCode = 1;
+        break;
+      }
+      await sleep(10000);
     }
   }
 } finally {

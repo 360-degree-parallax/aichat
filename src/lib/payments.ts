@@ -29,6 +29,7 @@ type Order = {
   payment_key: string | null;
   mode: string;
   review_at: string | null;
+  review_reason: string | null;
 };
 const result = (o: Order) =>
   Response.json({
@@ -74,10 +75,11 @@ async function reserve(tx: Tx, user: string, input: Input, env: string) {
     if (o.state === "failed") return result(o);
     if (o.state !== "created") return reject(409);
     await tx.execute(
-      sql`update payment_orders set state='failed' where id=${o.id}`,
+      sql`update payment_orders set state='failed',review_at=null where id=${o.id}`,
     );
     return result({ ...o, state: "failed" });
   }
+  if (o.review_at) return reject(409);
   if (input.action === "confirm") {
     if (
       o.amount !== input.amount ||
@@ -95,7 +97,6 @@ async function reserve(tx: Tx, user: string, input: Input, env: string) {
   } else {
     if (o.state === "refunded") return result(o);
     if (o.state === "paid") {
-      if (o.review_at) return reject(409);
       const w = await wallet(tx, user, true);
       if (o.remaining !== o.amount || w.available < o.amount)
         return reject(409);
@@ -181,6 +182,17 @@ export async function pay(user: string, input: Input) {
   const db = database();
   const o = await db.transaction((tx) => reserve(tx, user, input, env));
   if (o instanceof Response) return o;
+  // Repeated browser submissions only reconcile. The worker owns retries.
+  if (o.state === "confirming" || o.state === "refunding") {
+    const checked = await syncPayment(o.id, o.payment_key!);
+    if (!checked.ok) return reject(502);
+    const [fresh] = await db.execute<Order>(
+      sql`select * from payment_orders where id=${o.id} and owner_id=${user}`,
+    );
+    if (!fresh || fresh.review_at) return reject(409);
+    if (fresh.state === o.state) return reject(502);
+    return result(fresh);
+  }
   const refund = input.action === "refund";
   return applyReceipt(user, o, refund, await toss(o, refund));
 }
@@ -215,8 +227,16 @@ async function applyReceipt(
     const [current] = await tx.execute<Order>(
       sql`select * from payment_orders where id=${o.id} and owner_id=${user} for update`,
     );
-    if (!current) return reject(404);
-    if (current.review_at && !refund) return reject(409);
+    if (!current) {
+      // The account may have been detached while the provider lookup was in flight.
+      if (refund)
+        await tx.execute(
+          sql`update payment_orders set review_at=coalesce(review_at,now()),review_reason='detached_cancel' where id=${o.id} and state='paid' and owner_id is null`,
+        );
+      return reject(404);
+    }
+    if (current.review_at && current.review_reason !== "retry_limit")
+      return reject(409);
     // A full cancellation can originate in the merchant dashboard without a local hold.
     const external = refund && current.state === "paid";
     if (external) {
@@ -226,7 +246,7 @@ async function applyReceipt(
         w.available < current.amount
       ) {
         await tx.execute(
-          sql`update payment_orders set review_at=coalesce(review_at,now()) where id=${o.id}`,
+          sql`update payment_orders set review_at=coalesce(review_at,now()),review_reason='provider_review' where id=${o.id}`,
         );
         return reject(409);
       }
@@ -235,7 +255,7 @@ async function applyReceipt(
       return result(current);
     if (!p) {
       await tx.execute(
-        sql`update payment_orders set state='failed' where id=${o.id}`,
+        sql`update payment_orders set state='failed',review_at=null where id=${o.id}`,
       );
       return reject(422);
     }
@@ -251,7 +271,7 @@ async function applyReceipt(
     const [updated] = await tx.execute<Order>(
       refund
         ? sql`update payment_orders set state='refunded',review_at=null,remaining=0,refunded_at=${cancel!.canceledAt} where id=${o.id} returning *`
-        : sql`update payment_orders set state='paid',remaining=amount,approved_at=${p.approvedAt},vat=${p.vat} where id=${o.id} returning *`,
+        : sql`update payment_orders set state='paid',review_at=null,remaining=amount,approved_at=${p.approvedAt},vat=${p.vat} where id=${o.id} returning *`,
     );
     return result(updated);
   });
@@ -259,11 +279,14 @@ async function applyReceipt(
 
 // Webhooks are hints only. Never issue confirm or cancel from an inbound event.
 export async function syncPayment(orderId: string, paymentKey: string) {
+  return lookup(orderId, paymentKey);
+}
+async function lookup(orderId: string, paymentKey: string, lease?: string) {
   const env = mode();
   if (!env) return reject(503);
   const db = database();
-  const [o] = await db.execute<Order & { owner_id: string }>(
-    sql`select * from payment_orders where id=${orderId} and payment_key=${paymentKey} and mode=${env} and owner_id is not null and state in ('confirming','paid','refunding')`,
+  const [o] = await db.execute<Order & { owner_id: string | null }>(
+    sql`select * from payment_orders where id=${orderId} and payment_key=${paymentKey} and mode=${env} and state in ('confirming','paid','refunding')`,
   );
   if (!o) return reject(204);
   const response = await fetch(
@@ -289,6 +312,13 @@ export async function syncPayment(orderId: string, paymentKey: string) {
     raw.currency !== "KRW"
   )
     return reject(502);
+  if (!o.owner_id) {
+    if (["CANCELED", "PARTIAL_CANCELED"].includes(raw.status))
+      await db.execute(
+        sql`update payment_orders set review_at=coalesce(review_at,now()),review_reason='detached_cancel' where id=${o.id} and state='paid'`,
+      );
+    return reject(204);
+  }
   if (["ABORTED", "EXPIRED"].includes(raw.status) && o.state === "confirming") {
     await applyReceipt(o.owner_id, o, false, null);
     return reject(204);
@@ -301,9 +331,24 @@ export async function syncPayment(orderId: string, paymentKey: string) {
         raw.cancels[0]?.cancelAmount !== o.amount))
   ) {
     await db.execute(
-      sql`update payment_orders set review_at=coalesce(review_at,now()) where id=${o.id} and state<>'refunded'`,
+      sql`update payment_orders set review_at=coalesce(review_at,now()),review_reason='provider_review' where id=${o.id} and state<>'refunded'`,
     );
     return reject(204);
+  }
+  if (
+    lease &&
+    ((o.state === "confirming" &&
+      ["READY", "IN_PROGRESS"].includes(raw.status)) ||
+      (o.state === "refunding" &&
+        raw.status === "DONE" &&
+        raw.balanceAmount === o.amount))
+  ) {
+    const [valid] = await db.execute(
+      sql`select 1 from payment_orders where id=${o.id} and recovery_lease=${lease} and recovery_due>now() and state=${o.state} and review_at is null`,
+    );
+    if (!valid) return reject(409);
+    const refund = o.state === "refunding";
+    return applyReceipt(o.owner_id, o, refund, await toss(o, refund));
   }
   if (raw.status !== "CANCELED" && raw.status !== "DONE") return reject(204);
   const r = await applyReceipt(
@@ -313,4 +358,50 @@ export async function syncPayment(orderId: string, paymentKey: string) {
     receipt.parse(raw),
   );
   return reject(r.ok || r.status === 409 ? 204 : 502);
+}
+
+// The due time doubles as the lease expiry, including after process death.
+export async function recoverOne(owner?: string) {
+  const env = mode();
+  if (!env) throw Error("Payment mode is disabled");
+  const db = database(),
+    lease = crypto.randomUUID();
+  const [job] = await db.execute<{
+    id: string;
+    payment_key: string;
+    review_at: string | null;
+    recovery_attempts: number;
+  }>(sql`
+ with due as (
+ select id from payment_orders where mode=${env} and state in ('confirming','refunding')
+ and review_at is null and recovery_due<=now()
+ ${owner ? sql`and owner_id=${owner}` : sql``}
+ order by recovery_due,id limit 1 for update skip locked
+ )
+ update payment_orders p set
+ review_at=case when recovery_attempts>=5 then now() end,
+ review_reason=case when recovery_attempts>=5 then 'retry_limit' end,
+ recovery_due=now()+interval '2 minutes', recovery_lease=${lease},
+ recovery_attempts=least(5,recovery_attempts+1)
+ from due where p.id=due.id returning p.id,p.payment_key,p.recovery_attempts,p.review_at`);
+  if (!job) return "idle";
+  if (job.review_at) return "review";
+  try {
+    await lookup(job.id, job.payment_key, lease);
+  } catch {
+    /* Only store fixed categories. */
+  }
+  const delay = [60, 300, 900, 3600, 3600][job.recovery_attempts - 1];
+  const [next] =
+    await db.execute(sql`update payment_orders set recovery_lease=null,
+ recovery_due=now()+make_interval(secs=>${delay}),
+ review_at=case when recovery_attempts>=5 then now() end,
+ review_reason=case when recovery_attempts>=5 then 'retry_limit' end
+ where id=${job.id} and recovery_lease=${lease} and state in ('confirming','refunding') and review_at is null
+ returning id`);
+  if (next) return job.recovery_attempts >= 5 ? "review" : "deferred";
+  const [current] = await db.execute(
+    sql`select review_at from payment_orders where id=${job.id}`,
+  );
+  return current?.review_at ? "review" : "settled";
 }

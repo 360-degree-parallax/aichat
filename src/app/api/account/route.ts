@@ -165,7 +165,7 @@ export async function DELETE(req: Request) {
   if (
     (
       await database().execute(
-        sql`select 1 from payment_orders where owner_id=${user} and (remaining>0 or state in ('confirming','refunding')) limit 1`,
+        sql`select 1 from payment_orders where owner_id=${user} and (review_at is not null or remaining>0 or state in ('confirming','refunding')) limit 1`,
       )
     ).length
   )

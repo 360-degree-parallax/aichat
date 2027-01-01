@@ -102,7 +102,10 @@ async function operations(req: Request) {
       sql`select count(*) filter(where status='pending') pending,coalesce(sum(credits) filter(where status='pending'),0) held,coalesce(sum(credits) filter(where status in ('aborted','failed')),0) released from generation_logs where ${period}`,
     );
     const [reviews] = await tx.execute(
-      sql`select count(*)::int n from payment_orders where review_at is not null and mode=${mode()}`,
+      sql`select count(*) filter(where review_at is not null)::int n,
+ count(*) filter(where recovery_due<=now() and review_at is null)::int due,
+ coalesce((select seen>now()-interval '90 seconds' from worker_pulse where mode=${"payments:" + mode()}),false) online
+ from payment_orders where mode=${mode() ?? "live"} and (review_at is not null or state in ('confirming','refunding'))`,
     );
     return Response.json(
       {
@@ -118,6 +121,8 @@ async function operations(req: Request) {
           ...(await finance(tx, dates.success ? dates.data : undefined)),
           mode: mode(),
           reviews: reviews.n,
+          recoveryDue: reviews.due,
+          recoveryOnline: reviews.online,
         },
         traffic,
         daily,

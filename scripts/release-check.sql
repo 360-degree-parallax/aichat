@@ -61,4 +61,9 @@ select
 
 select count(*) filter(where not relrowsecurity) tables_without_rls
 from pg_class where relnamespace='public'::regnamespace and relkind in ('r','p');
+select count(*) filter(where recovery_due<=now()) recovery_due,
+ count(*) filter(where review_at is null and recovery_due is null) unscheduled,
+ count(*) filter(where review_reason='retry_limit') retry_exhausted
+ from payment_orders where state in ('confirming','refunding');
+select count(*) as blocked_closings from finance_closings where cash_blocked(day);
 rollback;

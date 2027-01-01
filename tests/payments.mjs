@@ -186,6 +186,94 @@ test("payment retries, holds, paid consumption and confirmed cash margin", async
     await db`select review_at from payment_orders where id=${other.orderId}`;
   assert.ok(review.review_at);
   assert.deepEqual(await balance(), [5990, 0]);
+  const { recoverOne } = await import("../src/lib/payments.ts");
+  const recover = () => recoverOne(user);
+  const old =
+    await db`insert into payment_orders(owner_id,request_id,amount,mode,state,payment_key)
+ select ${user},gen_random_uuid(),5000,'test','confirming',gen_random_uuid()::text from generate_series(1,101) returning id`;
+  await db`update payment_orders set recovery_due=now()-interval '1 day',recovery_attempts=4 where owner_id=${user} and state='confirming'`;
+  const [newest] =
+    await db`insert into payment_orders(owner_id,request_id,amount,mode,state,payment_key) values(${user},gen_random_uuid(),5000,'test','confirming',gen_random_uuid()::text) returning id,payment_key`;
+  await db`update payment_orders set recovery_due=now() where id=${newest.id}`;
+  let lookups = 0,
+    posts = 0;
+  global.fetch = async (url, opts) => {
+    if (!opts.body) {
+      lookups++;
+      if (!url.endsWith(newest.payment_key)) throw Error("offline");
+    } else {
+      posts++;
+      assert.equal(opts.headers["Idempotency-Key"], "confirm-" + newest.id);
+    }
+    return Response.json({
+      orderId: newest.id,
+      paymentKey: newest.payment_key,
+      totalAmount: 5000,
+      balanceAmount: 5000,
+      currency: "KRW",
+      status: opts.body ? "DONE" : "IN_PROGRESS",
+      approvedAt: "2025-03-01T01:00:00+09:00",
+      vat: 455,
+    });
+  };
+  for (const job of old) assert.equal(await recover(), "review", job.id);
+  assert.deepEqual((await Promise.all([recover(), recover()])).sort(), [
+    "idle",
+    "settled",
+  ]);
+  assert.equal(lookups, 102);
+  assert.equal(posts, 1);
+  assert.deepEqual(await balance(), [10990, 0]);
+  const [evidence] =
+    await db`select count(*)::int n from payment_evidence where order_id=${newest.id}`;
+  assert.equal(evidence.n, 2);
+  // Refund response lost. Only retry the POST after an authenticated DONE lookup.
+  global.fetch = async () => {
+    throw Error("offline");
+  };
+  await assert.rejects(pay(user, { action: "refund", orderId: newest.id }));
+  assert.deepEqual(await balance(), [10990, 5000]);
+  await db`update payment_orders set recovery_due=now() where id=${newest.id}`;
+  const calls = [];
+  global.fetch = async (url, opts) => {
+    calls.push(opts.body ? "cancel" : "lookup");
+    if (opts.body)
+      assert.equal(opts.headers["Idempotency-Key"], "refund-" + newest.id);
+    return Response.json({
+      orderId: newest.id,
+      paymentKey: newest.payment_key,
+      totalAmount: 5000,
+      balanceAmount: opts.body ? 0 : 5000,
+      vat: 455,
+      currency: "KRW",
+      status: opts.body ? "CANCELED" : "DONE",
+      approvedAt: "2025-03-01T01:00:00+09:00",
+      cancels: opts.body
+        ? [
+            {
+              cancelAmount: 5000,
+              canceledAt: "2025-03-02T00:00:00+09:00",
+              cancelStatus: "DONE",
+            },
+          ]
+        : null,
+    });
+  };
+  assert.equal(await recover(), "settled");
+  assert.deepEqual(calls, ["lookup", "cancel"]);
+  assert.deepEqual(await balance(), [5990, 0]);
+  global.fetch = async () => {
+    throw Error("offline");
+  };
+  const [pending] =
+    await db`insert into payment_orders(owner_id,request_id,amount,mode,state,payment_key) values(${user},gen_random_uuid(),5000,'test','confirming',gen_random_uuid()::text) returning id,payment_key`;
+  await db`update payment_orders set recovery_due=now(),recovery_lease=gen_random_uuid() where id=${pending.id}`;
+  assert.equal(await recover(), "deferred");
+  assert.equal(await recover(), "idle");
+  const [delayed] =
+    await db`select recovery_attempts,recovery_due>now() as delayed from payment_orders where id=${pending.id}`;
+  assert.equal(delayed.recovery_attempts, 1);
+  assert.ok(delayed.delayed);
   const period = { from: "2025-03-01", to: "2025-03-01" };
   const rollback = Error("rollback");
   await assert.rejects(
@@ -205,6 +293,54 @@ test("payment retries, holds, paid consumption and confirmed cash margin", async
         Number((await finance(tx, { ...period, to: "2025-03-02" })).net),
         0,
       );
+      await tx.execute(
+        sql`update payment_orders set review_at=now() where id=${orderId}`,
+      );
+      const held = await finance(tx, period);
+      assert.equal(held.margin, null);
+      assert.equal(held.pending, 1);
+      await assert.rejects(
+        tx.transaction((t) =>
+          t.execute(
+            sql`update finance_closings set fee=300 where day='2025-03-01'`,
+          ),
+        ),
+        (e) => e.cause?.code === "23514",
+      );
+      await tx.execute(
+        sql`update payment_orders set review_at=null where id=${orderId}`,
+      );
+      await tx.execute(
+        sql`select set_config('lucid.operator','finance-test',true)`,
+      );
+      await tx.execute(
+        sql`update finance_closings set fee=200 where day='2025-03-01'`,
+      );
+      const [changed] = await tx.execute(
+        sql`select previous,replacement,operator_name from closing_history where day='2025-03-01' order by seq desc limit 1`,
+      );
+      assert.equal(changed.previous.fee, 150);
+      assert.equal(changed.replacement.fee, 200);
+      assert.equal(changed.operator_name, "finance-test");
+      await tx.execute(
+        sql`update payment_orders set remaining=0,review_at=now() where id=${other.orderId}`,
+      );
+      await assert.rejects(
+        tx.transaction((t) =>
+          t.execute(
+            sql`update payment_orders set owner_id=null where id=${other.orderId}`,
+          ),
+        ),
+        (e) => e.cause?.code === "23514",
+      );
+      await tx.execute(
+        sql`update payment_orders set owner_id=null where id=${orderId}`,
+      );
+      const [detached] = await tx.execute(
+        sql`select detached,amount from payment_evidence where order_id=${orderId} order by seq desc limit 1`,
+      );
+      assert.ok(detached.detached);
+      assert.equal(detached.amount, 5000);
       throw rollback;
     }),
     (e) => e === rollback,

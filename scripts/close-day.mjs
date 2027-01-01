@@ -19,6 +19,15 @@ const rows = z
 const db = postgres(process.env.DATABASE_URL, { max: 1, prepare: false });
 try {
   await db.begin(async (tx) => {
+    const operator = z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .parse(process.env.FINANCE_OPERATOR);
+    await tx`set local lock_timeout='5s'`;
+    await tx`lock table payment_orders in share mode`;
+    await tx`select set_config('lucid.operator',${operator},true)`;
     for (const r of rows) {
       const posted =
         await tx`insert into finance_closings(day,gross,refunds,vat,fee,ai,reference)
