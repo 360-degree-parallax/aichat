@@ -175,7 +175,6 @@ test("live access, trial upgrade, budget holds and emergency pause", async (t) =
     AI_MONTHLY_KRW: "500000",
     AI_USER_RPM: "10",
     AI_IP_RPM: "20",
-    OPUS_MIN_HOURS: "24",
     AI_USD_KRW: "1400",
     MODEL_RATES_USD: JSON.stringify({
       [model]: { input: 0.1, output: 0.5, read: 0.01, write: 0.125 },
@@ -191,27 +190,31 @@ test("live access, trial upgrade, budget holds and emergency pause", async (t) =
   assert.equal(network(req).length, 64);
   await assert.rejects(
     drizzle(db).transaction(async (tx) => {
-      const ip = crypto.randomUUID(),
-        now = new Date().toISOString();
-      assert.equal((await wallet(tx, user, false)).available, 33);
+      const ip = crypto.randomUUID();
+      assert.equal((await wallet(tx, user, false)).available, 120);
       assert.equal(
-        (await gate(tx, user, ip, "claude-sonnet-5-5", false, now)).status,
+        (await gate(tx, user, ip, "claude-sonnet-5-5", false)).status,
         403,
       );
       assert.equal(
-        (await gate(tx, user, ip, "claude-opus-5-5", true, now)).status,
+        (await gate(tx, user, ip, "claude-opus-5-5", false)).status,
         403,
+      );
+      // A verified account may use every model from its first minute.
+      assert.equal(
+        await gate(tx, user, crypto.randomUUID(), "claude-opus-5-5", true),
+        undefined,
       );
       for (let i = 0; i < 3; i++)
-        assert.equal(await gate(tx, user, ip, model, false, now), undefined);
-      assert.equal((await gate(tx, user, ip, model, false, now)).status, 429);
+        assert.equal(await gate(tx, user, ip, model, false), undefined);
+      assert.equal((await gate(tx, user, ip, model, false)).status, 429);
       for (let i = 0; i < 2; i++)
-        assert.equal((await wallet(tx, user, true)).available, 1033);
+        assert.equal((await wallet(tx, user, true)).available, 1120);
       process.env.AI_USER_RPM = "3";
-      assert.equal((await gate(tx, user, ip, model, true, now)).status, 429);
+      assert.equal((await gate(tx, user, ip, model, true)).status, 429);
       process.env.AI_USER_RPM = "10";
       process.env.AI_IP_RPM = "3";
-      assert.equal((await gate(tx, user, ip, model, true, now)).status, 429);
+      assert.equal((await gate(tx, user, ip, model, true)).status, 429);
       const id = crypto.randomUUID();
       const endpoint = crypto.randomUUID();
       await tx.execute(

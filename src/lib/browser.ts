@@ -128,7 +128,6 @@ const reasons: Record<string, string> = {
   blocked: "지금은 할 수 없는 행동이에요. 크레딧은 쓰지 않았어요.",
   cooldown: "잠시 뒤에 다시 시도해 주세요.",
   guest_haiku_only: "게스트는 Haiku만 쓸 수 있어요.",
-  opus_wait: "Opus는 가입하고 하루 뒤부터 쓸 수 있어요.",
   trial_limit: "게스트 체험 3회를 모두 썼어요. 로그인하면 이어서 할 수 있어요.",
   daily_rate: "오늘 쓸 수 있는 횟수를 모두 썼어요.",
   suspended: "이용이 제한된 계정이에요. 마이의 이용 안내에서 확인해 주세요.",
