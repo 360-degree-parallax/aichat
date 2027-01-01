@@ -14,7 +14,8 @@ export type Screen =
   | "events"
   | "plan"
   | "lorebook"
-  | "stats";
+  | "stats"
+  | "realms";
 export type Notice = {
   blocking: boolean;
   title: string;

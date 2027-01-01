@@ -2,7 +2,6 @@
 import { useState, type ReactNode } from "react";
 import { call, explain } from "../../lib/browser";
 import type { Frame } from "../../lib/script";
-import { usePages } from "../flip";
 import { ago, useLoad } from "../session";
 import { Dialog, Icon, useToast, type Shape } from "../studio/ui";
 import type { Work } from "./cards";
@@ -110,12 +109,9 @@ const Title = ({ text, note }: { text: string; note: ReactNode }) => (
 export function Comments({
   work,
   put,
-  paged,
 }: {
   work: Work;
   put: (w: Partial<Work>) => void;
-  // Turn through the comments instead of growing the page.
-  paged?: boolean;
 }) {
   const toast = useToast();
   const [sort, setSort] = useState("new");
@@ -128,8 +124,7 @@ export function Comments({
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<string | null>(null);
   const posts = [...(first.data?.feedback ?? []), ...more];
-  const pages = usePages(posts, 3);
-  const shown = paged ? pages.shown : all ? posts : posts.slice(0, 3);
+  const shown = all ? posts : posts.slice(0, 3);
   const run = async (job: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -141,11 +136,11 @@ export function Comments({
     }
   };
   return (
-    <section className={paged ? "" : "rounded-2xl bg-[#F8F8FA] px-5 pb-3 pt-5"}>
+    <section className="mood-glass rounded-[20px] px-5 pb-3 pt-5">
       <Title
         text={"댓글 " + work.comments}
         note={
-          !paged && !all && posts.length > 3 ? (
+          !all && posts.length > 3 ? (
             <button type="button" onClick={() => setAll(true)}>
               더보기
             </button>
@@ -234,7 +229,6 @@ export function Comments({
               }
               onClick={() => {
                 setSort(v);
-                pages.first();
                 setMore([]);
               }}
             >
@@ -299,44 +293,36 @@ export function Comments({
                   </button>
                 </span>
               </div>
-              <p
-                className={
-                  "whitespace-pre-wrap leading-[1.55] text-[#3F3F46] " +
-                  (paged ? "max-h-24 overflow-y-auto" : "")
-                }
-              >
+              <p className="whitespace-pre-wrap leading-[1.55] text-[#3F3F46]">
                 {p.body}
               </p>
             </li>
           ))}
         </ul>
       )}
-      {paged && pages.controls}
-      {(all || (paged && !pages.more)) &&
-        posts.length > 0 &&
-        posts.length % 30 === 0 && (
-          <button
-            type="button"
-            disabled={busy}
-            className="h-11 w-full text-[13px] text-[#71717A]"
-            onClick={() =>
-              void run(async () => {
-                const next = await call<{ feedback: Post[] }>(
-                  path + "&offset=" + posts.length,
-                );
-                setMore((m) => [
-                  ...m,
-                  ...next.feedback.filter(
-                    (p) => !posts.some((x) => x.id === p.id),
-                  ),
-                ]);
-                if (!next.feedback.length) toast("모두 봤어요.");
-              })
-            }
-          >
-            댓글 더 보기
-          </button>
-        )}
+      {all && posts.length > 0 && posts.length % 30 === 0 && (
+        <button
+          type="button"
+          disabled={busy}
+          className="h-11 w-full text-[13px] text-[#71717A]"
+          onClick={() =>
+            void run(async () => {
+              const next = await call<{ feedback: Post[] }>(
+                path + "&offset=" + posts.length,
+              );
+              setMore((m) => [
+                ...m,
+                ...next.feedback.filter(
+                  (p) => !posts.some((x) => x.id === p.id),
+                ),
+              ]);
+              if (!next.feedback.length) toast("모두 봤어요.");
+            })
+          }
+        >
+          댓글 더 보기
+        </button>
+      )}
       {report && (
         <Report
           workId={work.id}

@@ -130,7 +130,7 @@ export function Lettering({
   );
 }
 const plate =
-  "mood-plate flex min-h-[64px] w-full items-center justify-center px-8 py-3 text-center text-[21px] leading-[1.25] text-white disabled:opacity-50";
+  "mood-plate flex min-h-[56px] w-full items-center justify-center px-6 py-3 text-center text-[17px] font-extrabold leading-[1.3] tracking-[-.2px] text-white disabled:opacity-50";
 export const Plate = (p: ButtonHTMLAttributes<HTMLButtonElement>) => (
   <button {...p} className={plate}>
     <span>{p.children}</span>

@@ -174,8 +174,8 @@ export function Talk({ id }: { id: string }) {
     onChoice: (i: number) =>
       void talk.send(turns ? { choice: i } : { text: chat.reader.choices[i] }),
     onStop: () => talk.abort.current?.abort(),
-    onExit: () => router.push("/library?work=" + opening.workId),
-    exitLabel: "보관함으로",
+    onExit: () => router.push("/talks"),
+    exitLabel: "스토리로",
     empty: "",
     finish:
       chat.progress?.ended && !busy ? (

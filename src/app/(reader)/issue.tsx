@@ -4,14 +4,15 @@ import { toneOf } from "../../lib/tone";
 import { Flip, Step, useFlip } from "../flip";
 import { Cover, PlateLink } from "../mood";
 import type { Work } from "./cards";
-import { enter, useReader } from "./frame";
+import { useReader } from "./frame";
+import { Updates } from "./updates";
 
 // A small catalog: one person fills the screen, and a swipe brings the next.
 export function Issue({ works }: { works: Work[] }) {
   const flip = useFlip();
   const { library } = useReader();
   return (
-    <div className="relative -mb-24 h-(--tall) min-h-[480px] overflow-hidden bg-[#0A080E] text-white">
+    <div className="relative -mb-24 h-(--tall) [--lead:104px] min-h-[480px] overflow-hidden bg-[#0A080E] text-white">
       <Flip
         flip={flip}
         label="지금 만날 수 있는 사람"
@@ -31,14 +32,12 @@ export function Issue({ works }: { works: Work[] }) {
               title={w.title}
               work={w}
               text={spoken ? "“" + spoken + "”" : w.intro || w.lead.line}
-              href={enter(w.id, library?.sessions)}
+              href={"/works/" + w.id}
             >
-              <PlateLink href={enter(w.id, library?.sessions)}>
-                {mine
-                  ? "이어서 대화하기"
-                  : w.posters?.length
-                    ? "이야기 시작하기"
-                    : "지금 " + name.split(" ")[0] + " 만나기"}
+              <PlateLink href={"/works/" + w.id}>
+                {mine || w.posters?.length
+                  ? "이야기 보러 가기"
+                  : "지금 " + name.split(" ")[0] + " 만나기"}
               </PlateLink>
             </Cover>
           );
@@ -50,6 +49,7 @@ export function Issue({ works }: { works: Work[] }) {
         </h1>
         <Step flip={flip} count={works.length} />
       </div>
+      <Updates className="absolute inset-x-4 top-14" />
     </div>
   );
 }

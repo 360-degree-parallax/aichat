@@ -1,9 +1,5 @@
-import { Shelf } from "./library";
-export default async function Page({
-  searchParams,
-}: {
-  searchParams: Promise<{ work?: string | string[] }>;
-}) {
-  const { work } = await searchParams;
-  return <Shelf wanted={typeof work === "string" ? work : undefined} />;
+import { redirect } from "next/navigation";
+// The library became part of the talks. Old links still arrive.
+export default function Page() {
+  redirect("/talks");
 }

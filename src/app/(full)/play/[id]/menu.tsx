@@ -1,6 +1,9 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { opensAt } from "../../../../lib/realm";
+import { Drop } from "../../../drop";
 import { useLoad } from "../../../session";
 import { Icon, type Shape } from "../../../studio/ui";
 import { Image, show, type Chat, type Meter } from "../../../talk";
@@ -71,6 +74,8 @@ export function Menu({
 }) {
   const box = useRef<HTMLElement>(null);
   useEffect(() => box.current?.focus(), []);
+  const router = useRouter();
+  const [drop, setDrop] = useState(false);
   const wallet = useLoad<{ available: number }>("wallet").data;
   const { opening } = chat.room;
   const turns = chat.reader.turns.length;
@@ -99,6 +104,12 @@ export function Menu({
         </header>
         <Row icon="user" text="수첩" href={"/book/" + id} />
         <Row icon="flag" text="소식" href={"/news/" + id} />
+        <Row
+          icon="planet"
+          text="월드"
+          side={turns < opensAt ? turns + " / " + opensAt + "턴" : "열림"}
+          href={"/world/" + id}
+        />
         <Row
           icon="image"
           text="미디어"
@@ -143,6 +154,12 @@ export function Menu({
           onClick={onBack}
         />
         <Row icon="info" text="작품 소개" href={"/works/" + opening.workId} />
+        <Row
+          icon="trash"
+          text="이 이야기 지우기"
+          disabled={busy}
+          onClick={() => setDrop(true)}
+        />
         <div className="px-5 pt-4">
           <p className="text-[13px] text-[#C9BFD0]">
             <b className="text-white">{at + 1}</b> / {leaves.length}
@@ -168,12 +185,21 @@ export function Menu({
           </div>
         </div>
         <Link
-          href={"/library?work=" + opening.workId}
+          href="/talks"
           className="mx-auto mt-auto flex min-h-11 items-center px-5 pt-2 text-[13px] text-[#C9BFD0]"
         >
           이야기 나가기
         </Link>
       </section>
+      {drop && (
+        <Drop
+          id={id}
+          title="이 이야기를 지울까요?"
+          turns={turns}
+          onClose={() => setDrop(false)}
+          onDone={() => router.replace("/talks")}
+        />
+      )}
     </>
   );
 }

@@ -38,6 +38,7 @@ import { Ai, Direction } from "./settings";
 import { Publish, Versions } from "./publish";
 import { Events, Lorebook } from "./lore";
 import { Plan } from "./plan";
+import { Realms } from "./realms";
 import { StatsScreen } from "./stats";
 import { follow, type Base } from "../../../lib/plan";
 
@@ -56,6 +57,7 @@ const screens: Record<Screen, React.ComponentType> = {
   events: Events,
   lorebook: Lorebook,
   stats: StatsScreen,
+  realms: Realms,
 };
 const groups: [string, [Screen, string, Shape, ((d: Full) => number)?][]][] = [
   [
@@ -90,6 +92,7 @@ const groups: [string, [Screen, string, Shape, ((d: Full) => number)?][]][] = [
         "gauge",
         (d) => d.stats.player.length + d.stats.cast.length,
       ],
+      ["realms", "월드", "planet"],
     ],
   ],
 ];

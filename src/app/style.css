@@ -188,12 +188,18 @@ textarea {
     radial-gradient(80% 38% at 92% 106%, rgb(155 59 214 / 0.55), transparent),
     #060409;
 }
+/* --lead is what stands above the picture, when there is room for it. */
 .mood-poster {
   position: absolute;
   inset-inline: 0;
-  top: min(0px, calc(100cqh - 310px - 112cqw));
-  height: clamp(125cqw, (100cqh - 310px) / 0.93, 156cqw);
-  mask-image: linear-gradient(to bottom, #000 94%, transparent);
+  top: min(var(--lead, 0px), calc(100cqh - 310px - 112cqw));
+  height: clamp(125cqw, (100cqh - 310px - var(--lead, 0px)) / 0.93, 156cqw);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 min(var(--lead, 0px), 36px) 94%,
+    transparent
+  );
   opacity: 0;
   transition: opacity 0s 1.1s;
 }
@@ -279,56 +285,54 @@ textarea {
   text-shadow: 0 1px 6px rgb(0 0 0 / 0.9);
 }
 .mood-plate {
-  position: relative;
-  isolation: isolate;
-  font-family: var(--hand, "Song Myung"), serif;
-  text-shadow: 0 2px 4px rgb(0 0 0 / 0.6);
-  border: 24px solid transparent;
-  border-width: 0;
-  background:
-    radial-gradient(
-      70% 120% at 50% 0%,
-      color-mix(in srgb, var(--key, #c42c6b) 88%, #fff) -30%,
-      transparent
-    ),
-    linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--key, #c42c6b) 78%, #000),
-      color-mix(in srgb, var(--key, #c42c6b) 38%, #000)
-    );
+  border-radius: 18px;
+  background: var(--fever);
   box-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.5),
-    0 6px 26px color-mix(in srgb, var(--key, #c42c6b) 50%, transparent);
+    inset 0 1px 0 rgb(255 255 255 / 0.32),
+    0 8px 24px rgb(155 59 214 / 0.38);
+  transition: scale 0.15s;
 }
-.mood-plate::before,
+.mood-plate:active {
+  scale: 0.98;
+}
+/* A choice that rises from the bottom of the phone. */
+dialog.sheet-up {
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: 96%;
+  margin: 0;
+  overflow-y: auto;
+  border: 0;
+  border-top: 1px solid rgb(255 255 255 / 0.15);
+  border-radius: 28px 28px 0 0;
+  background: #17131c;
+  color: #fff;
+  animation: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+dialog.sheet-up::backdrop {
+  background: rgb(5 3 8 / 0.72);
+}
+@keyframes sheet-up {
+  from {
+    translate: 0 40%;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.sheet-up {
+    animation: none;
+  }
+}
 .mood-frame {
   border: 26px solid transparent;
   border-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20120%20120%22%20width%3D%22120%22%20height%3D%22120%22%20fill%3D%22none%22%20stroke%3D%22%23f0d6ae%22%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%22112%22%20height%3D%22112%22%20stroke-width%3D%221.6%22%2F%3E%3Crect%20x%3D%2210%22%20y%3D%2210%22%20width%3D%22100%22%20height%3D%22100%22%20stroke-width%3D%22.8%22%20stroke-opacity%3D%22.55%22%2F%3E%3Cg%20transform%3D%22rotate(0%2060%2060)%22%3E%3Cpath%20d%3D%22M10%2038C20%2038%2027%2031%2027%2022C27%2015%2020%2013%2018%2018C16%2023%2022%2026%2027%2022C31%2020%2038%2020%2038%2010%22%20stroke-width%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M10%2030C15%2030%2019%2027%2019%2022M30%2010C30%2015%2027%2019%2022%2019%22%20stroke-width%3D%22.9%22%2F%3E%3Cpath%20d%3D%22M4%2011L11%204L18%2011L11%2018Z%22%20fill%3D%22%23f0d6ae%22%20fill-opacity%3D%22.9%22%20stroke%3D%22none%22%2F%3E%3Ccircle%20cx%3D%2233%22%20cy%3D%2233%22%20r%3D%221.8%22%20fill%3D%22%23f0d6ae%22%20stroke%3D%22none%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22rotate(90%2060%2060)%22%3E%3Cpath%20d%3D%22M10%2038C20%2038%2027%2031%2027%2022C27%2015%2020%2013%2018%2018C16%2023%2022%2026%2027%2022C31%2020%2038%2020%2038%2010%22%20stroke-width%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M10%2030C15%2030%2019%2027%2019%2022M30%2010C30%2015%2027%2019%2022%2019%22%20stroke-width%3D%22.9%22%2F%3E%3Cpath%20d%3D%22M4%2011L11%204L18%2011L11%2018Z%22%20fill%3D%22%23f0d6ae%22%20fill-opacity%3D%22.9%22%20stroke%3D%22none%22%2F%3E%3Ccircle%20cx%3D%2233%22%20cy%3D%2233%22%20r%3D%221.8%22%20fill%3D%22%23f0d6ae%22%20stroke%3D%22none%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22rotate(180%2060%2060)%22%3E%3Cpath%20d%3D%22M10%2038C20%2038%2027%2031%2027%2022C27%2015%2020%2013%2018%2018C16%2023%2022%2026%2027%2022C31%2020%2038%2020%2038%2010%22%20stroke-width%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M10%2030C15%2030%2019%2027%2019%2022M30%2010C30%2015%2027%2019%2022%2019%22%20stroke-width%3D%22.9%22%2F%3E%3Cpath%20d%3D%22M4%2011L11%204L18%2011L11%2018Z%22%20fill%3D%22%23f0d6ae%22%20fill-opacity%3D%22.9%22%20stroke%3D%22none%22%2F%3E%3Ccircle%20cx%3D%2233%22%20cy%3D%2233%22%20r%3D%221.8%22%20fill%3D%22%23f0d6ae%22%20stroke%3D%22none%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22rotate(270%2060%2060)%22%3E%3Cpath%20d%3D%22M10%2038C20%2038%2027%2031%2027%2022C27%2015%2020%2013%2018%2018C16%2023%2022%2026%2027%2022C31%2020%2038%2020%2038%2010%22%20stroke-width%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M10%2030C15%2030%2019%2027%2019%2022M30%2010C30%2015%2027%2019%2022%2019%22%20stroke-width%3D%22.9%22%2F%3E%3Cpath%20d%3D%22M4%2011L11%204L18%2011L11%2018Z%22%20fill%3D%22%23f0d6ae%22%20fill-opacity%3D%22.9%22%20stroke%3D%22none%22%2F%3E%3Ccircle%20cx%3D%2233%22%20cy%3D%2233%22%20r%3D%221.8%22%20fill%3D%22%23f0d6ae%22%20stroke%3D%22none%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E")
     40 / 26px stretch;
 }
-.mood-plate::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-}
 .mood-frame {
   border-width: 40px;
   border-image-width: 40px;
   opacity: 0.75;
-}
-.mood-plate::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(
-      105deg,
-      transparent 42%,
-      rgb(255 255 255 / 0.28) 50%,
-      transparent 58%
-    )
-    no-repeat 220% 0 / 300% 100%;
 }
 .mood-ember {
   position: absolute;
@@ -708,9 +712,6 @@ textarea {
   .mood-ember {
     animation: mood-ember 12s linear infinite;
   }
-  .mood-plate::after {
-    animation: mood-sweep 5s ease-in-out infinite;
-  }
 }
 @keyframes mood-drift {
   to {
@@ -727,12 +728,6 @@ textarea {
   to {
     transform: translate(26px, calc(var(--tall) * -0.7));
     opacity: 0;
-  }
-}
-@keyframes mood-sweep {
-  60%,
-  to {
-    background-position: -120% 0;
   }
 }
 @keyframes mood-ink {
@@ -782,6 +777,13 @@ textarea {
   }
   .phone dialog {
     max-width: 398px;
+  }
+  .phone dialog.sheet-up {
+    inset: auto 0 calc((100dvh - var(--tall)) / 2);
+    max-width: 430px;
+    max-height: calc(var(--tall) - 24px);
+    margin-inline: auto;
+    border-radius: 28px 28px 36px 36px;
   }
   .phone [popover] {
     inset-inline: calc(50% - 199px);

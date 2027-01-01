@@ -13,6 +13,18 @@ export default {
           { key: "Referrer-Policy", value: "no-referrer" },
         ],
       },
+      // The room an author's page runs in. It has no origin of its own, so it
+      // cannot read the account, and it can neither load nor send anything.
+      {
+        source: "/frame.html",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value:
+              "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'",
+          },
+        ],
+      },
       {
         source: "/credits",
         headers: [

@@ -21,6 +21,8 @@ function latest({ prologue, answer, visuals }: Row) {
     visuals?.background ?? null,
   );
   const frame =
+    // The reader's own lines have no portrait.
+    frames.findLast((f) => f.kind === "dialogue" && f.portrait) ??
     frames.findLast((f) => f.kind === "dialogue") ??
     frames.findLast((f) => !f.media);
   return frame
@@ -46,6 +48,7 @@ async function handleGET(req: Request) {
  (select nickname from profiles where id=w.owner_id) as nickname,
  (select count(*)::int from chat_turns x where x.chat_id=c.id and x.status='complete') as turns,
  row_number() over(partition by lower(c.opening->>'workId') order by c.created_at,c.id)::int as round,
+ (select count(*)::int from realms r where r.work_id=w.id and r.live is not null and not w.suspended) as worlds,
  coalesce(t.created_at,c.created_at) as played_at
  from chats c left join chat_turns t on t.chat_id=c.id and t.request_id=c.head
  left join works w on w.id::text=lower(c.opening->>'workId')
