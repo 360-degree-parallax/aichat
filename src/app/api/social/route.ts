@@ -1,3 +1,4 @@
+import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
 import { lockPair } from "../../../lib/rooms";
 import { z } from "zod";
@@ -29,8 +30,9 @@ const remove = z.union([
   z.strictObject({ kind: z.literal("feedback"), id: z.uuid() }),
 ]);
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
@@ -46,8 +48,9 @@ export async function GET(req: Request) {
   return Response.json({ feedback });
 }
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
@@ -115,8 +118,9 @@ export async function POST(req: Request) {
   });
 }
 
-export async function DELETE(req: Request) {
+async function handleDELETE(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
@@ -140,3 +144,7 @@ export async function DELETE(req: Request) {
     );
   return status(204);
 }
+
+export const GET = protectedRoute(handleGET);
+export const POST = protectedRoute(handlePOST);
+export const DELETE = protectedRoute(handleDELETE);

@@ -1,3 +1,4 @@
+import { protectedRoute } from "../../../../lib/security";
 import { gatePolicy } from "../../../../lib/safety";
 import { finance } from "../../../../lib/finance";
 import { mode } from "../../../../lib/payments";
@@ -9,7 +10,8 @@ import { event, limits, totals } from "../../../../lib/guard";
 import { status } from "../../../../lib/studio";
 
 async function operations(req: Request) {
-  const user = await owner(req);
+  const user = await owner(req, true);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
@@ -133,4 +135,6 @@ async function operations(req: Request) {
     );
   });
 }
-export { operations as GET, operations as PATCH };
+
+export const GET = protectedRoute(operations);
+export const PATCH = protectedRoute(operations);

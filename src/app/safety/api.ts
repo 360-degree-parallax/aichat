@@ -26,6 +26,12 @@ export async function api(
     body: JSON.stringify(body),
     cache: "no-store",
   });
+  if (
+    r.status === 403 &&
+    path === "admin" &&
+    (await r.json().catch(() => null))?.error === "mfa_required"
+  )
+    throw Error("LUCID 운영에서 2단계 인증을 먼저 완료하세요.");
   if (!r.ok)
     throw Error(
       (
@@ -39,7 +45,7 @@ export async function api(
           404: "대상을 찾을 수 없습니다.",
           409: "대상이 변경됐거나 이미 처리됐어요. 새로고침해 주세요.",
           428: "이용 확인을 먼저 진행해 주세요.",
-          429: "오늘의 신고 한도에 도달했어요.",
+          429: "요청 한도에 도달했어요. 잠시 후 다시 시도하세요.",
         } as Record<number, string>
       )[r.status] || "요청에 실패했어요. 다시 시도해 주세요.",
     );

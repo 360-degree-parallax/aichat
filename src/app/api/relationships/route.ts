@@ -1,3 +1,4 @@
+import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
@@ -5,8 +6,9 @@ import { owner, database } from "../../../lib/history";
 import { relation } from "../../../lib/character";
 import { room, path, current, lock } from "../../../lib/rooms";
 const status = (n: number) => new Response(null, { status: n });
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
@@ -31,8 +33,9 @@ const edit = z.strictObject({
   expectedHead: z.uuid().nullable(),
   changes: relation.partial().refine((v) => Object.keys(v).length > 0),
 });
-export async function PATCH(req: Request) {
+async function handlePATCH(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
@@ -62,3 +65,6 @@ export async function PATCH(req: Request) {
     return Response.json({ head: r.head, relationship: next });
   });
 }
+
+export const GET = protectedRoute(handleGET);
+export const PATCH = protectedRoute(handlePATCH);

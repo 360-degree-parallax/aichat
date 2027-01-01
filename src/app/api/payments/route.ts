@@ -1,3 +1,4 @@
+import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
 import { sql } from "drizzle-orm";
 import { identity, verified, database } from "../../../lib/history";
@@ -5,6 +6,7 @@ import { action, mode, packages, pay } from "../../../lib/payments";
 import { status } from "../../../lib/studio";
 async function payments(req: Request) {
   const account = await identity(req);
+  if (account instanceof Response) return account;
   if (!account) return status(401);
   if (!verified(account)) return status(403);
   if (req.method === "GET") {
@@ -31,4 +33,6 @@ async function payments(req: Request) {
     return status(502);
   }
 }
-export { payments as GET, payments as POST };
+
+export const GET = protectedRoute(payments);
+export const POST = protectedRoute(payments);

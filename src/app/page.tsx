@@ -239,7 +239,11 @@ export default function Page() {
         <a href="/credits">충전</a>
         <a href="/creator">작가 통계</a>
         <a href="/login">계정</a>
-        <small>{mode || "연결 대기"}</small>
+        <small>
+          {mode === "Claude" && selected?.id.startsWith("gemini-")
+            ? "Google Vertex AI"
+            : mode || "연결 대기"}
+        </small>
       </header>
       {!opening && picks.length > 0 && (
         <div className="flex shrink-0 gap-2 overflow-x-auto pt-3">

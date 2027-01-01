@@ -1,3 +1,4 @@
+import { protectedRoute } from "../../../../lib/security";
 import { gatePolicy } from "../../../../lib/safety";
 import { summaryEvery } from "../../../../lib/rooms";
 import { defaultInterval } from "../../../../lib/cadence";
@@ -12,8 +13,9 @@ const input = identity.extend({
   preview: z.boolean().default(false),
   start: z.int().min(0).max(9).default(0),
 });
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
@@ -63,3 +65,5 @@ export async function POST(req: Request) {
     return Response.json(chat, { status: 201 });
   });
 }
+
+export const POST = protectedRoute(handlePOST);

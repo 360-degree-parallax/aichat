@@ -182,7 +182,7 @@ available은 balance에서 held를 제외한 값이다. 비용 집계의 known_n
 
 ### 21차 동의·연령·제재
 
-- GET /api/safety는 현재 version, accepted, suspension을 반환한다. POST는 `{"terms":true,"privacy":true,"version":"21.1","birth":"1990-01-01"}`처럼 보낸다. 버전은 GET 응답을 사용한다. 한국 날짜 기준으로 생년월일을 검사한 뒤 계정·버전·확인 시각만 남긴다. 재전송해도 첫 시각을 유지한다. 잘못된 버전·체크 누락·날짜 형식은 400, 연령 미달은 403이다.
+- GET /api/safety는 현재 version, accepted, suspension을 반환한다. POST는 `{"terms":true,"privacy":true,"version":"24.1","birth":"1990-01-01"}`처럼 보낸다. 버전은 GET 응답을 사용한다. 한국 날짜 기준으로 생년월일을 검사한 뒤 계정·버전·확인 시각만 남긴다. 재전송해도 첫 시각을 유지한다. 잘못된 버전·체크 누락·날짜 형식은 400, 연령 미달은 403이다.
 - 콘텐츠·운영 API와 신규 결제 주문은 미확인 시 428, 정지 시 403을 반환한다. 지갑과 본인 계정 관리, 기존 주문의 승인·환불, 웹훅은 별도 인증 규칙을 따른다. 결제 미정리 계정의 탈퇴 제한은 유지한다.
 - PATCH /api/account에 kind=hideWork 또는 showWork와 작품 id를 보내면 204다. GET /api/account의 hiddenWorks는 차단한 작품 ID 목록이다. 작품 차단과 block은 별개다. 기존 방의 기록은 보존하고 새 답변 생성을 제한한다.
 - POST /api/social에서 kind=report, workId, reason 및 선택적 feedbackId를 받는다. 동일 판본에 진행 중인 같은 신고는 중복 생성하지 않는다. 계정당 최근 24시간 20건을 초과하면 429다.
@@ -192,3 +192,9 @@ available은 balance에서 held를 제외한 값이다. 비용 집계의 known_n
 
 - DELETE /api/account는 잔액이 없어도 검토 중인 주문이 있으면 409를 반환한다. 검토 해제 후 다시 요청한다.
 - GET /api/admin/operations의 cash.recoveryOnline은 결제 워커의 최근 신호 여부, cash.recoveryDue는 처리 기한이 된 주문 수다. 검토 또는 미확정 거래로 마감이 보류되면 해당 기간 확정 마진은 null이다. 화면에서 0원으로 변환하지 않는다.
+
+## 24차 공통 응답
+
+- 관리자 API는 추가 인증이 필요하면 403과 mfa_required를 반환한다. /admin에서 TOTP 인증 후 갱신된 토큰으로 요청한다.
+- 일반 요청 한도 초과는 429와 Retry-After 60, 제한 저장소 장애는 503이다. 결제 재요청에는 기존 주문 ID를 유지한다.
+- 채팅과 지갑의 prices에는 설정이 완료된 Vertex 모델도 포함된다. model과 expectedPrice는 기존 견적을 사용한다. 게스트는 Haiku 제한을 유지한다.

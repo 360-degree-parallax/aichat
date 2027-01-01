@@ -1,3 +1,4 @@
+import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
 import { personaText } from "../../../lib/persona";
 import { database, owner } from "../../../lib/history";
@@ -36,8 +37,9 @@ const edit = z
   })
   .strict();
 const status = (code: number) => new Response(null, { status: code });
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
@@ -46,8 +48,9 @@ export async function GET(req: Request) {
   );
   return Response.json({ chats });
 }
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
@@ -80,6 +83,7 @@ export async function POST(req: Request) {
 }
 async function modify(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
@@ -125,4 +129,8 @@ async function modify(req: Request) {
     return status(204);
   });
 }
-export { modify as PATCH, modify as DELETE };
+
+export const GET = protectedRoute(handleGET);
+export const POST = protectedRoute(handlePOST);
+export const PATCH = protectedRoute(modify);
+export const DELETE = protectedRoute(modify);

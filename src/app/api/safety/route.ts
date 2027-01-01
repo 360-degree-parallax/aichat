@@ -1,3 +1,4 @@
+import { protectedRoute } from "../../../lib/security";
 import { sql } from "drizzle-orm";
 import { owner, database } from "../../../lib/history";
 import { version, minimumAge } from "../../../lib/policy";
@@ -12,6 +13,7 @@ const input = z.strictObject({
 });
 async function policy(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   if (req.method === "POST") {
     const parsed = input.safeParse(await req.json().catch(() => null));
@@ -29,4 +31,6 @@ async function policy(req: Request) {
     headers: { "Cache-Control": "private, no-store" },
   });
 }
-export { policy as GET, policy as POST };
+
+export const GET = protectedRoute(policy);
+export const POST = protectedRoute(policy);

@@ -1,3 +1,4 @@
+import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
 import { usage } from "../../../lib/budget";
 import { discover } from "../../../lib/discover";
@@ -13,8 +14,9 @@ import {
   type Draft,
 } from "../../../lib/studio";
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
@@ -43,8 +45,9 @@ export async function GET(req: Request) {
     : status(404);
 }
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
@@ -71,6 +74,7 @@ const action = z.union([
 ]);
 async function modify(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
@@ -138,4 +142,8 @@ async function modify(req: Request) {
     return Response.json(result);
   });
 }
-export { modify as PATCH, modify as DELETE };
+
+export const GET = protectedRoute(handleGET);
+export const POST = protectedRoute(handlePOST);
+export const PATCH = protectedRoute(modify);
+export const DELETE = protectedRoute(modify);

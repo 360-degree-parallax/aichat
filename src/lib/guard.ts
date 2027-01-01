@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
-import { createHmac } from "node:crypto";
-import { isIP } from "node:net";
+export { network } from "./security";
 import { estimate } from "./cost";
 import { database } from "./history";
 import type { Tx } from "./rooms";
@@ -17,17 +16,6 @@ export function limits() {
     month: setting("AI_MONTHLY_KRW", 500000),
     fx: setting("AI_USD_KRW", 1400),
   };
-}
-export function network(req: Request) {
-  // Only a single address overwritten by the trusted ingress is usable.
-  const header = process.env.TRUSTED_IP_HEADER;
-  const ip = header ? req.headers.get(header)?.trim() : null;
-  if (!ip || !isIP(ip) || !process.env.IP_HASH_SECRET) return "shared";
-  const normalized =
-    isIP(ip) === 6 ? new URL("http://[" + ip + "]").hostname : ip;
-  return createHmac("sha256", process.env.IP_HASH_SECRET)
-    .update(normalized)
-    .digest("hex");
 }
 export async function event(
   tx: Tx,

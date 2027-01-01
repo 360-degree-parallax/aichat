@@ -20,10 +20,16 @@ async function api(path: string, body?: unknown) {
     method: body ? (path === "operations" ? "PATCH" : "POST") : "GET",
     body: JSON.stringify(body),
   });
+  if (
+    r.status === 403 &&
+    (await r.json().catch(() => null))?.error === "mfa_required"
+  )
+    throw Error("mfa_required");
   if (!r.ok)
     throw Error(
       (
         {
+          429: "1분 후 다시 시도하세요.",
           409: "다른 관리자가 저장했어요. 새로고침 후 다시 확인하세요.",
           422: "공개가 해제된 작품을 목록에서 빼 주세요.",
           403: "관리자 권한이 필요합니다.",
@@ -754,7 +760,12 @@ export default function Admin() {
         </header>
         {!grant ? (
           <section>
-            {error || "접근 권한 확인 중"}　<a href="/login">로그인</a>
+            {error === "mfa_required" ? (
+              <SecondFactor />
+            ) : (
+              error || "접근 권한 확인 중"
+            )}
+            　<a href="/login">로그인</a>
           </section>
         ) : (
           <>
@@ -790,5 +801,84 @@ export default function Admin() {
         )}
       </div>
     </main>
+  );
+}
+
+function SecondFactor() {
+  const [id, setId] = useState(""),
+    [qr, setQr] = useState(""),
+    [code, setCode] = useState(""),
+    [message, say] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function submit() {
+    setBusy(true);
+    say("");
+    try {
+      const mfa = client!.auth.mfa;
+      if (!id) {
+        const factors = await mfa.listFactors();
+        if (factors.error) throw factors.error;
+        const existing = factors.data.totp[0];
+        if (existing) {
+          setId(existing.id);
+          return;
+        }
+        if (factors.data.all.some((f) => f.status === "verified")) {
+          say("등록된 인증 수단을 확인하고 운영 담당자에게 문의하세요.");
+          return;
+        }
+        const result = await mfa.enroll({
+          factorType: "totp",
+          issuer: "LUCID",
+        });
+        if (result.error) throw result.error;
+        setQr(result.data.totp.qr_code);
+        setId(result.data.id);
+      } else {
+        const result = await mfa.challengeAndVerify({ factorId: id, code });
+        if (result.error) throw result.error;
+        setQr("");
+        window.location.reload();
+      }
+    } catch {
+      setCode("");
+      say("인증 앱과 기기 시간을 확인하고 다시 시도하세요.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <h2>관리자 2단계 인증</h2>
+      {qr && (
+        <>
+          <p>인증 앱으로 QR 코드를 스캔하세요. 이 화면을 공유하지 마세요.</p>
+          <img width="200" height="200" src={qr} alt="인증 앱 등록 QR 코드" />
+        </>
+      )}
+      {id && (
+        <label>
+          인증 앱 코드{" "}
+          <input
+            required
+            autoComplete="one-time-code"
+            inputMode="numeric"
+            pattern="[0-9]{6}"
+            maxLength={6}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+        </label>
+      )}
+      <button disabled={busy}>
+        {id ? "인증하기" : "인증 앱 확인 또는 등록"}
+      </button>
+      <p role="alert">{message}</p>
+    </form>
   );
 }

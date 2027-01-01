@@ -1,3 +1,4 @@
+import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
 import { owner, database } from "../../../lib/history";
 import { room, path } from "../../../lib/rooms";
@@ -12,8 +13,9 @@ const request = z.discriminatedUnion("action", [
   }),
   z.strictObject({ action: z.literal("index"), chatId: z.uuid() }),
 ]);
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return new Response(null, { status: 401 });
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
@@ -45,3 +47,5 @@ export async function POST(req: Request) {
     { headers: { "Cache-Control": "no-store" } },
   );
 }
+
+export const POST = protectedRoute(handlePOST);

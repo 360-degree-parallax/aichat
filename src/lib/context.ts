@@ -25,7 +25,7 @@ async function count(
   signal: AbortSignal,
   model = process.env.ANTHROPIC_MODEL,
 ) {
-  if (live()) {
+  if (live() && !model?.startsWith("gemini-")) {
     try {
       const response = await fetch(
         "https://api.anthropic.com/v1/messages/count_tokens",
@@ -103,7 +103,10 @@ export async function context(
   extra = "",
 ) {
   const budget = limit(process.env.CHAT_INPUT_TOKENS, 40000, 100000);
-  const caching = live() && process.env.CLAUDE_CACHE !== "off";
+  const caching =
+    live() &&
+    !model?.startsWith("gemini-") &&
+    process.env.CLAUDE_CACHE !== "off";
   const blocks = cover(rows);
   const story = blocks.map((b) => b.value.summary).slice(-12);
   const recent = rows

@@ -1,3 +1,4 @@
+import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
 import { lock } from "../../../lib/rooms";
 import { sql } from "drizzle-orm";
@@ -26,7 +27,8 @@ const action = z.union([
   z.strictObject({ id: z.uuid(), decision: z.literal("lift"), reason }),
 ]);
 async function moderate(req: Request) {
-  const user = await owner(req);
+  const user = await owner(req, true);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
@@ -111,4 +113,6 @@ async function moderate(req: Request) {
     return status(204);
   });
 }
-export { moderate as GET, moderate as PATCH };
+
+export const GET = protectedRoute(moderate);
+export const PATCH = protectedRoute(moderate);

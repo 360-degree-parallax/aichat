@@ -1,10 +1,12 @@
+import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
 import { sql } from "drizzle-orm";
 import { owner, database } from "../../../lib/history";
 import { environment } from "../../../lib/admin";
 import { status } from "../../../lib/studio";
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
@@ -19,3 +21,5 @@ export async function GET(req: Request) {
     { headers: { "Cache-Control": "private, no-store" } },
   );
 }
+
+export const GET = protectedRoute(handleGET);

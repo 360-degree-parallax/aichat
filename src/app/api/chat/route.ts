@@ -1,3 +1,5 @@
+import { vertexModel } from "../../../lib/vertex";
+import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
 import { splitStory, readStory } from "../../../lib/story";
 import { scene } from "../../../lib/character";
@@ -47,8 +49,9 @@ const input = z
         1 &&
       (v.choice === undefined || !!v.expectedHead),
   );
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const profile = await identity(req);
+  if (profile instanceof Response) return profile;
   if (!profile) return status(401);
   const user = profile.id;
   const deniedByPolicy = await gatePolicy(user);
@@ -113,8 +116,9 @@ async function* mock(text: string, facts: string[]) {
     ? "기억해요. " + facts[0]
     : "막차가 오기 전까지 조금 더 이야기할까요?";
 }
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const profile = await identity(req);
+  if (profile instanceof Response) return profile;
   if (!profile) return status(401);
   const user = profile.id;
   const deniedByPolicy = await gatePolicy(user);
@@ -173,7 +177,7 @@ export async function POST(req: Request) {
     )
       return status(409);
     if (live()) {
-      // A development wallet must never fund paid Claude calls after a mode switch.
+      // A development wallet must never fund paid model calls after a mode switch.
       if (
         (
           await tx.execute(
@@ -366,8 +370,12 @@ export async function POST(req: Request) {
           chatStarted = live();
           const chunks = chatStarted
             ? streamText({
-                model: createAnthropic({ apiKey })(model),
-                system,
+                model: model.startsWith("gemini-")
+                  ? vertexModel(model)
+                  : createAnthropic({ apiKey })(model),
+                system: model.startsWith("gemini-")
+                  ? system.map((m) => m.content).join("\n\n")
+                  : system,
                 messages: prompt,
                 maxOutputTokens: outputLimit(),
                 maxRetries: 0,
@@ -427,3 +435,6 @@ export async function POST(req: Request) {
     },
   });
 }
+
+export const GET = protectedRoute(handleGET);
+export const POST = protectedRoute(handlePOST);

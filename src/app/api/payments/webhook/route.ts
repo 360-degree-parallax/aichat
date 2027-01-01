@@ -1,3 +1,5 @@
+import { protectedRoute } from "../../../../lib/security";
+import { throttle } from "../../../../lib/history";
 import { z } from "zod";
 import { syncPayment } from "../../../../lib/payments";
 import { status } from "../../../../lib/studio";
@@ -8,7 +10,9 @@ const event = z.object({
     paymentKey: z.string().regex(/^[A-Za-z0-9_-]{1,200}$/),
   }),
 });
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
+  const denied = await throttle(req, undefined, true);
+  if (denied) return denied;
   if (Number(req.headers.get("content-length")) > 65536) return status(413);
   const input = event.safeParse(await req.json().catch(() => null));
   if (!input.success) return status(400);
@@ -21,3 +25,5 @@ export async function POST(req: Request) {
     return status(502);
   }
 }
+
+export const POST = protectedRoute(handlePOST);

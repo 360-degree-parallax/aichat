@@ -71,3 +71,7 @@ from payment_orders where review_at is not null order by review_at;
 ## 23차 결제 운영
 
 결제 워커는 15초 간격으로 상태를 기록한다. 최근 90초 내 기록이 있어도 처리 성공을 보장하지 않으므로 대기·검토 건수도 확인한다. retry_limit은 재시도 소진, detached_cancel은 탈퇴 후 취소 검토를 뜻한다. README의 23차 절차에 따라 대조한다. 결제 키와 개인정보는 대응 기록에 복사하지 않는다. 마감 담당자는 FINANCE_OPERATOR로 지정하며 DB 세션 사용자도 별도로 기록한다.
+
+## 24차 관리자 2단계 인증
+
+Supabase TOTP를 활성화하고 ADMIN_MFA=required로 설정한다. /admin에서 인증 앱을 등록한 다음 6자리 코드를 입력한다. 코드나 QR은 공유하지 않는다. 서버는 Supabase가 검증한 세션의 aal2와 등록된 인증 수단을 확인한 뒤 기존 역할을 검사한다. 신고 심사도 동일하다. 등록 전에 관리자 권한을 부여하지 않는다. 기기 분실 시 권한을 회수하고 본인 확인 후 Supabase에서 인증 수단을 복구한다. 원격 인증 서버 또는 실결제·Claude 모드에서는 로컬 예외를 사용할 수 없다.

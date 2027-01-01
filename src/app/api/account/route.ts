@@ -1,3 +1,4 @@
+import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
 import { lockPair } from "../../../lib/rooms";
 import { lock } from "../../../lib/rooms";
@@ -28,8 +29,9 @@ const action = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("unblock"), id }),
   z.strictObject({ kind: z.literal("read"), id }),
 ]);
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const db = database();
   const target = new URL(req.url).searchParams.get("id");
@@ -66,8 +68,9 @@ export async function GET(req: Request) {
   });
 }
 
-export async function PATCH(req: Request) {
+async function handlePATCH(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const parsed = action.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
@@ -157,8 +160,9 @@ export async function PATCH(req: Request) {
       });
   }
 }
-export async function DELETE(req: Request) {
+async function handleDELETE(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const body = await req.json().catch(() => null);
   if (body?.confirm !== user) return status(400);
@@ -178,3 +182,7 @@ export async function DELETE(req: Request) {
   const { error } = await admin.auth.admin.deleteUser(user);
   return status(error ? 502 : 204);
 }
+
+export const GET = protectedRoute(handleGET);
+export const PATCH = protectedRoute(handlePATCH);
+export const DELETE = protectedRoute(handleDELETE);

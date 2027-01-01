@@ -1,3 +1,4 @@
+import { protectedRoute } from "../../../../lib/security";
 import { gatePolicy } from "../../../../lib/safety";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -11,7 +12,8 @@ const change = z.strictObject({
   config: z.unknown(),
 });
 async function settings(req: Request) {
-  const user = await owner(req);
+  const user = await owner(req, true);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const deniedByPolicy = await gatePolicy(user);
   if (deniedByPolicy) return deniedByPolicy;
@@ -78,4 +80,6 @@ async function settings(req: Request) {
     return json(v);
   });
 }
-export { settings as GET, settings as POST };
+
+export const GET = protectedRoute(settings);
+export const POST = protectedRoute(settings);
