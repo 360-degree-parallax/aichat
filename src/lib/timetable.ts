@@ -172,6 +172,8 @@ export function dayPlanner(
     const slot = current();
     return {
       title: slot.title,
+      slots: list.map((s) => s.title),
+      index,
       points: slot.points,
       left,
       choices: slot.choices

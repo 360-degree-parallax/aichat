@@ -101,6 +101,16 @@ export function validCalendar(
   );
 }
 const D = 1440;
+export const period = (m: number) =>
+  m < 360
+    ? "새벽"
+    : m < 720
+      ? "오전"
+      : m < 1080
+        ? "오후"
+        : m < 1260
+          ? "저녁"
+          : "밤";
 export function schedule(
   c: Calendar,
   start: number,
@@ -212,19 +222,18 @@ export function schedule(
       season: ["겨울", "봄", "여름", "가을"][
         Math.floor(((dt.getUTCMonth() + 1) % 12) / 3)
       ],
-      period:
-        m < 360
-          ? "새벽"
-          : m < 720
-            ? "오전"
-            : m < 1080
-              ? "오후"
-              : m < 1260
-                ? "저녁"
-                : "밤",
+      period: period(m),
       anniversaries: c.anniversaries
         .filter((a) => iso.endsWith(a.date))
         .map((a) => a.title),
+      // The next six days, by story day number.
+      soon: [1, 2, 3, 4, 5, 6].flatMap((n) => {
+        const d = Math.floor(cursor / D) + n,
+          next = date(d).toISOString().split("T")[0];
+        return c.anniversaries
+          .filter((a) => next.endsWith(a.date))
+          .map((a) => ({ title: a.title, day: d + 1 }));
+      }),
       appointments: c.appointments
         .filter((a) => opened.has(a.id) || (stamp(a) > cursor && enabled(a)))
         .map((a) => ({

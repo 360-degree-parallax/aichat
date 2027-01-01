@@ -89,17 +89,16 @@ type Pair = {
 export function social(rules: Rules) {
   const pairs = new Map<string, Pair>();
   const actions = new Map((rules ?? []).map((r) => [r.command, r]));
+  const peek = (name: string): Pair =>
+    pairs.get(name) ?? {
+      state: "single",
+      secret: false,
+      known: new Set([name]),
+      jealous: new Set(),
+    };
   const get = (name: string) => {
-    let p = pairs.get(name);
-    if (!p) {
-      p = {
-        state: "single",
-        secret: false,
-        known: new Set([name]),
-        jealous: new Set(),
-      };
-      pairs.set(name, p);
-    }
+    const p = peek(name);
+    pairs.set(name, p);
     return p;
   };
   function lead(s: Scene, text: string, index: number) {
@@ -129,7 +128,8 @@ export function social(rules: Rules) {
     if (!a) return true;
     if (turns && "minTurns" in a && (turns.get(a.who) ?? 0) < (a.minTurns ?? 0))
       return false;
-    const p = get(a.who);
+    // Asking must not write: the timetable asks about every command on offer.
+    const p = peek(a.who);
     if (a.kind === "rumor")
       return (
         p.state === "dating" &&

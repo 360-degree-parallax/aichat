@@ -326,6 +326,36 @@ export function createWorld(
       r.when.every((c) => values.get(c.id) === c.equals)
     );
   }
+  // Whether an eligible rule can be carried out now. Changes nothing, so the
+  // timetable can ask before the reader does.
+  function ready(r: World["rules"][number]) {
+    if (r.command && !canAct(r.command)) return;
+    if (r.command && judge && !judge.ready(r.challenge, r.command)) return;
+    const round = roundAction(r.challenge);
+    const step =
+      !round && scheduleDay && r.command
+        ? scheduleDay.prepare(
+            r.command,
+            clock,
+            r.minutes,
+            r.moves.find((m) => m.who === "player")?.to,
+          )
+        : undefined;
+    if (!round && scheduleDay && r.command && !step) return;
+    if (r.command && training && !training.can(r.command)) return;
+    if (r.transaction && !bag?.can(r.transaction)) return;
+    return { step };
+  }
+  function timetableNow(scene: string) {
+    const now = scheduleDay!.view(clock);
+    return {
+      ...now,
+      choices: now.choices.map((c) => {
+        const r = groups.get(c.command)?.find((r) => eligible(r, scene));
+        return r && ready(r) ? c : { ...c, blocked: true as const };
+      }),
+    };
+  }
   function moves(scene: string) {
     if (!judge?.active()) return undefined;
     return w.rules.flatMap((r) =>
@@ -381,25 +411,10 @@ export function createWorld(
         rules.some((x) => x.intent || x.transaction || x.needs)
         ? { status: "blocked" as const }
         : undefined;
-    if (r.command && !canAct(r.command)) return { status: "blocked" as const };
-    if (r.command && judge && !judge.ready(r.challenge, r.command))
-      return { status: "blocked" as const };
-    const round = roundAction(r.challenge);
-    const step =
-      !round && scheduleDay && r.command
-        ? scheduleDay.prepare(
-            r.command,
-            clock,
-            r.minutes,
-            r.moves.find((m) => m.who === "player")?.to,
-          )
-        : undefined;
-    if (!round && scheduleDay && r.command && !step)
-      return { status: "blocked" as const };
-    if (r.command && training && !training.can(r.command))
-      return { status: "blocked" as const };
-    if (r.transaction && !bag?.apply(r.transaction))
-      return { status: "blocked" as const };
+    const able = ready(r);
+    if (!able) return { status: "blocked" as const };
+    const { step } = able;
+    if (r.transaction) bag!.apply(r.transaction);
     if (r.challenge) judge!.run(r.challenge, r.command!);
     const failed = !!r.challenge && judge?.failed();
     if (r.command && !failed) training?.apply(r.command);
@@ -474,7 +489,7 @@ export function createWorld(
     return {
       ...(judge ? { challenge: { ...judge.view(), moves: moves(scene) } } : {}),
       ...(training ? { growth: training.view(privateView) } : {}),
-      ...(scheduleDay ? { timetable: scheduleDay.view(clock) } : {}),
+      ...(scheduleDay ? { timetable: timetableNow(scene) } : {}),
       ...(bag ? { inventory: bag.view(privateView) } : {}),
       ...(agenda ? { calendar: agenda.view(privateView) } : {}),
       day: Math.floor(clock / 1440) + 1,

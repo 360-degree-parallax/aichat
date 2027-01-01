@@ -27,6 +27,7 @@ import { usePref } from "./session";
 import { blocks, stage, type Frame, type Look } from "../lib/script";
 import { label, type Value } from "../lib/stats";
 import { Icon } from "./studio/ui";
+import { DayPanel, Week, type Agenda } from "./day";
 
 export type { Shown };
 export type Meter = {
@@ -54,10 +55,8 @@ export type Chat = {
   progress?: {
     ended: boolean;
     story?: { ending?: string };
-    world?: {
-      day: number;
-      timetable?: { title: string; choices: { command: string }[] };
-      calendar?: { weekday: number };
+    world?: Agenda & {
+      challenge?: { active?: string; moves?: { command: string }[] };
     };
   };
   prices: { id: string; name: string; price: number }[];
@@ -424,17 +423,17 @@ export function today(
   const now = chat?.progress?.world;
   if (!now?.timetable) return {};
   const weekday = now.calendar && "월화수목금토일"[now.calendar.weekday - 1];
-  return {
-    day:
-      "DAY " +
-      now.day +
-      (weekday ? " (" + weekday + ")" : "") +
-      " · " +
-      now.timetable.title,
-    passing: chat!.reader.turns.length
-      ? now.timetable.choices.map((c) => c.command)
-      : [],
-  };
+  const day =
+    "DAY " +
+    now.day +
+    (weekday ? " (" + weekday + ")" : "") +
+    " · " +
+    now.timetable.title;
+  if (!chat!.reader.turns.length || chat!.progress!.ended) return { day };
+  // A fight stops the clock, so only its own moves are offered.
+  return now.challenge?.active
+    ? { day, passing: now.challenge.moves?.map((m) => m.command) }
+    : { day, agenda: now };
 }
 export type Common = {
   frames: Shown[];
@@ -447,7 +446,9 @@ export type Common = {
   day?: string;
   meters: Meter[];
   choices: string[];
-  // Ways to let time pass in a story that runs by the day.
+  // The plans of a story that runs by the day.
+  agenda?: Agenda;
+  // Moves of a fight, while the day waits.
   passing?: string[];
   onPass?: (command: string) => void;
   gains: Gain[];
@@ -1002,11 +1003,13 @@ function Scenery({
   gains,
   still,
   small,
+  day,
 }: {
   leaf: Leaf;
   gains: Gain[];
   still: boolean;
   small: boolean;
+  day: boolean;
 }) {
   const { scene } = leaf;
   const id = shownIn(scene);
@@ -1017,7 +1020,11 @@ function Scenery({
   const alone = scene.cg || whole || !scene.cast.length;
   return (
     // It gives way when the choices need the room.
-    <div className="mood-stage relative shrink-0" data-small={small}>
+    <div
+      className="mood-stage relative shrink-0"
+      data-small={small}
+      data-day={day}
+    >
       {alone && url ? (
         <div
           key={id}
@@ -1273,7 +1280,42 @@ export function Book(p: Common) {
         ? "auto"
         : "smooth",
     });
+  // The day, and the week over it. Each is a step in history, so the phone's
+  // own back button closes one at a time.
+  const [view, setView] = useState<"day" | "week" | null>(null);
+  const panel = p.agenda ? view : null;
+  const openers = useRef<HTMLElement[]>([]);
+  const leaving = useRef(false);
+  const text = useRef<HTMLDivElement>(null);
+  const unfold = (next: "day" | "week", from: HTMLElement) => {
+    openers.current.push(from);
+    history.pushState(history.state, "");
+    setView(next);
+  };
+  const fold = () => {
+    // A second tap before the first lands would leave the page.
+    if (leaving.current) return;
+    leaving.current = true;
+    history.back();
+  };
+  useEffect(() => {
+    if (!view) return;
+    const popped = () => {
+      leaving.current = false;
+      setView(view === "week" ? "day" : null);
+      const from = openers.current.pop();
+      requestAnimationFrame(() =>
+        (from?.isConnected && !from.matches(":disabled")
+          ? from
+          : text.current
+        )?.focus(),
+      );
+    };
+    window.addEventListener("popstate", popped);
+    return () => window.removeEventListener("popstate", popped);
+  }, [view]);
   const forward = () => {
+    if (panel) return;
     if (open) setOpen(false);
     else if (looking) back();
     else if (!end) to(now + 1);
@@ -1283,6 +1325,11 @@ export function Book(p: Common) {
     <div
       ref={page}
       className="mood-paper absolute inset-0 mx-auto flex max-w-[430px] flex-col pb-[var(--dock)]"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !panel) return;
+        e.stopPropagation();
+        fold();
+      }}
     >
       <div
         ref={veil}
@@ -1291,7 +1338,10 @@ export function Book(p: Common) {
         className="pointer-events-none absolute inset-0 z-20 opacity-0"
       />
       <Layers />
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-2.5 [&_button]:pointer-events-auto [&_.st-strip]:pointer-events-auto">
+      <div
+        inert={panel === "week"}
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-2.5 [&_button]:pointer-events-auto [&_.st-strip]:pointer-events-auto"
+      >
         <Top {...p} />
         <div className="mt-2 flex justify-end">
           <button
@@ -1317,6 +1367,8 @@ export function Book(p: Common) {
         />
       </div>
       <div
+        ref={text}
+        inert={panel === "week"}
         role="group"
         aria-label="본문. 누르거나 오른쪽 화살표로 다음 줄을 읽고, 위로 올려 지난 줄을 봐요"
         tabIndex={0}
@@ -1346,151 +1398,202 @@ export function Book(p: Common) {
             gains={open ? [] : p.gains}
             still={still}
             small={asking && p.choices.length > 0}
+            day={!!panel}
           />
         )}
-        {!leaf ? (
-          <p className="p-6 pt-20 font-serif">{p.empty}</p>
-        ) : (
-          <div
-            ref={log}
-            className={
-              "mood-log st-strip min-h-0 flex-1 overflow-y-auto overscroll-contain " +
-              (story ? "mt-[58px]" : "")
-            }
-            onScroll={(e) => {
-              const y = e.currentTarget.scrollTop;
-              if (y >= home(now) - 24) turnTo(false);
-              else if (y < top.current) turnTo(true);
-              top.current = y;
-              hint(e.currentTarget);
-            }}
-          >
+        <div
+          className={
+            "relative flex min-h-0 flex-1 flex-col " +
+            (story && leaf ? "mt-[58px]" : "")
+          }
+        >
+          {!leaf ? (
+            <p className="p-6 pt-20 font-serif">{p.empty}</p>
+          ) : (
             <div
-              ref={body}
-              className="relative flex min-h-full flex-col justify-end"
+              ref={log}
+              inert={!!panel}
+              className={
+                "mood-log st-strip min-h-0 flex-1 overflow-y-auto overscroll-contain " +
+                (panel ? (story ? "opacity-60" : "invisible") : "")
+              }
+              onScroll={(e) => {
+                const y = e.currentTarget.scrollTop;
+                if (y >= home(now) - 24) turnTo(false);
+                else if (y < top.current) turnTo(true);
+                top.current = y;
+                hint(e.currentTarget);
+              }}
             >
               <div
-                role="log"
-                className={
-                  "flex flex-col gap-[14px] px-7 pt-8 leading-[1.8] " +
-                  say +
-                  (asking || !end ? "pb-1" : "pb-[72px]")
-                }
+                ref={body}
+                className="relative flex min-h-full flex-col justify-end"
               >
-                {list.slice(0, now + 1).flatMap((l, i) => {
-                  const words = l.lines.map((f) => {
-                    const before = list[i - 1];
-                    return (
-                      <Line
-                        key={i}
-                        f={f}
-                        i={i}
-                        named={
-                          !!f.speaker &&
-                          f.kind !== "player" &&
-                          (before?.turn !== l.turn ||
-                            f.speaker !== before.lines[0]?.speaker)
-                        }
-                        letters={i === now && !!momentOf(l)}
-                        opacity={
-                          looking ? 0.92 : (faded[now - i] ?? faded.at(-1)!)
-                        }
-                      />
-                    );
-                  });
-                  const id = comes[i];
-                  if (!id) return words;
-                  let to = i;
-                  while (to < now && list[to + 1].scene.cg === id) to++;
-                  return [
-                    <Plate
-                      key={"picture " + i}
-                      id={id}
-                      leaf={list[to]}
-                      still={still}
-                      line={words.length ? undefined : i}
-                      opacity={looking || to === now ? 1 : 0.4}
-                    />,
-                    ...words,
-                  ];
-                })}
-                {end && p.busy && (
-                  <p role="status" className="animate-pulse opacity-80">
-                    이어지는 이야기를 쓰고 있어요
-                  </p>
-                )}
-              </div>
-              {!end && (
                 <div
-                  aria-hidden
-                  className="flex h-[68px] shrink-0 justify-center pt-6"
+                  role="log"
+                  className={
+                    "flex flex-col gap-[14px] px-7 pt-8 leading-[1.8] " +
+                    say +
+                    (asking || !end ? "pb-1" : "pb-[72px]")
+                  }
                 >
-                  <i className="mood-next" />
+                  {list.slice(0, now + 1).flatMap((l, i) => {
+                    const words = l.lines.map((f) => {
+                      const before = list[i - 1];
+                      return (
+                        <Line
+                          key={i}
+                          f={f}
+                          i={i}
+                          named={
+                            !!f.speaker &&
+                            f.kind !== "player" &&
+                            (before?.turn !== l.turn ||
+                              f.speaker !== before.lines[0]?.speaker)
+                          }
+                          letters={i === now && !!momentOf(l)}
+                          opacity={
+                            looking ? 0.92 : (faded[now - i] ?? faded.at(-1)!)
+                          }
+                        />
+                      );
+                    });
+                    const id = comes[i];
+                    if (!id) return words;
+                    let to = i;
+                    while (to < now && list[to + 1].scene.cg === id) to++;
+                    return [
+                      <Plate
+                        key={"picture " + i}
+                        id={id}
+                        leaf={list[to]}
+                        still={still}
+                        line={words.length ? undefined : i}
+                        opacity={looking || to === now ? 1 : 0.4}
+                      />,
+                      ...words,
+                    ];
+                  })}
+                  {end && p.busy && (
+                    <p role="status" className="animate-pulse opacity-80">
+                      이어지는 이야기를 쓰고 있어요
+                    </p>
+                  )}
                 </div>
-              )}
-              {end && answer && (
-                <div className="flex flex-col gap-2.5 px-5 pb-1 pt-3">
-                  {p.finish ?? (
-                    <>
-                      <div className="flex flex-col px-2 empty:hidden">
-                        {p.choices.map((c, i) => (
-                          <button
-                            key={c}
-                            type="button"
-                            style={{ "--i": i } as CSSProperties}
-                            data-picked={
-                              picked === null ? undefined : picked === i
-                            }
-                            onClick={() => pick(i)}
-                            className="mood-choice font-serif text-[calc(16px*var(--say,1))]"
-                          >
-                            {c}
-                          </button>
-                        ))}
-                        {!!p.choices.length && own !== leaf.turn && (
-                          <button
-                            type="button"
-                            disabled={picked !== null}
-                            className="flex min-h-11 items-center gap-2 border-t border-white/[.11] text-left font-serif text-[14px] text-[var(--high)] opacity-80"
-                            onClick={() => setOwn(leaf.turn)}
-                          >
-                            <Icon name="pen" size={14} />
-                            직접 쓰기
-                          </button>
-                        )}
-                      </div>
-                      {(own === leaf.turn || !p.choices.length) && (
-                        <Composer {...p} dark />
-                      )}
-                      {!!p.passing?.length && (
-                        <div
-                          role="group"
-                          aria-label="시간 보내기"
-                          className="flex flex-wrap justify-center gap-x-1 border-t border-white/15 pt-1.5"
-                        >
-                          {p.passing.map((c) => (
+                {!end && (
+                  <div
+                    aria-hidden
+                    className="flex h-[68px] shrink-0 justify-center pt-6"
+                  >
+                    <i className="mood-next" />
+                  </div>
+                )}
+                {end && answer && (
+                  <div
+                    className={
+                      "flex flex-col gap-2.5 px-5 pb-1 pt-3 " +
+                      (panel ? "hidden" : "")
+                    }
+                  >
+                    {p.finish ?? (
+                      <>
+                        <div className="flex flex-col px-2 empty:hidden">
+                          {p.choices.map((c, i) => (
                             <button
                               key={c}
                               type="button"
-                              disabled={picked !== null}
-                              className="min-h-11 px-2.5 text-[13px] text-white/75 hover:text-white"
-                              onClick={() => p.onPass?.(c)}
+                              style={{ "--i": i } as CSSProperties}
+                              data-picked={
+                                picked === null ? undefined : picked === i
+                              }
+                              onClick={() => pick(i)}
+                              className="mood-choice font-serif text-[calc(16px*var(--say,1))]"
                             >
                               {c}
                             </button>
                           ))}
+                          {!!p.choices.length && own !== leaf.turn && (
+                            <button
+                              type="button"
+                              disabled={picked !== null}
+                              className="flex min-h-11 items-center gap-2 border-t border-white/[.11] text-left font-serif text-[14px] text-[var(--high)] opacity-80"
+                              onClick={() => setOwn(leaf.turn)}
+                            >
+                              <Icon name="pen" size={14} />
+                              직접 쓰기
+                            </button>
+                          )}
                         </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
+                        {(own === leaf.turn || !p.choices.length) && (
+                          <Composer {...p} dark />
+                        )}
+                        {p.agenda && (
+                          <div className="px-2">
+                            <button
+                              type="button"
+                              disabled={picked !== null}
+                              className="mood-choice flex items-center justify-between gap-4 font-serif text-[calc(16px*var(--say,1))]"
+                              onClick={(e) => unfold("day", e.currentTarget)}
+                            >
+                              <span>오늘 할 일 고르기</span>
+                              <span className="shrink-0 font-sans text-[13px] text-[#D6C6D8]">
+                                남은 시간{" "}
+                                {p.agenda.timetable!.slots.length -
+                                  p.agenda.timetable!.index}
+                                칸
+                              </span>
+                            </button>
+                          </div>
+                        )}
+                        {!!p.passing?.length && (
+                          <div
+                            role="group"
+                            aria-label="전투 행동"
+                            className="flex flex-wrap justify-center gap-x-1 border-t border-white/15 pt-1.5"
+                          >
+                            {p.passing.map((c) => (
+                              <button
+                                key={c}
+                                type="button"
+                                disabled={picked !== null}
+                                className="min-h-11 px-2.5 text-[13px] text-white/75 hover:text-white"
+                                onClick={() => p.onPass?.(c)}
+                              >
+                                {c}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+          {panel && (
+            <DayPanel
+              agenda={p.agenda!}
+              over={story}
+              busy={p.busy}
+              onPick={(command) => {
+                fold();
+                p.onPass?.(command);
+              }}
+              onWeek={(from) => unfold("week", from)}
+              onClose={fold}
+            />
+          )}
+        </div>
       </div>
-      <div className="relative flex h-9 shrink-0 items-center justify-center font-serif text-[13px]">
-        {looking ? (
+      <div
+        inert={panel === "week"}
+        className={
+          "relative flex shrink-0 items-center justify-center font-serif text-[13px] " +
+          (p.agenda ? "h-11" : "h-9")
+        }
+      >
+        {looking && !panel ? (
           <button
             type="button"
             className="h-9 px-4 font-semibold text-[var(--high)]"
@@ -1499,7 +1602,26 @@ export function Book(p: Common) {
             읽던 곳으로 ↓
           </button>
         ) : (
-          <span aria-live="polite">{p.day}</span>
+          <span aria-live="polite">
+            {p.agenda ? (
+              <button
+                type="button"
+                aria-expanded={!!panel}
+                disabled={p.busy && !panel}
+                className="flex min-h-11 max-w-[206px] items-center gap-1.5 px-2"
+                onClick={(e) =>
+                  panel ? fold() : unfold("day", e.currentTarget)
+                }
+              >
+                <span className="truncate border-b border-(--pink) leading-[1.7]">
+                  {p.day}
+                </span>
+                <Icon name="down" size={14} />
+              </button>
+            ) : (
+              p.day
+            )}
+          </span>
         )}
         {p.busy && (
           <button
@@ -1510,12 +1632,13 @@ export function Book(p: Common) {
             멈추기
           </button>
         )}
-        {!p.busy && end && p.price > 0 && !p.finish && (
+        {!p.busy && (end || panel) && p.price > 0 && !p.finish && (
           <span className="absolute right-7 text-[12px] opacity-80">
             {p.price}크레딧
           </span>
         )}
       </div>
+      {panel === "week" && <Week agenda={p.agenda!} onClose={fold} />}
     </div>
   );
 }
