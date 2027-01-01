@@ -354,5 +354,5 @@ returning end_id;
 
 1. Google Cloud 프로젝트에 Vertex AI API와 결제를 활성화하고 실행 서비스 계정에 필요한 추론 권한을 부여한다. 로컬은 `gcloud auth application-default login`, 배포는 연결된 서비스 계정 또는 Workload Identity로 ADC를 제공한다. 키 파일을 저장소에 두지 않는다. GOOGLE_VERTEX_API_KEY는 설정하지 않는다.
 2. GOOGLE_VERTEX_PROJECT와 GOOGLE_VERTEX_LOCATION을 지정한다. 기본 global 외에 us, eu를 허용한다. 모델별 지원 위치와 데이터 처리 지역을 확인한다. 기존 CHAT_MODE=claude가 유료 실행 스위치다. 기본 모델과 관계·요약은 Anthropic 설정을 유지하므로 ANTHROPIC_API_KEY도 필요하다.
-3. VERTEX_PRICES에 모델 ID별 base와 step을 정수 크레딧으로 지정한다. MODEL_RATES_USD에는 동일 ID로 백만 토큰당 input, output, read, write를 추가한다. 실제 계약 단가로 입력한다. .env.example의 판매가는 형식 예시다. 프로젝트·판매가·원가가 누락된 모델은 숨기고 요청도 거부한다. mock 모드에서는 모의 응답만 제공한다.
+3. VERTEX_PRICES에 모델 ID별 base와 step을 정수 크레딧으로 지정한다. MODEL_RATES_USD에는 동일 ID로 백만 토큰당 input, output, read, write를 추가한다. 실제 계약 단가로 입력한다. .env.example에는 [25차 권장 판매가와 손익](PRICING.md)을 반영했다. 프로젝트·판매가·원가가 누락된 모델은 숨기고 요청도 거부한다. mock 모드에서는 모의 응답만 제공한다.
 4. 허용 ID는 gemini-3.8-flash, gemini-3.5-flash, gemini-3.5-flash-lite, gemini-3.1-flash-lite, gemini-4-argon, gemini-4-carbon, gemini-4-hydrogen, gemini-4-neon이다. [모델 수명 주기](https://docs.cloud.google.com/gemini/platform/models/model-versions)와 프로젝트 접근 권한을 대조한다. 본문은 Vertex 스트리밍을 사용한다. 입력 예산은 UTF-8 바이트로 보수적으로 추정하므로 긴 한국어 대화가 일찍 잘릴 수 있다. Claude 토큰 계산·캐싱 옵션은 Gemini에 보내지 않는다. 완료 후 SDK 사용량으로 추론과 캐시를 집계한다. 다른 공급자로 자동 재시도하지 않는다.

@@ -120,3 +120,7 @@
 ## 24차 인증과 모델 공급자
 
 모든 API에서 protectedRoute와 요청 제한을 유지한다. 관리자와 신고 심사 경로는 owner(req, true)를 사용한다. 민감한 오류는 safeLog로 고정 사건명만 남긴다. 개인정보 파기 범위를 늘릴 때 보존 예외와 미리보기 테스트를 갱신한다. Gemini 본문은 Vertex ADC 전용이며 모델 ID와 원가·판매가를 서버에서 확인한다. 관계와 요약은 Anthropic을 유지한다. 개인정보 안내 버전은 24.1이다.
+
+## 25차 판매가
+
+Claude 직접 연동과 기존 세 모델의 판매가를 유지한다. Gemini Global 단가와 제안 판매가는 .env.example, 시장가 비교와 계산 가정은 PRICING.md를 참고한다. 단가 변경 후 node scripts/pricing25.mjs로 표를 다시 만들고 --check로 검증한다. 운영 환경에는 별도로 적용한다.
