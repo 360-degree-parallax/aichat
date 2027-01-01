@@ -3,11 +3,6 @@ import { estimate } from "./cost";
 import type { Tx } from "./rooms";
 import { z } from "zod";
 const credits = z.coerce.number().int().min(0).max(1000000);
-export const turnPrice = () =>
-  process.env.CHAT_MODE === "claude"
-    ? credits.parse(process.env.TURN_CREDITS ?? 200)
-    : 0;
-
 // Call under the same per-account advisory lock used for turn submission.
 export async function wallet(tx: Tx, user: string) {
   const initial = credits.parse(process.env.WELCOME_CREDITS ?? 1000);
