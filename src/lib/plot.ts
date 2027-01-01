@@ -176,6 +176,7 @@ export function direct(
   actionId?: number,
   seed = "preview",
   relation?: History["relation"],
+  version: 54 | 55 = 55,
 ) {
   const scenes = new Map(p.scenes.map((s) => [s.id, s]));
   let current = scenes.get(p.starts[start])!,
@@ -420,6 +421,7 @@ export function direct(
     recent,
     progress?.free ? undefined : current.tension,
     locked,
+    version,
   );
   const hints = threads?.view(people, index);
 

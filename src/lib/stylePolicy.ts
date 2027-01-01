@@ -34,3 +34,16 @@ export function stylePolicy(genre = "", tension?: string) {
   };
 }
 export type StylePolicy = ReturnType<typeof stylePolicy>;
+
+// First recognized genre wins for hybrid titles. Unknown genres keep the prior default.
+export function styleVersion(genre: string): 54 | 55 {
+  const first = genre
+    .normalize("NFKC")
+    .replace(/\s/g, "")
+    .match(
+      /궁정|스포츠|운동|SF|공상과학|사이언스|로맨스|연애|미연시|추리|미스터리|스릴러|공포/i,
+    )?.[0];
+  return first && /궁정|스포츠|운동|SF|공상과학|사이언스/i.test(first)
+    ? 54
+    : 55;
+}

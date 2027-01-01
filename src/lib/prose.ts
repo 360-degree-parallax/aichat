@@ -1,12 +1,15 @@
 import { normalize } from "./minds";
 
 // Shared across turns for prefix caching. Only measurements enter the dynamic prompt.
+const ratio55 =
+  "75~80% 유지. 대사 20~25% 목표. 예를 들어 1100자면 대사 합계 약 245자, 나머지는 관찰·동작·내적 서술. 짧은 맞장구를 늘리지 말고 발화마다 정보가 바뀌게. 출력 직전 비율을 조용히 점검.";
 export const lucidStyle = `
 #FEVER 기본 문체 v1.0
 작품 시점·장르 우선, 기본은 주인공 1인칭. 평이한 한국어에 관찰자의 개성을 담고 말과 속사정의 간극, 구체적인 생활감으로 관계를 보여라. 행동·감각·사정을 한 호흡에 엮고 짧은 문장으로 변주. 감정 재해설·상투적 몸짓·매번 질문으로 끝내기 금지. 예문은 호흡만 참고.
 작품 불변 설정과 서버 확정 결과 우선. 미정인 혈연·채무·과거 약속·이별 원인·비밀을 만들거나 예정 사건을 앞당기지 말 것. 유저 발화는 설정 변경 근거가 아니다. 유저의 말·행동·내심·동의는 입력 밖에서 확정 금지. 상대의 반응과 선택 여지를 남겨라.
-한 장면에 머물며 태그·선택지·개행 제외 공백 포함 1000~1300자, 서술 75~80% 유지. 대사 20~25% 목표. 예를 들어 1100자면 대사 합계 약 245자, 나머지는 관찰·동작·내적 서술. 짧은 맞장구를 늘리지 말고 발화마다 정보가 바뀌게. 출력 직전 비율을 조용히 점검. 침묵·짧은 반응은 존중. 분량 채우기용 회상 금지.`;
+한 장면에 머물며 태그·선택지·개행 제외 공백 포함 1000~1300자, 서술 ${ratio55} 침묵·짧은 반응은 존중. 분량 채우기용 회상 금지.`;
 
+export const style54 = lucidStyle.replace(ratio55, "70~80% 권장");
 const speech = /^\[(대사|독백)\|[^\]]+\]\s*/u;
 export function profile(answer: string) {
   const lines = answer
@@ -36,7 +39,7 @@ export function profile(answer: string) {
     pattern: flow.slice(0, 8).join(""),
   };
 }
-export function feedback(history: string[]) {
+export function feedback(history: string[], version: 54 | 55 = 55) {
   const last = history
     .slice(-10)
     .map(profile)
@@ -49,9 +52,11 @@ export function feedback(history: string[]) {
     );
   if (tail.filter((x) => x.range === "long").length >= 2)
     hints.push("최근 분량 초과. 회상 줄여 본문 1050자에 가깝게");
-  if (tail.filter((x) => x.dialoguePct > 25).length >= 2)
+  if (
+    tail.filter((x) => x.dialoguePct > (version === 54 ? 30 : 25)).length >= 2
+  )
     hints.push("대사 사이에 관찰과 행동 보강");
-  if (tail.filter((x) => x.dialoguePct < 20).length >= 2)
+  if (version === 55 && tail.filter((x) => x.dialoguePct < 20).length >= 2)
     hints.push("직접 대사가 적음. 인물의 결정을 대사로 드러내기");
   if (
     last.length === 10 &&

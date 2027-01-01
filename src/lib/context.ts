@@ -1,4 +1,4 @@
-import { lucidStyle } from "./prose";
+import { lucidStyle, style54 } from "./prose";
 import { compactNarration } from "./quality";
 import { recallOwn, type Scope } from "./minds";
 import { brief } from "./brief";
@@ -110,6 +110,7 @@ export async function context(
   references: string[] = [],
   scope?: Scope,
   slots?: Map<string, string>,
+  version: 54 | 55 = 55,
 ) {
   const selected = references.slice();
   const budget = limit(process.env.CHAT_INPUT_TOKENS, 40000, 100000);
@@ -191,7 +192,7 @@ export async function context(
     (extra ? extra + "\n" : "") +
     instruction +
     (room.story ? direction : "") +
-    (sceneGuide ? lucidStyle : "") +
+    (sceneGuide ? (version === 54 ? style54 : lucidStyle) : "") +
     (fixedSecret ? "\n#내부설정 " + fixedSecret : "") +
     (compact && cast.length === 1
       ? ""

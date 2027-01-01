@@ -161,6 +161,7 @@ export function editor(
   history: Row[],
   phase?: z.infer<typeof tension>,
   locked: string[] = [],
+  version: 54 | 55 = 55,
 ) {
   const recent = history.slice(-6).map((r) => r.answer ?? "");
   const past = new Set(recent.flatMap(sentences));
@@ -178,7 +179,10 @@ export function editor(
   const contradictions =
     c?.anchors.flatMap((x) => x.contradictions.map(normalize)) ?? [];
   const guide = {
-    구성보정: feedback(history.map((r) => r.answer ?? "")),
+    구성보정: feedback(
+      history.map((r) => r.answer ?? ""),
+      version,
+    ),
     "진도유지(고백·재회 제안과 관계 확정 금지)": locked,
     완급: phase ? tempo[phase] : undefined,
     불변: c?.anchors.map((a) => a.fact),

@@ -26,7 +26,7 @@ import { identity, verified, database } from "../../../lib/history";
 import { current, path, room, lock, messages } from "../../../lib/rooms";
 import { cover, runJob, enqueue } from "../../../lib/hierarchy";
 import { activePrompts } from "../../../lib/admin";
-import { stylePolicy } from "../../../lib/stylePolicy";
+import { stylePolicy, styleVersion } from "../../../lib/stylePolicy";
 import { judge } from "../../../lib/judge";
 import {
   context,
@@ -255,6 +255,8 @@ async function handlePOST(req: Request) {
         text,
         previousAction,
         r.id,
+        undefined,
+        styleVersion(curated.genre),
       );
       if (scenePlan.ended)
         return Response.json({ error: "ended" }, { status: 409 });
@@ -472,6 +474,7 @@ async function handlePOST(req: Request) {
         actionId,
         r.id,
         decision.relationship,
+        styleVersion(job.curated.genre),
       );
       if (actionId && scenePlan.action) usage.actionId = actionId;
       if (scenePlan.story?.free && job.secret) job.secret.events = [];
@@ -510,10 +513,14 @@ async function handlePOST(req: Request) {
       .slice(-2)
       .flatMap((row) => [row.question, row.answer])
       .join("\n");
-    const policy = stylePolicy(
-      job.curated.genre,
-      scenePlan?.current.tension ?? decision.cues?.tension?.[0],
-    );
+    const version = styleVersion(job.curated.genre);
+    const policy =
+      version === 54
+        ? undefined
+        : stylePolicy(
+            job.curated.genre,
+            scenePlan?.current.tension ?? decision.cues?.tension?.[0],
+          );
     const eligible = scenePlan
       ? rankLibrary(
           job.curated.pool,
@@ -550,12 +557,16 @@ async function handlePOST(req: Request) {
       job.secret,
       selected,
       [rules.chat, r.story ? rules.story : ""].filter(Boolean).join("\n"),
-      scenePlan ? scenePlan.prompt + "\n" + policy.guide : undefined,
+      scenePlan && policy
+        ? scenePlan.prompt + "\n" + policy.guide
+        : scenePlan?.prompt,
       scenePlan?.keys,
       references,
       scenePlan?.scope,
       slots,
+      version,
     );
+    if (scenePlan) usage.styleVersion = version;
     usage.prompt = prepared.metrics;
     if (scenePlan) {
       // context drops examples from the tail before reducing other prompt blocks.

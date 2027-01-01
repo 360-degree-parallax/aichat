@@ -367,3 +367,22 @@ test("genre signals rerank and tension caps both slots including legacy passages
   assert.equal(ranked[0].weights.genreFit, 12);
   assert.equal(ranked[1].weights.genreFit, 0);
 });
+test("FEVER genre routing 56 keeps historical style and feedback paired", async () => {
+  const { styleVersion } = await import("../src/lib/stylePolicy.ts");
+  const { feedback, style54, lucidStyle } = await import("../src/lib/prose.ts");
+  for (const g of ["현대 로맨스", "시대 미스터리", "추리", "모험", ""])
+    assert.equal(styleVersion(g), 55);
+  for (const g of [
+    "궁정 판타지",
+    "스포츠 성장물",
+    "sf 드라마",
+    "공상 과학",
+    "ＳＦ 로맨스",
+  ])
+    assert.equal(styleVersion(g), 54);
+  assert.match(style54, /70~80%/);
+  assert.match(lucidStyle, /75~80%/);
+  const h = Array(2).fill("가".repeat(73) + "\n“" + "나".repeat(25) + "”");
+  assert.doesNotMatch(JSON.stringify(feedback(h, 54)), /관찰과 행동 보강/);
+  assert.match(JSON.stringify(feedback(h, 55)), /관찰과 행동 보강/);
+});
