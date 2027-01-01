@@ -1,3 +1,12 @@
+export type ProseVersion = 54 | 55 | 57;
+export function activeStyle(
+  genre: string,
+  mode = process.env.FEVER_STYLE_MODE,
+): ProseVersion {
+  if (mode === "56") return styleVersion(genre);
+  if (mode === "54" || mode === "55") return mode === "54" ? 54 : 55;
+  return 57;
+}
 export function stylePolicy(genre = "", tension?: string) {
   const [prefer, guide] = /추리|미스터리|스릴러|공포/.test(genre)
     ? ["감각 행동묘사 복선회수", "관찰한 물증과 시간 순서로 의심을 좁힌다."]

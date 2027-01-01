@@ -386,3 +386,26 @@ test("FEVER genre routing 56 keeps historical style and feedback paired", async 
   assert.doesNotMatch(JSON.stringify(feedback(h, 54)), /관찰과 행동 보강/);
   assert.match(JSON.stringify(feedback(h, 55)), /관찰과 행동 보강/);
 });
+test("57 uses 54 rhythm across genres and preserves comparison modes", async () => {
+  const { activeStyle } = await import("../src/lib/stylePolicy.ts");
+  const { feedback, style54, style57 } = await import("../src/lib/prose.ts");
+  for (const g of [
+    "현대 로맨스",
+    "시대 미스터리",
+    "궁정 판타지",
+    "스포츠",
+    "SF",
+    "",
+  ]) {
+    assert.equal(activeStyle(g, "57"), 57);
+    assert.equal(activeStyle(g, "54"), 54);
+    assert.equal(activeStyle(g, "55"), 55);
+  }
+  assert.equal(activeStyle("로맨스", "56"), 55);
+  assert.equal(activeStyle("SF", "56"), 54);
+  assert.equal(activeStyle("SF", ""), 57);
+  assert.match(style57, /v1\.1/);
+  assert.match(style54, /v1\.0/);
+  const h = Array(3).fill("가".repeat(73) + "\n“" + "나".repeat(25) + "”");
+  assert.deepEqual(feedback(h), feedback(h, 54));
+});

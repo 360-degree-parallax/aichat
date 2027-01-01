@@ -176,7 +176,7 @@ export function direct(
   actionId?: number,
   seed = "preview",
   relation?: History["relation"],
-  version: 54 | 55 = 55,
+  version: import("./stylePolicy").ProseVersion = 57,
 ) {
   const scenes = new Map(p.scenes.map((s) => [s.id, s]));
   let current = scenes.get(p.starts[start])!,

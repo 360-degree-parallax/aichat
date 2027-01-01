@@ -10,6 +10,12 @@ export const lucidStyle = `
 한 장면에 머물며 태그·선택지·개행 제외 공백 포함 1000~1300자, 서술 ${ratio55} 침묵·짧은 반응은 존중. 분량 채우기용 회상 금지.`;
 
 export const style54 = lucidStyle.replace(ratio55, "70~80% 권장");
+export const style57 = style54
+  .replace("v1.0", "v1.1")
+  .replace(
+    "감정 재해설·상투적 몸짓·매번 질문으로 끝내기 금지.",
+    "행동으로 드러난 마음은 독자가 알아차리게 둔다. 비유는 화자가 평소 보고 만지는 것에서 빌린다. 인물은 저마다 귀에 들어온 말에 답해도 좋다. 평범한 턴은 하던 일이 이어지는 중에 멈춰도 좋다.",
+  );
 const speech = /^\[(대사|독백)\|[^\]]+\]\s*/u;
 export function profile(answer: string) {
   const lines = answer
@@ -39,7 +45,10 @@ export function profile(answer: string) {
     pattern: flow.slice(0, 8).join(""),
   };
 }
-export function feedback(history: string[], version: 54 | 55 = 55) {
+export function feedback(
+  history: string[],
+  version: import("./stylePolicy").ProseVersion = 57,
+) {
   const last = history
     .slice(-10)
     .map(profile)
@@ -53,7 +62,7 @@ export function feedback(history: string[], version: 54 | 55 = 55) {
   if (tail.filter((x) => x.range === "long").length >= 2)
     hints.push("최근 분량 초과. 회상 줄여 본문 1050자에 가깝게");
   if (
-    tail.filter((x) => x.dialoguePct > (version === 54 ? 30 : 25)).length >= 2
+    tail.filter((x) => x.dialoguePct > (version === 55 ? 25 : 30)).length >= 2
   )
     hints.push("대사 사이에 관찰과 행동 보강");
   if (version === 55 && tail.filter((x) => x.dialoguePct < 20).length >= 2)

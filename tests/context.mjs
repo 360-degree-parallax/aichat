@@ -488,7 +488,7 @@ test("directed prompts preserve pinned rules and retrieve relevant cards across 
   }
 });
 
-test("directed LUCID v1 style is fixed, output budget honors explicit limits", async () => {
+test("directed FEVER style is fixed, output budget honors explicit limits", async () => {
   const { outputLimit } = await import("../src/lib/context.ts");
   const prior = process.env.CHAT_OUTPUT_TOKENS;
   try {
@@ -512,7 +512,7 @@ test("directed LUCID v1 style is fixed, output budget honors explicit limits", a
       );
     assert.match(
       (await build("장면")).system[0].content,
-      /FEVER 기본 문체 v1.0/,
+      /FEVER 기본 문체 v1\.1[\s\S]+서술 70~80%/,
     );
     assert.doesNotMatch((await build()).system[0].content, /FEVER 기본 문체/);
   } finally {

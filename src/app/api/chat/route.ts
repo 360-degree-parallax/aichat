@@ -26,7 +26,7 @@ import { identity, verified, database } from "../../../lib/history";
 import { current, path, room, lock, messages } from "../../../lib/rooms";
 import { cover, runJob, enqueue } from "../../../lib/hierarchy";
 import { activePrompts } from "../../../lib/admin";
-import { stylePolicy, styleVersion } from "../../../lib/stylePolicy";
+import { stylePolicy, activeStyle } from "../../../lib/stylePolicy";
 import { judge } from "../../../lib/judge";
 import {
   context,
@@ -256,7 +256,7 @@ async function handlePOST(req: Request) {
         previousAction,
         r.id,
         undefined,
-        styleVersion(curated.genre),
+        activeStyle(curated.genre),
       );
       if (scenePlan.ended)
         return Response.json({ error: "ended" }, { status: 409 });
@@ -474,7 +474,7 @@ async function handlePOST(req: Request) {
         actionId,
         r.id,
         decision.relationship,
-        styleVersion(job.curated.genre),
+        activeStyle(job.curated.genre),
       );
       if (actionId && scenePlan.action) usage.actionId = actionId;
       if (scenePlan.story?.free && job.secret) job.secret.events = [];
@@ -513,9 +513,9 @@ async function handlePOST(req: Request) {
       .slice(-2)
       .flatMap((row) => [row.question, row.answer])
       .join("\n");
-    const version = styleVersion(job.curated.genre);
+    const version = activeStyle(job.curated.genre);
     const policy =
-      version === 54
+      version !== 55
         ? undefined
         : stylePolicy(
             job.curated.genre,
@@ -760,7 +760,10 @@ async function handlePOST(req: Request) {
           chatSlot = undefined;
           // A rejected generation releases the hold without a second model call.
           if (scenePlan) {
-            usage.prose = { version: "1.0", ...proseProfile(answer) };
+            usage.prose = {
+              version: version === 57 ? "1.1" : "1.0",
+              ...proseProfile(answer),
+            };
             const reason = scenePlan.qualityCheck(answer);
             if (reason || usage.outputTruncated || !valid(answer)) {
               usage.qualityFailure =
