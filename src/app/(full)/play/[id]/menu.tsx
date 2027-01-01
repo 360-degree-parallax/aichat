@@ -290,7 +290,6 @@ export function History({ play }: { play: Chat["play"] }) {
   );
 }
 const notes: Record<string, string> = {
-  auto: "장면에 맞는 모델을 골라 써요",
   "claude-haiku-5-5": "가볍고 빨라요",
   "claude-sonnet-5-5": "감정과 묘사가 섬세해요",
   "claude-opus-5-5": "가장 깊이 있게 써요",
@@ -305,12 +304,7 @@ export function Models({
   return (
     <div role="group" aria-label="AI 모델" className="flex flex-col gap-2.5">
       {chat.prices
-        .filter((p) => !chat.trial || p.id === chat.model)
-        .sort(
-          (a, b) =>
-            Number(b.id === "auto") - Number(a.id === "auto") ||
-            a.price - b.price,
-        )
+        .toSorted((a, b) => a.price - b.price)
         .map((p) => {
           const on = p.id === chat.model;
           return (
@@ -344,9 +338,7 @@ export function Models({
           );
         })}
       <p className="px-1 text-[13px] text-[#C9BFD0]">
-        {chat.trial
-          ? "이메일 인증을 마치면 다른 모델도 고를 수 있어요."
-          : "바꾼 모델은 다음 대답부터 써요. 언제든 다시 바꿀 수 있어요."}
+        바꾼 모델은 다음 대답부터 써요. 언제든 다시 바꿀 수 있어요.
       </p>
     </div>
   );

@@ -9,8 +9,7 @@ import { profile as proseProfile } from "../../../lib/prose";
 import { paceRelation } from "../../../lib/quality";
 import { dialogue, permittedSpeech } from "../../../lib/minds";
 import { copies, selectSamples } from "../../../lib/references";
-import { direct, acceptable, routeModel, type Plot } from "../../../lib/plot";
-import { vertexPricing } from "../../../lib/vertex";
+import { direct, acceptable, type Plot } from "../../../lib/plot";
 import { acquire, complete, Overload } from "../../../lib/traffic";
 import { vertexModel } from "../../../lib/vertex";
 import { protectedRoute } from "../../../lib/security";
@@ -19,7 +18,7 @@ import { splitStory, readStory } from "../../../lib/story";
 import { scene } from "../../../lib/character";
 import { indexFacts } from "../../../lib/recall";
 import { wallet, settle, recordCost } from "../../../lib/wallet";
-import { models, defaultModel, quote } from "../../../lib/pricing";
+import { models, first, quote } from "../../../lib/pricing";
 import { after } from "next/server";
 import { authorize, gate, network } from "../../../lib/guard";
 import { identity, verified, database } from "../../../lib/history";
@@ -92,9 +91,8 @@ async function handleGET(req: Request) {
   const params = new URL(req.url).searchParams;
   const selected = models
     .optional()
-    .safeParse(params.get("model") ?? (trial ? "claude-haiku-5-5" : undefined));
+    .safeParse(params.get("model") ?? undefined);
   if (!selected.success) return status(400);
-  const picked = params.get("model") ? selected.data : undefined;
   const mode = z
     .enum(["vn", "novel"])
     .safeParse(new URL(req.url).searchParams.get("mode") ?? "novel");
@@ -144,7 +142,6 @@ async function handleGET(req: Request) {
       live(),
       r.summary_every,
       r.opening?.tier,
-      picked,
     );
     if (params.get("quote") === "1")
       return Response.json(
@@ -166,7 +163,6 @@ async function handleGET(req: Request) {
               live(),
               r.summary_every,
               r.opening?.tier,
-              picked,
             ).turnPrice
           : null,
         room: visible(r),
@@ -190,9 +186,10 @@ async function handleGET(req: Request) {
     );
   });
 }
-// The author picks the first model. A reader may still choose another one.
-const preferred = (r: { opening: { model?: string } | null }) =>
-  models.safeParse(r.opening?.model).data ?? defaultModel();
+// An author may pick the first model of a work without a plot. Everything else
+// starts on the cheapest one, and the reader may choose another for any turn.
+const preferred = (r: { opening: { model?: string; tier?: string } | null }) =>
+  (!r.opening?.tier && models.safeParse(r.opening?.model).data) || first;
 async function* mock(text: string, facts: string[]) {
   yield "“" + text.slice(0, 40) + "” … ";
   await new Promise((resolve) => setTimeout(resolve, 40));
@@ -210,9 +207,6 @@ async function handlePOST(req: Request) {
   const parsed = input.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
   const { requestId, chatId, expectedHead, regenerate } = parsed.data;
-  const requested =
-    parsed.data.model ??
-    (live() && !verified(profile) ? "claude-haiku-5-5" : undefined);
   if (live() && parsed.data.expectedPrice === undefined) return status(400);
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!parsed.data.free && live() && !apiKey) return status(503);
@@ -361,16 +355,7 @@ async function handlePOST(req: Request) {
       secret.prompt = JSON.stringify({ ...base, examples: [] });
       blocked = [...plot.avoid, ...scenePlan.hidden];
     }
-    const selected =
-      tier && scenePlan
-        ? (parsed.data.model ??
-          routeModel(
-            tier,
-            scenePlan.current.important,
-            !verified(profile),
-            !!vertexPricing("gemini-3.8-flash"),
-          ))
-        : (requested ?? preferred(r));
+    const selected = parsed.data.model ?? preferred(r);
     const model = live() ? selected : "mock";
     const parent = rows.at(-1)?.request_id ?? null;
     await tx.execute(
@@ -391,7 +376,6 @@ async function handlePOST(req: Request) {
       live(),
       r.summary_every,
       r.opening?.tier,
-      parsed.data.model,
     ).turnPrice;
     if (
       parsed.data.expectedPrice !== undefined &&
@@ -416,14 +400,8 @@ async function handlePOST(req: Request) {
         ).length
       )
         return status(429);
-      if (verified(profile) && account.available < price) return status(402);
-      const denied = await gate(
-        tx,
-        user,
-        network(req),
-        model,
-        verified(profile),
-      );
+      if (account.available < price) return status(402);
+      const denied = await gate(tx, user, network(req));
       if (denied) return denied;
     }
     if (account.available < price) return status(402);

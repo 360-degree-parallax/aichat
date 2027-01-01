@@ -17,13 +17,7 @@ type Intro = {
   cast: { name: string; line: string; portrait: string | null }[];
   scenes: { title: string; background: string | null; frames: Frame[] }[];
 };
-type Tier = keyof NonNullable<Work["tiers"]>;
 const limit = 12;
-const depths: [Tier, string, string][] = [
-  ["light", "가볍게", "짧은 대답으로 빠르게 오가요"],
-  ["standard", "기본", "대사와 장면이 알맞게 이어져요"],
-  ["cinematic", "깊게", "장면과 마음을 길고 자세히 써요"],
-];
 // The character asks first, then the same picture steps back for the answer.
 function Once({ run }: { run: () => void }) {
   const done = useRef(false);
@@ -56,7 +50,6 @@ function Start({ id, start: wanted, direct, resume }: Entering) {
   const [typed, setTyped] = useState<string | null>(null);
   const [persona, setPersona] = useState<string | null>(null);
   const [place, setPlace] = useState<number | null>(null);
-  const [tier, setTier] = useState<Tier>("standard");
   const [step, setStep] = useState(direct ? 1 : 0);
   const [known] = useState(() => !!direct && !!last.trim());
   const [busy, setBusy] = useState(false);
@@ -86,7 +79,6 @@ function Start({ id, start: wanted, direct, resume }: Entering) {
     "ask",
     "name",
     ...(scenes.length > 1 && !direct ? ["place"] : []),
-    ...(work.tiers && !direct ? ["depth"] : []),
   ];
   const now = steps[step];
   const asked = step > 0;
@@ -98,7 +90,7 @@ function Start({ id, start: wanted, direct, resume }: Entering) {
         id,
         version: intro.data!.version,
         start,
-        ...(work.tiers ? { tier } : {}),
+        ...(work.tiers ? { tier: "standard" } : {}),
         ...(persona
           ? { personaId: persona }
           : { name: name.trim(), ...(gender ? { gender } : {}) }),
@@ -122,7 +114,6 @@ function Start({ id, start: wanted, direct, resume }: Entering) {
   const question = {
     name: "뭐라고 부를까요?",
     place: "어디서 만날까요?",
-    depth: "얼마나 깊게 쓸까요?",
   }[now];
   return (
     <form
@@ -312,35 +303,6 @@ function Start({ id, start: wanted, direct, resume }: Entering) {
                         <Icon name="check" size={14} />
                       </span>
                     )}
-                  </button>
-                ))}
-              </div>
-            )}
-            {now === "depth" && work.tiers && (
-              <div
-                role="radiogroup"
-                aria-labelledby="question"
-                className="flex flex-col gap-2.5"
-              >
-                {depths.map(([v, text, note]) => (
-                  <button
-                    key={v}
-                    type="button"
-                    role="radio"
-                    aria-checked={v === tier}
-                    onClick={() => setTier(v)}
-                    className={
-                      box(v === tier) +
-                      " flex min-h-[72px] items-center justify-between gap-3 rounded-[18px] px-5 text-left"
-                    }
-                  >
-                    <span>
-                      <b className="block font-serif text-[18px]">{text}</b>
-                      <span className="text-[13px]">{note}</span>
-                    </span>
-                    <span className="shrink-0 text-[13px] font-semibold">
-                      {work.tiers![v].base}크레딧~
-                    </span>
                   </button>
                 ))}
               </div>

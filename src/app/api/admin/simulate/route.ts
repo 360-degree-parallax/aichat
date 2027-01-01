@@ -8,8 +8,8 @@ import { writer } from "../../../../lib/originals";
 import { protectedRoute } from "../../../../lib/security";
 import { gatePolicy } from "../../../../lib/safety";
 import { draft, problems, status, field } from "../../../../lib/studio";
-import { direct, routeModel, tiers } from "../../../../lib/plot";
-import { vertexPricing } from "../../../../lib/vertex";
+import { direct, tiers } from "../../../../lib/plot";
+import { first } from "../../../../lib/pricing";
 const input = z.strictObject({
   draft,
   state: relation.optional(),
@@ -50,7 +50,7 @@ export const POST = protectedRoute(async (req) => {
   if (denied) return denied;
   const parsed = input.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
-  const { draft: d, start, tier, text, rows } = parsed.data;
+  const { draft: d, start, text, rows } = parsed.data;
   if (!d.plot || problems(d).length || !d.starts[start]) return status(422);
   const tracked = slots(d.stats, d.cast);
   const plan = direct(
@@ -130,13 +130,6 @@ export const POST = protectedRoute(async (req) => {
             .join(" "),
           [...d.plot.avoid, ...plan.hidden],
         ),
-    model: plan.ended
-      ? null
-      : routeModel(
-          tier,
-          plan.current.important,
-          false,
-          !!vertexPricing("gemini-3.8-flash"),
-        ),
+    model: plan.ended ? null : first,
   });
 });
