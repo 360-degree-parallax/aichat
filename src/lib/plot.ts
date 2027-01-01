@@ -98,6 +98,7 @@ export const plot = z
     const people = new Set(p.scenes.flatMap(roster));
     const ids = new Set(p.scenes.map((s) => s.id));
     const dynamic =
+      p.world?.actors.some((a) => a.npcMode === "AI 자율") ||
       !!p.world?.npcGoals?.length ||
       p.world?.autonomy !== undefined ||
       p.world?.beats?.some((b) => b.kind === "ending");
@@ -170,6 +171,7 @@ export const plot = z
   });
 export type Plot = z.infer<typeof plot>;
 type History = {
+  npcDrafts?: import("./npcLife").Draft[];
   npcPicks?: number[];
   proposal?: Proposal | null;
   free_actions?: string[] | null;
@@ -192,6 +194,7 @@ export function direct(
   version: import("./stylePolicy").ProseVersion = 65,
   proposal?: Proposal,
   npcPicks?: number[],
+  npcDrafts?: import("./npcLife").Draft[],
 ) {
   // A turn is decided by the values the reader could see before it.
   let values: Values = tracked?.initial ?? {};
@@ -422,6 +425,7 @@ export function direct(
           next
         ),
       );
+    if (row.npcDrafts) state?.nextLife(at + 1, row.npcDrafts);
     if (row.npcPicks) state?.planNPC(row.npcPicks);
     if (hold(result)) continue;
     if (state?.paused() || state?.fighting()) continue;
@@ -485,6 +489,8 @@ export function direct(
     text && !ended && p.world?.npcGoals?.length
       ? state?.planNPC(npcPicks)
       : undefined;
+  const life =
+    text && !ended ? state?.nextLife(rows.length + 1, npcDrafts) : undefined;
   const progress = arc?.view();
   const finalTurn =
     !(text && hold(action)) &&
@@ -814,9 +820,15 @@ export function direct(
       : undefined,
     audit: mind?.audit(),
     npcPicks: npc?.accepted,
-    eventRequest: npc?.choices.length
-      ? { ...incident?.request, npcOptions: npc.choices }
-      : incident?.request,
+    npcDrafts: life?.accepted,
+    eventRequest:
+      life || npc?.choices.length || incident?.request
+        ? {
+            ...incident?.request,
+            npcLife: life?.request,
+            npcOptions: npc?.choices.length ? npc.choices : undefined,
+          }
+        : undefined,
     proposal: incident?.accepted,
     receipt: dynamic.receipt(rows.length + (text ? 1 : 0)),
     offer: dynamic.pending(),

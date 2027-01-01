@@ -131,6 +131,7 @@ const names: Record<string, string> = {
   initial: "초기값",
   min: "최소",
   max: "최대",
+  npcMode: "NPC 목표·행동 방식",
   hidden: "비공개",
   owner: "소유자",
   value: "값",
@@ -404,13 +405,15 @@ function Form({
                   ? "변수 이름"
                   : label(key)) +
             (Array.isArray(v[key]) ? " · " + v[key].length : "");
-          const child = <Form k={key} s={sub} v={v[key]} on={edit} />;
+          const fieldValue =
+            key === "npcMode" ? (v[key] ?? "작가 지정") : v[key];
+          const child = <Form k={key} s={sub} v={fieldValue} on={edit} />;
           return (
             <div
               key={key}
               className="flex items-start gap-2 border-b border-zinc-400/20 py-2 text-sm"
             >
-              {v[key] === undefined ? (
+              {fieldValue === undefined ? (
                 <button
                   className="text-pink-600"
                   onClick={() => edit(seed(sub))}
@@ -427,7 +430,7 @@ function Form({
                       {child}
                     </label>
                   )}
-                  {!s.required?.includes(key) && (
+                  {key !== "npcMode" && !s.required?.includes(key) && (
                     <button
                       aria-label={title + " 해제"}
                       onClick={() => edit(undefined)}
@@ -1065,6 +1068,13 @@ export function GameDesign() {
                       </p>
                     )}
                   </fieldset>
+                )}
+                {tab === "actors" && (
+                  <p>
+                    기본은 작가 지정이에요. 인물별 NPC 목표·행동 방식을 AI
+                    자율로 바꾸면 등록한 목표는 보관하고 AI가 새 목표와 행동을
+                    정해요. 기존 일과와 약속을 우선해요.
+                  </p>
                 )}
                 {tab === "npcGoals" && (
                   <p>
