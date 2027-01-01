@@ -20,6 +20,7 @@ import { allowed } from "./bonds";
 import { condition, effect, type Values } from "./stats";
 import { modules, indicators, validModules, automate } from "./modules";
 import { dispatch, dispatcher } from "./dispatch";
+import { npcLife, npcMode } from "./npcLife";
 import { autonomy, features } from "./autonomy";
 import { roll } from "./narrative";
 import { z } from "zod";
@@ -170,6 +171,7 @@ export const world = z.strictObject({
       z.strictObject({
         id: name,
         place: name,
+        npcMode: npcMode.optional(),
         hidden: z.boolean().default(false),
       }),
     )
@@ -585,12 +587,22 @@ export function createWorld(
     : undefined;
   const completed = new Map<string, number>();
   const activities = new Map<string, string>();
+  const life = npcLife(
+    w.actors.filter((a) => a.npcMode === "AI 자율").map((a) => a.id),
+    w.places,
+    locations,
+  );
   const goals = (w.npcGoals ?? [])
     .map((g, index) => ({ g, id: index + 1, progress: 0, next: w.day }))
+    .filter(({ g }) => !life.ids.has(g.actor))
     .sort((a, b) => b.g.priority - a.g.priority);
-  const minutes = [...new Set(goals.map(({ g }) => g.minute))].sort(
-    (a, b) => a - b,
-  );
+  const background = !!(goals.length || life.ids.size);
+  const hours = life.ids.size
+    ? Array.from({ length: 24 }, (_, i) => 60 * i)
+    : [];
+  const minutes = [
+    ...new Set([...hours, ...goals.map(({ g }) => g.minute)]),
+  ].sort((a, b) => a - b);
   const worked = new Map<string, number>();
   const plans = new Map<string, number>();
   function candidatesForNPC() {
@@ -646,6 +658,8 @@ export function createWorld(
   function tick(time: number, reserved: Set<string>) {
     if (judge?.active()) return;
     const day = Math.floor(time / 1440) + 1;
+    if (life.ids.size && time % 60 === 0)
+      life.tick(day, reserved, worked, agenda?.activities ?? activities);
     const picked = goals
       .filter((t) => t.g.minute === time % 1440)
       .sort(
@@ -692,14 +706,14 @@ export function createWorld(
         locations,
         values,
         emit,
-        goals.length ? { minutes, tick } : undefined,
+        background ? { minutes, tick } : undefined,
       )
     : undefined;
   const backgroundMinutes = minutes;
   function advance(minutes: number, arrive = () => {}) {
     if (agenda) agenda.advance(clock + minutes, arrive);
     else {
-      if (goals.length) {
+      if (background) {
         for (
           let day = Math.floor((cursor + 1) / 1440);
           day <= Math.floor((clock + minutes) / 1440);
@@ -859,7 +873,7 @@ export function createWorld(
     }
     if (
       !id &&
-      (agenda || goals.length) &&
+      (agenda || background) &&
       !free &&
       !scheduleDay &&
       !judge?.active()
@@ -1016,7 +1030,7 @@ export function createWorld(
       .map((a) => ({
         id: a.id,
         place: locations.get(a.id)!,
-        ...(agenda || goals.length
+        ...(agenda || background
           ? { activity: (agenda?.activities ?? activities).get(a.id) }
           : {}),
       }));
@@ -1081,13 +1095,27 @@ export function createWorld(
   }
   return {
     planNPC,
+    nextLife: (turn: number, input: unknown) => {
+      if (!life.ids.size || judge?.active() || free) return;
+      const options = life.options(turn)!;
+      return {
+        request: {
+          ...options,
+          day: Math.floor(clock / 1440) + 1,
+          minute: clock % 1440,
+          playerAt: locations.get("player"),
+          completed: [...completed.keys()],
+        },
+        accepted: life.accept(turn, input),
+      };
+    },
     situation: (acted: boolean) => {
       const day = Math.floor(clock / 1440) + 1,
         place = locations.get("player")!;
       return {
         day,
         place,
-        localActivities: w.npcGoals?.length
+        localActivities: background
           ? w.actors
               .flatMap((a) => {
                 const activity = (agenda?.activities ?? activities).get(a.id);

@@ -240,6 +240,7 @@ async function handlePOST(req: Request) {
         revision >= 500)
     )
       return status(409);
+    const previousLife = regenerate ? rows.at(-1)?.npcDrafts : undefined;
     const previousNPC = regenerate ? rows.at(-1)?.npcPicks : undefined;
     const previousProposal = regenerate ? rows.at(-1)?.proposal : undefined;
     const previousAction = regenerate ? rows.at(-1)?.action_id : undefined;
@@ -256,6 +257,7 @@ async function handlePOST(req: Request) {
             sql`select prompt,lorebook,events,cast_data,settings from chat_secrets where chat_id=${r.id}`,
           )
         : [];
+    const npcCast = secret?.cast_data;
     const tier = r.opening?.tier;
     let curated: Awaited<ReturnType<typeof stylePool>> = {
       genre: "",
@@ -431,6 +433,8 @@ async function handlePOST(req: Request) {
       frozenPlot,
       curated,
       previousAction,
+      npcCast,
+      previousLife,
       previousNPC,
       previousProposal,
       blocked,
@@ -499,6 +503,16 @@ async function handlePOST(req: Request) {
       !regenerate && scenePlan?.eventRequest
         ? {
             ...scenePlan.eventRequest,
+            npcLife: scenePlan.eventRequest.npcLife && {
+              ...scenePlan.eventRequest.npcLife,
+              bible: job.frozenPlot?.bible.slice(0, 600),
+              actors: scenePlan.eventRequest.npcLife.actors.map((a) => ({
+                ...a,
+                character: job.npcCast
+                  ?.find((c) => c.name === a.actor)
+                  ?.description.slice(0, 500),
+              })),
+            },
             setting: String(JSON.parse(job.secret!.prompt).world ?? "").slice(
               0,
               1400,
@@ -582,7 +596,8 @@ async function handlePOST(req: Request) {
     if (
       job.frozenPlot &&
       r.opening &&
-      (job.frozenPlot.world?.npcGoals?.length ||
+      (job.frozenPlot.world?.actors.some((a) => a.npcMode === "AI 자율") ||
+        job.frozenPlot.world?.npcGoals?.length ||
         job.frozenPlot.world?.autonomy?.length ||
         scenePlan?.story ||
         scenePlan?.scope?.people ||
@@ -607,6 +622,11 @@ async function handlePOST(req: Request) {
           ? job.previousNPC
           : "npcPicks" in decision
             ? decision.npcPicks
+            : undefined,
+        regenerate
+          ? job.previousLife
+          : "npcDrafts" in decision
+            ? decision.npcDrafts
             : undefined,
       );
       if (actionId && scenePlan.action) usage.actionId = actionId;
@@ -793,7 +813,7 @@ async function handlePOST(req: Request) {
       const done = await tx.execute(
         sql`update chat_turns set status=${state},choices=${JSON.stringify(state === "complete" ? choices : [])}::jsonb,answer=${answer},
  relation=${state === "complete" ? JSON.stringify(prepared!.data.relationship) : null}::jsonb,
- active_lore=${JSON.stringify(state === "complete" ? (r.opening ? [] : (prepared?.data.lore.map((e) => e.key) ?? [])) : [])}::jsonb,usage=${JSON.stringify({ ...usage, npcPicks: state === "complete" ? scenePlan?.npcPicks : undefined, proposal: state === "complete" ? scenePlan?.proposal : undefined })}::jsonb,
+ active_lore=${JSON.stringify(state === "complete" ? (r.opening ? [] : (prepared?.data.lore.map((e) => e.key) ?? [])) : [])}::jsonb,usage=${JSON.stringify({ ...usage, npcDrafts: state === "complete" ? scenePlan?.npcDrafts : undefined, npcPicks: state === "complete" ? scenePlan?.npcPicks : undefined, proposal: state === "complete" ? scenePlan?.proposal : undefined })}::jsonb,
  stats=${state === "complete" && detail ? JSON.stringify(stats) : null}::jsonb,detail=${state === "complete" && detail ? JSON.stringify(detail) : null}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
       );
       if (!current || !done.length) state = "aborted";

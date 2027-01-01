@@ -314,3 +314,7 @@ Node 24의 npm run author로 설계 JSON과 스튜디오 draft를 분리한다. 
 ## 72차 NPC 자율 목표와 지연 사건
 - STUDIO72.md와 tests/game72.mjs 참조. 게임 시간만 진행하며 NPC 비공개 목표는 판정용으로 한정한다. 본문에는 현재 장소의 공개 활동만 전달한다.
 - world.npcGoals, world.autonomy[].followDays를 사용한다. 서버가 작가 일정, 조건, 인물별 일일 한도, 효과를 검증한다. AI가 동순위 후보를 고른 경우 완료된 분기의 usage.npcPicks를 재생한다.
+
+## 73차 인물별 자율 목표 생성
+- STUDIO73.md와 tests/game73.mjs 참조. world.actors[].npcMode가 생략되면 작가 지정이다. AI 자율 인물은 등록된 목표를 보존하되 실행하지 않고 기존 판정에서 최대 두 명씩 계획을 생성·변경한다.
+- 완료된 턴의 usage.npcDrafts만 재생한다. 비공개 목적은 본문과 공개 상태에서 제외한다. 장소와 인물을 서버에서 검증하고 자율 계획으로 직접 보상이나 효과를 쓰지 않는다.
