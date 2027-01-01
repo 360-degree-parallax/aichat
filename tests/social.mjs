@@ -90,6 +90,52 @@ test("catalog, feedback, private instructions and resume after withdrawal", asyn
   await call("social", "DELETE", remove, 204);
   const room = await call("works/play", "POST", { id, version: 1 }, 201);
   await call("chat?chatId=" + room.id);
+  const insights = (path = "", code = 200, user = author) =>
+    call("creator?days=7" + path, "GET", undefined, code, user);
+  const filter = "&workId=" + id;
+  await insights(filter, 404, reader);
+  await insights("&days=8", 400);
+  const send = async (chatId, user) => {
+    const r = await fetch("http://127.0.0.1:3000/api/chat", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer " + user,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        chatId,
+        requestId: crypto.randomUUID(),
+        text: "private-question",
+      }),
+    });
+    assert.equal(r.status, 200);
+    await r.text();
+  };
+  const preview = await call(
+    "works/play",
+    "POST",
+    { id, version: 2, preview: true },
+    201,
+    author,
+  );
+  await send(preview.id, author);
+  await send(room.id, reader);
+  const report = await insights(filter);
+  const work = report.works.find((w) => w.id === id);
+  assert.equal(work.turns, 1);
+  assert.equal(work.readers, 1);
+  assert.equal(work.single, 1);
+  assert.equal(work.newcomers, 1);
+  assert.equal(report.followers, 1);
+  assert.equal(report.daily.length, 7);
+  assert.equal(report.models[0].n, 1);
+  for (const key of ["likes", "follows", "turns"])
+    assert.equal(
+      report.daily.reduce((sum, d) => sum + d[key], 0),
+      1,
+    );
+  for (const key of [secret, "private-question", "cost_nusd", room.id])
+    assert.ok(!JSON.stringify(report).includes(key));
   await edit(2, "withdraw");
   assert.deepEqual(await catalog(), []);
   assert.deepEqual(await list(), []);

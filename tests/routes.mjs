@@ -6,6 +6,7 @@ const routes = {
   assets: "GET POST PATCH DELETE",
   characters: "GET POST PATCH DELETE",
   chat: "GET POST",
+  creator: "GET",
   chats: "GET POST PATCH DELETE",
   library: "GET",
   lorebook: "POST",

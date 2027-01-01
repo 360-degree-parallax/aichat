@@ -19,7 +19,8 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { sql } from "drizzle-orm";
 import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
-const { turnPrice, wallet, settle } = await import("../src/lib/wallet.ts");
+const { turnPrice, wallet, settle, recordCost } =
+  await import("../src/lib/wallet.ts");
 test("credit settlement charges completed turns once and releases failed and aborted holds", async (t) => {
   const config = JSON.parse(
     execFileSync("supabase", ["status", "-o", "json"], {
@@ -40,10 +41,34 @@ test("credit settlement charges completed turns once and releases failed and abo
   delete process.env.TURN_CREDITS;
   const price = turnPrice();
   assert.equal(price, 200);
+  const writer = await client.auth.signInAnonymously();
+  assert.ifError(writer.error);
+  const author = writer.data.user.id;
   const rollback = new Error("rollback fixture");
   await assert.rejects(
     drizzle(db).transaction(async (tx) => {
       await wallet(tx, user);
+      const [work] = await tx.execute(
+        sql`insert into works(owner_id,draft) values(${author},'{}') returning id`,
+      );
+      const [room] = await tx.execute(
+        sql`insert into chats(owner_id,opening) values(${user},${JSON.stringify({ workId: work.id, preview: false })}::jsonb) returning id`,
+      );
+      await recordCost(
+        tx,
+        user,
+        crypto.randomUUID(),
+        "summary",
+        "missing-price",
+        null,
+        room.id,
+      );
+      const [cost] = await tx.execute(
+        sql`select * from work_model_costs where work_id=${work.id}`,
+      );
+      assert.equal(cost.stage, "summary");
+      assert.equal(Number(cost.unknown_costs), 1);
+      assert.equal(cost.known_nusd, null);
       for (const state of ["complete", "failed", "aborted"]) {
         const id = crypto.randomUUID();
         await tx.execute(

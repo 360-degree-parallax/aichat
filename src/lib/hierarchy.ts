@@ -154,7 +154,7 @@ export async function extract(chat: string, rows: Step[], user: string) {
           const model =
             process.env.ANTHROPIC_SUMMARY_MODEL || process.env.ANTHROPIC_MODEL!;
           await db.transaction((tx) =>
-            recordCost(tx, user, lease, "summary", model, summaryUsage),
+            recordCost(tx, user, lease, "summary", model, summaryUsage, chat),
           );
         }
       }

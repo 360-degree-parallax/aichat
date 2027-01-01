@@ -203,9 +203,10 @@ export async function POST(req: Request) {
           "relationship",
           decision.model,
           decision.usage,
+          r.id,
         );
       if (chatStarted)
-        await recordCost(tx, user, requestId, "chat", model!, usage);
+        await recordCost(tx, user, requestId, "chat", model!, usage, r.id);
       if (
         !current ||
         signal.aborted ||

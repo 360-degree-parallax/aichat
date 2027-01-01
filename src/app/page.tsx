@@ -124,6 +124,7 @@ export default function Page() {
     <main className="mx-auto flex h-dvh max-w-2xl flex-col px-5 py-6">
       <header className="flex items-center justify-between border-b border-white/15 pb-5">
         <strong className="text-xl tracking-widest">LUCID(루시드)</strong>
+        <a href="/creator">작가 통계</a>
         <a href="/login">계정</a>
         <small>{mode || "연결 대기"}</small>
       </header>
