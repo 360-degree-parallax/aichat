@@ -235,6 +235,10 @@ try {
         },
         world: {
           places: ["역"],
+          inventory: {
+            items: [{ id: "배지", unique: true }],
+            stock: [{ owner: "world", item: "배지" }],
+          },
           calendar: {
             epoch: "2028-02-29",
             appointments: [
@@ -289,6 +293,8 @@ try {
           rules: [
             {
               command: "입장",
+              at: "역",
+              transaction: { op: "pickup", item: "배지" },
               intent: "개찰구를 통과한다",
               minutes: 7,
               changes: [{ id: "표", add: -1 }],
@@ -373,6 +379,9 @@ try {
       const rel =
         await db`select relation->>'affinity' as score from chat_turns where chat_id=${chatId} order by id`;
       assert.equal(rel[0].score, rel[4].score);
+      assert.deepEqual(history.progress.world.inventory.items, [
+        { item: "배지", count: 1, equipped: false },
+      ]);
       assert.equal(history.progress.world.minute, 487);
       assert.equal(
         history.progress.world.calendar.appointments[0].status,

@@ -1,3 +1,10 @@
+import {
+  inventory,
+  needs,
+  transaction,
+  validateStock,
+  possessions,
+} from "./inventory";
 import { calendar, schedule, validCalendar } from "./calendar";
 import { z } from "zod";
 
@@ -23,6 +30,8 @@ const change = z.union([
   z.strictObject({ id: name, add: number }),
 ]);
 const rule = z.strictObject({
+  needs,
+  transaction,
   scene: name.optional(),
   command: name.optional(),
   pace: z.enum(["free", "story"]).optional(),
@@ -38,6 +47,7 @@ const rule = z.strictObject({
   changes: z.array(change).max(16).default([]),
 });
 const beat = z.strictObject({
+  needs,
   id: name,
   kind: z.enum(["event", "quest", "complete", "fail", "route", "ending"]),
   title: name,
@@ -63,6 +73,7 @@ const beat = z.strictObject({
   changes: rule.shape.changes,
 });
 export const world = z.strictObject({
+  inventory: inventory.optional(),
   calendar: calendar.optional(),
   day: z.int().min(1).max(100000).default(1),
   minute: z.int().min(0).max(1439).default(480),
@@ -99,6 +110,14 @@ export function validWorld(w: World, scenes: Set<string>) {
   const actors = new Set(w.actors.map((a) => a.id));
   const vars = new Map(w.variables.map((v) => [v.id, v]));
   const beats = w.beats ?? [];
+  if (
+    !validateStock(
+      w.inventory,
+      new Set(w.actors.filter((a) => !a.hidden).map((a) => a.id)),
+      [...w.rules, ...beats],
+    )
+  )
+    return false;
   const seen = new Map<string, (typeof beats)[number]>();
   for (const b of beats) {
     if (
@@ -162,7 +181,7 @@ export function validWorld(w: World, scenes: Set<string>) {
     w.rules.every(
       (r) =>
         (r.command !== undefined || r.scene !== undefined) &&
-        (!(r.intent || r.pace) || !!r.command) &&
+        (!(r.intent || r.pace || r.transaction) || !!r.command) &&
         (!r.present || r.present.every((id) => actors.has(id))) &&
         (!r.scene || scenes.has(r.scene)) &&
         (!r.at || places.has(r.at)) &&
@@ -192,6 +211,7 @@ export function createWorld(
   let clock = (w.day - 1) * 1440 + w.minute;
   const locations = new Map(w.actors.map((a) => [a.id, a.place]));
   locations.set("player", w.start);
+  const bag = w.inventory ? possessions(w.inventory, locations) : undefined;
   const defs = new Map(w.variables.map((v) => [v.id, v]));
   const values = new Map(w.variables.map((v) => [v.id, v.initial]));
   const agenda = w.calendar
@@ -234,6 +254,7 @@ export function createWorld(
     if (!rules) return;
     const r = rules.find(
       (r) =>
+        (!r.needs || bag?.has(r.needs)) &&
         (!selected || r === selected) &&
         (!r.scene || scene === r.scene) &&
         (!r.present ||
@@ -252,9 +273,11 @@ export function createWorld(
         r.when.every((c) => values.get(c.id) === c.equals),
     );
     if (!r)
-      return selected || rules.some((x) => x.intent)
+      return selected || rules.some((x) => x.intent || x.transaction || x.needs)
         ? { status: "blocked" as const }
         : undefined;
+    if (r.transaction && !bag?.apply(r.transaction))
+      return { status: "blocked" as const };
     if (r.pace) free = r.pace === "free";
     const minutes = agenda && free ? 0 : r.minutes;
     advance(minutes, () => {
@@ -267,7 +290,7 @@ export function createWorld(
     return {
       status: "applied" as const,
       command: r.command,
-      intent: r.intent,
+      intent: r.intent ?? (r.transaction ? r.command : undefined),
       minutes,
     };
   }
@@ -287,6 +310,7 @@ export function createWorld(
   }
   function matches(b: NonNullable<World["beats"]>[number]) {
     return (
+      (!b.needs || bag?.has(b.needs)) &&
       clock >= (b.day - 1) * 1440 + b.minute &&
       (!b.at || locations.get("player") === b.at) &&
       b.when.every((c) => values.get(c.id) === c.equals)
@@ -308,6 +332,7 @@ export function createWorld(
       .filter((v) => privateView || (!v.hidden && visible.has(v.owner)))
       .map((v) => ({ id: v.id, owner: v.owner, value: values.get(v.id)! }));
     return {
+      ...(bag ? { inventory: bag.view(privateView) } : {}),
       ...(agenda ? { calendar: agenda.view(privateView) } : {}),
       day: Math.floor(clock / 1440) + 1,
       minute: clock % 1440,
@@ -317,6 +342,7 @@ export function createWorld(
     };
   }
   return {
+    giftAffinity: (actor?: string) => bag?.affinity(actor) ?? 0,
     init: () => advance(0),
     apply,
     act,

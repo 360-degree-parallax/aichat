@@ -252,3 +252,33 @@ Node 24에서 node scripts/prompt-size.mjs로 합성 입력의 본문 모델 요
 - 약속은 플레이어와 배우의 공개 일정이다. 배우도 직접 도착해야 한다. 두 사람이 10시에 함께 있으면 onTime, 이후 10시 10분까지 만나면 late, 그때까지 못 만나면 missed다. 어느 쪽의 귀책인지는 구분하지 않는다. when은 개시 시점에 확정한다. 다른 조건의 약속을 별도 ID로 등록해 시간을 바꿀 수 있다.
 - 기억 규칙의 on에 `{"appointment":"약속","outcome":"late"}` 또는 `{"anniversary":"개관"}`을 사용한다. 기억으로 남길 내용은 facts에 정의하고 observe로 연결한다. 2월 29일은 윤년에만 발생한다.
 - progress.world.calendar에 날짜, 요일, 계절, 시간대, 당일 기념일과 공개 약속 상태가 나온다. 비공개 모임은 관리자 시뮬레이션 응답의 world.calendar.meetings에서 최근 32건만 확인한다.
+
+## 39차 소지품과 거래
+
+world에 다음처럼 설정한다. 예시는 진이 있는 장소에서 꽃을 사서 선물하면 개인 루트가 열리는 구성이다. 기존 작품의 places, start, actors, 결말 설정은 유지한다.
+
+```json
+{
+  "inventory": {
+    "currency": "은화",
+    "items": [{"id":"꽃"}, {"id":"검","unique":true,"slot":"손"}],
+    "stock": [{"owner":"진","item":"꽃","count":3}, {"owner":"world","item":"검"}],
+    "wallets": [{"owner":"player","balance":20}],
+    "prices": [{"actor":"진","item":"꽃","buy":8,"sell":4}],
+    "tastes": [{"actor":"진","item":"꽃","affinity":15}]
+  },
+  "rules": [
+    {"command":"구매","intent":"진에게 꽃 한 송이를 산다","transaction":{"op":"buy","actor":"진","item":"꽃"}},
+    {"command":"선물","intent":"진에게 꽃 한 송이를 준다","transaction":{"op":"gift","actor":"진","item":"꽃"}}
+  ],
+  "beats": [
+    {"id":"친구","kind":"route","actor":"진","affinity":15,"action":"선물","title":"첫 선물","cue":"진이 꽃을 소중히 간직한다"}
+  ]
+}
+```
+
+- 수량 count 기본값은 1이다. 공개 배우와 player는 각각 가방과 지갑이 있다. world는 획득용 공동 재고다. pickup에는 규칙의 at으로 장소를 지정한다. lose는 영구 소실, consume은 consumable이 true인 물건만 소비한다.
+- equip과 unequip은 owner와 item을 쓴다. 기본 소유자는 player다. 같은 slot에는 한 종류만 착용한다. 마지막 수량이 빠지면 자동 해제된다. 규칙이나 사건에 `"needs":[{"item":"검","equipped":true}]`를 추가해 착용을 요구한다. equipped를 빼면 소지만 검사한다.
+- buy와 sell은 유저 관점의 구매와 판매다. 가격표와 별도로 허용할 행동 규칙을 등록한다. 판매가는 구매가 이하다. actor는 같은 장소에 있어야 한다. receive는 배우에게서 받기, gift는 배우에게 주기다. swap은 유저가 item을 count개 주고 배우에게서 take를 amount개 받는다.
+- 선물은 배우별 품목당 처음 한 번만 호감도 보정을 준다. 보정 합계는 -100부터 100까지다. 배우가 지정된 사건과 현재 화자의 장면 전환 조건에 반영된다. 원본 감정 점수는 유지한다.
+- progress.world.inventory에서 플레이어 잔액, 소지품, 선물 보정, 현장 가격표를 확인한다. 모델에는 현장 가격표를 등록순 최대 8개 전달한다. 관리자 시뮬레이션의 world.inventory.owners에서 배우별 재산과 월드 재고를 확인한다.

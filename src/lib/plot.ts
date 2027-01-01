@@ -214,7 +214,11 @@ export function direct(
         (!e.requiresMind || mind?.allows(e.requiresMind)) &&
         (!e.requiresBeat || arc?.has(e.requiresBeat)) &&
         (!e.requiresAction || result?.command === e.requiresAction) &&
-        (row.relation?.affinity ?? 0) >= e.affinity &&
+        Math.max(
+          0,
+          (row.relation?.affinity ?? 0) +
+            (state?.giftAffinity(current.speaker) ?? 0),
+        ) >= e.affinity &&
         (row.relation?.trust ?? 0) >= e.trust &&
         e.requires.every((k) => clues.has(k)) &&
         (!e.keywords.length ||
@@ -300,6 +304,21 @@ export function direct(
             visible.place,
           ]
         : undefined,
+      소지금: visible?.inventory && [
+        visible.inventory.currency,
+        visible.inventory.balance,
+      ],
+      "소지품(명,수,착용)": visible?.inventory?.items.map((i) => [
+        i.item,
+        i.count,
+        i.equipped,
+      ]),
+      "상점일부(판매자,품명,구매가,판매가,재고유무)": visible?.inventory?.offers
+        .slice(0, 8)
+        .map((x) => [x.actor, x.item, x.buy, x.sell, x.available]),
+      선물호감보정: visible?.inventory?.gifts.find(
+        (g) => g.actor === current.speaker,
+      )?.affinity,
       달력: visible?.calendar && [
         visible.calendar.date,
         "월화수목금토일"[visible.calendar.weekday - 1],

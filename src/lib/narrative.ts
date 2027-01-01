@@ -42,7 +42,8 @@ export function narrative(beats: Beat[], state: State, seed: string) {
         (b.action && action !== b.action) ||
         (state.paused() && (!b.action || b.kind === "ending")) ||
         (event && b.kind === "event") ||
-        (bond?.affinity ?? 0) < b.affinity ||
+        Math.max(0, (bond?.affinity ?? 0) + state.giftAffinity(b.actor)) <
+          b.affinity ||
         (bond?.trust ?? 0) < b.trust ||
         (b.quest && quests.get(b.quest)?.status !== "active") ||
         !b.requires.every((k) => fired.has(k)) ||

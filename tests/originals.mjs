@@ -925,3 +925,124 @@ test("calendar restricts appointment memory and handles annual triggers once per
   assert.equal(direct(p, 0, [], "10080").audit.relations[0].trust, 50);
   assert.equal(direct(p, 0, [], "정지").audit.relations.length, 0);
 });
+
+const stock39 = {
+  items: [
+    { id: "검", unique: true, slot: "손" },
+    { id: "꽃", consumable: true },
+    { id: "밀서" },
+  ],
+  stock: [
+    { item: "검", owner: "world" },
+    { item: "꽃", owner: "진", count: 3 },
+    { item: "밀서", owner: "진" },
+  ],
+  wallets: [{ owner: "player", balance: 10 }],
+  prices: [{ actor: "진", item: "꽃", buy: 8, sell: 4 }],
+  tastes: [{ actor: "진", item: "꽃", affinity: 15 }],
+};
+const world39 = {
+  ...saga.world,
+  inventory: stock39,
+  rules: [
+    { op: "buy", item: "꽃", actor: "진" },
+    { op: "sell", item: "꽃", actor: "진" },
+    { op: "gift", item: "꽃", actor: "진" },
+    { op: "receive", item: "꽃", actor: "진" },
+    { op: "consume", item: "꽃" },
+    { op: "pickup", item: "검" },
+    { op: "equip", item: "검" },
+    { op: "lose", item: "검" },
+    { op: "swap", item: "검", take: "꽃", amount: 4, actor: "진" },
+    { op: "swap", item: "검", take: "꽃", amount: 2, actor: "진" },
+  ].map((transaction, i) => ({
+    transaction,
+    at: "야영지",
+    minutes: 1,
+    command: i === 9 ? "trade" : transaction.op,
+    intent: "행동" + i,
+  })),
+  beats: [
+    beat("검술", "event", { needs: [{ item: "검", equipped: true }] }),
+    beat("친구", "route", { actor: "진", affinity: 15 }),
+    beat("귀환", "ending", { requires: ["친구"], needs: [{ item: "밀서" }] }),
+  ],
+};
+const work39 = plot.parse({ ...saga, world: world39 });
+const run39 = (commands, text = "", id) =>
+  direct(
+    work39,
+    0,
+    commands.map((x) => row36(x)),
+    text,
+    id,
+  );
+test("inventory trades validate both wallets, natural language and replay", () => {
+  const r = run39([], "꽃을 산다", 1);
+  assert.equal(r.world.inventory.balance, 2);
+  assert.deepEqual(r.world, run39(["buy"]).world);
+  assert.equal(
+    r.privateWorld.inventory.owners.find((x) => x.owner === "진").balance,
+    8,
+  );
+  assert.doesNotMatch(JSON.stringify([r.world, r.prompt]), /밀서|owners/);
+  const blocked = run39(["buy"], "buy");
+  assert.equal(blocked.action.status, "blocked");
+  assert.deepEqual(blocked.world, r.world);
+  assert.equal(run39(["buy"], "sell").world.inventory.balance, 6);
+  assert.equal(run39(["receive"], "sell").action.status, "blocked");
+  assert.equal(run39(["buy"], "consume").world.inventory.items.length, 0);
+});
+test("inventory unique items, equipment and atomic swaps", () => {
+  const rows = ["pickup", "equip"];
+  assert.deepEqual(run39(rows).story.events, ["검술"]);
+  for (const op of ["pickup", "swap", "equip"]) {
+    const r = run39(rows, op);
+    assert.equal(r.action.status, "blocked");
+    assert.deepEqual(r.privateWorld, run39(rows).privateWorld);
+  }
+  assert.equal(run39(rows, "trade").world.inventory.items[0].count, 2);
+  assert.equal(run39([...rows, "lose"], "pickup").action.status, "blocked");
+  assert.equal(run39([], "pickup").world.inventory.items[0].count, 1);
+});
+test("inventory gifts unlock routes once and reject invalid ownership", () => {
+  const r = run39(["buy", "gift", "receive"], "gift");
+  assert.equal(r.world.inventory.gifts[0].affinity, 15);
+  assert.equal(r.story.routes[0].actor, "진");
+  assert.equal(run39([], "gift").story.routes.length, 0);
+  for (const x of [
+    { owner: "player", item: "검" },
+    { owner: "ghost", item: "꽃" },
+    { owner: "player", item: "꽃", count: -1 },
+  ]) {
+    assert.equal(
+      plot.safeParse({
+        ...saga,
+        world: {
+          ...world39,
+          inventory: { ...stock39, stock: [...stock39.stock, x] },
+        },
+      }).success,
+      false,
+    );
+  }
+});
+test("inventory shop visibility and handoff depend on location", () => {
+  const p = plot.parse({
+    ...saga,
+    world: {
+      ...world39,
+      places: ["야영지", "마을"],
+      actors: [{ id: "진", place: "마을" }],
+    },
+  });
+  const r = direct(p, 0, [], "buy");
+  assert.equal(r.action.status, "blocked");
+  assert.deepEqual(r.world.inventory.offers, []);
+  assert.equal(run39([]).world.inventory.offers[0].buy, 8);
+  assert.equal(
+    run39(["receive", "receive", "receive"]).world.inventory.offers[0]
+      .available,
+    false,
+  );
+});
