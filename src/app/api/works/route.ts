@@ -37,7 +37,7 @@ async function handleGET(req: Request) {
   if (!id)
     return Response.json({
       works: await db.execute(
-        sql`select id,version,published,updated_at,draft->>'title' as title,draft->>'cover' as cover,draft->>'intro' as intro,(select count(*)::int from editions where work_id=works.id) as editions,(select count(*)::int from editions where work_id=works.id and version<=works.published) as edition,(select coalesce(jsonb_agg(jsonb_build_object('name',c->>'name','portrait',c->'visuals'->>'portrait')),'[]') from jsonb_array_elements(coalesce(draft->'cast','[]')) c) as cast from works where owner_id=${user} order by updated_at desc`,
+        sql`select id,version,published,updated_at,draft->>'title' as title,coalesce(draft->'posters'->>0,draft->>'cover') as cover,draft->>'intro' as intro,(select count(*)::int from editions where work_id=works.id) as editions,(select count(*)::int from editions where work_id=works.id and version<=works.published) as edition,(select coalesce(jsonb_agg(jsonb_build_object('name',c->>'name','portrait',c->'visuals'->>'portrait')),'[]') from jsonb_array_elements(coalesce(draft->'cast','[]')) c) as cast from works where owner_id=${user} order by updated_at desc`,
       ),
     });
   const [work] = await db.execute<{

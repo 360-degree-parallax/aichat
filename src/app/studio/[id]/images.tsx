@@ -207,11 +207,11 @@ export function Images() {
         )}
       </section>
       <section className="flex flex-col gap-2.5">
-        <Label text="배경" note={d.backgrounds.length + " / 11"}>
+        <Label text="배경" note={d.backgrounds.length + " / 30"}>
           <Button
             icon="plus"
             small
-            disabled={d.backgrounds.length >= 11}
+            disabled={d.backgrounds.length >= 30}
             onClick={() => {
               change((d) => {
                 const names = d.backgrounds.map((b) => b.name);

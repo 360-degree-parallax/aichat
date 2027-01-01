@@ -347,6 +347,15 @@ test("B plan shared Unicode limits, legacy books and branch-relative activation"
   assert.deepEqual(active("열쇠", []), []);
   assert.deepEqual(active("지금", [...rows, rows[1]]), []);
 });
+test("finished thumbnails stand in for a cover, stay public and stop at ten", async () => {
+  const { draft, pictures, unready } = await import("../src/lib/studio.ts");
+  const ids = Array.from({ length: 11 }, () => crypto.randomUUID());
+  const d = draft.parse({ title: "별", posters: ids.slice(0, 10) });
+  assert.ok(!unready(d).includes("cover"));
+  assert.ok(unready(draft.parse({ title: "별" })).includes("cover"));
+  for (const id of ids.slice(0, 10)) assert.ok(pictures(d).open.includes(id));
+  assert.equal(draft.safeParse({ title: "별", posters: ids }).success, false);
+});
 test("B plan isolates the prompt prefix and selects only relevant lore, event and supporting roles", async (t) => {
   const { draft } = await import("../src/lib/studio.ts");
   const d = draft.parse({

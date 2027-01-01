@@ -38,6 +38,7 @@ export const useEditor = () => useContext(EditorContext)!;
 export function replaceImage(d: Full, from: string, to: string) {
   const swap = (id?: string) => (id === from ? to : id);
   d.cover = swap(d.cover);
+  d.posters = d.posters?.map((id) => swap(id)!);
   for (const c of d.cast)
     if (c.visuals) {
       c.visuals.portrait = swap(c.visuals.portrait);
