@@ -11,22 +11,22 @@ import {
 } from "react";
 import { call, explain, Failure, request, useImage } from "../lib/browser";
 import type { Detail } from "../lib/rooms";
+import { colors } from "../lib/cue";
 import {
-  colors,
-  rest,
-  type Effect,
-  type Motion,
-  type Sound,
-  type Spot,
-} from "../lib/cue";
-import { Moving, shake, type Move } from "./motion";
+  shownIn,
+  split,
+  type Leaf,
+  type Person,
+  type Shown,
+} from "../lib/scene";
+import { Moving, placed, shake } from "./motion";
 import { music, play } from "./sound";
 import { usePref } from "./session";
 import { blocks, stage, type Frame, type Look } from "../lib/script";
 import { label, type Value } from "../lib/stats";
 import { Icon } from "./studio/ui";
 
-export type Shown = Frame & { turn: number };
+export type { Shown };
 export type Meter = {
   id: string;
   name: string;
@@ -783,88 +783,6 @@ export function Lines({
     </div>
   );
 }
-type Scene = { cg: string | null; back: string | null; face: string | null };
-export const shownIn = (s: Scene) => s.cg ?? s.face ?? s.back;
-type Leaf = {
-  turn: number;
-  from: number;
-  to: number;
-  scene: Scene;
-  lines: Shown[];
-  // Where the picture stands, and whether it just came on.
-  spot: Spot;
-  motion?: Motion;
-  first: boolean;
-  move: Move | null;
-  effects: Effect[];
-  sounds: Sound[];
-  music?: Sound | null;
-};
-// One line to a step. Pictures, effects and sounds come with the line after them.
-export function split(frames: Shown[]) {
-  const list: Leaf[] = [];
-  let scene: Scene = { cg: null, back: null, face: null };
-  let spot = rest;
-  let song: Sound | null | undefined;
-  const motions: Record<string, Motion> = {};
-  for (const [i, f] of frames.entries()) {
-    const was = scene;
-    let now = list.at(-1);
-    // A full picture lasts for its own turn, then the speaker returns.
-    if (now && now.turn !== f.turn && (was.face || was.back))
-      scene = { ...scene, cg: null };
-    if (f.background && f.background !== scene.back)
-      scene = { cg: null, back: f.background, face: null };
-    if (f.media) scene = { ...scene, cg: f.media };
-    if (f.portrait) scene = { ...scene, face: f.portrait };
-    const moved =
-      scene.cg !== was.cg ||
-      (!scene.cg &&
-        (scene.back !== was.back || (was.face && scene.face !== was.face)));
-    if (
-      !now ||
-      now.turn !== f.turn ||
-      now.lines.length ||
-      (moved && f.media && now.scene.cg)
-    )
-      list.push(
-        (now = {
-          turn: f.turn,
-          from: i,
-          to: i,
-          scene,
-          lines: [],
-          spot,
-          motion: motions[shownIn(was) ?? ""],
-          first: false,
-          move: null,
-          effects: [],
-          sounds: [],
-        }),
-      );
-    Object.assign(motions, f.motions);
-    const id = shownIn(scene);
-    if (id && id !== shownIn(was)) {
-      now.motion = motions[id];
-      now.first = true;
-      now.move = null;
-      now.spot = spot = now.motion?.to ?? rest;
-    }
-    for (const e of f.effects ?? [])
-      if (e.kind === "move") {
-        now.move = e;
-        spot = e.to;
-      } else now.effects.push(e);
-    now.sounds.push(...(f.sounds ?? []));
-    // A line that says nothing about music leaves the song playing.
-    if (f.music !== undefined) song = f.music;
-    now.music = song;
-    now.to = i;
-    now.scene = scene;
-    if (!f.media) now.lines.push(f);
-  }
-  return list;
-}
 // The studio frames a picture exactly as the reader will see it.
 export const Picture = ({ url, face }: { url: string; face: boolean }) => (
   // eslint-disable-next-line @next/next/no-img-element
@@ -912,7 +830,7 @@ function useCues(
     const { leaf, loud, still } = latest.current;
     if (!leaf) return;
     // A new picture turns like a page. Plain lines pass in silence.
-    if (opened.current && opened.current !== at && leaf.first)
+    if (opened.current && opened.current !== at && leaf.turned)
       play("turn", loud);
     opened.current = at;
     for (const s of leaf.sounds) play(s, loud);
@@ -944,7 +862,88 @@ function useCues(
   }, [gains]);
   return { page, veil, still, chime: () => play("pick", loud) };
 }
-// One picture: the moment itself, or else the speaker, in its own colours.
+// Whether a picture was cut out, so that the place can show around it.
+const cut = new Map<string, Promise<boolean>>();
+function useCut(url: string | null) {
+  const [state, set] = useState<{ url: string; cut: boolean }>();
+  useEffect(() => {
+    if (!url) return;
+    let on = true;
+    let ask = cut.get(url);
+    if (!ask) {
+      ask = (async () => {
+        const img = new window.Image();
+        img.src = url;
+        await img.decode();
+        const box = document.createElement("canvas");
+        box.width = box.height = 8;
+        const pen = box.getContext("2d")!;
+        pen.drawImage(img, 0, 0, 8, 8);
+        const { data } = pen.getImageData(0, 0, 8, 1);
+        return data[3] < 128 || data[31] < 128;
+      })().catch(() => false);
+      cut.set(url, ask);
+    }
+    ask.then((cut) => on && set({ url, cut }));
+    return () => {
+      on = false;
+    };
+  }, [url]);
+  return state?.url === url ? state?.cut : undefined;
+}
+// Keeps the last picture up until the next one is ready.
+function useKept(url: string | null) {
+  const [kept, keep] = useState(url);
+  if (url && url !== kept) keep(url);
+  return url ?? kept;
+}
+// How far each person stands from the middle, in widths of the stage.
+const places = [[0], [-24, 24], [-32, 0, 32]];
+function Standing({
+  person,
+  leaf,
+  at,
+  still,
+}: {
+  person: Person;
+  leaf: Leaf;
+  at: number;
+  still: boolean;
+}) {
+  const url = useKept(useImage(person.id));
+  const clear = useKept(useCut(url) ? url : null);
+  const lead = person.name === leaf.scene.lead;
+  if (!clear) return null;
+  return (
+    <div
+      className="mood-person absolute inset-0"
+      data-shade={!lead || !leaf.scene.speaking}
+      data-lead={lead}
+      style={{ transform: `translateX(${at}%)` }}
+    >
+      {lead ? (
+        <Moving
+          motion={leaf.motion}
+          spot={leaf.spot}
+          first={leaf.first}
+          move={leaf.move}
+          still={still}
+        >
+          <Picture url={clear} face />
+        </Moving>
+      ) : (
+        <div
+          className="absolute inset-0"
+          style={{ transform: placed(person.spot) }}
+        >
+          <Picture url={clear} face />
+        </div>
+      )}
+    </div>
+  );
+}
+// The moment itself, or the place with whoever is in it. A speaker whose
+// picture was never cut out has the stage alone.
 function Scenery({
   leaf,
   gains,
@@ -957,19 +956,22 @@ function Scenery({
   small: boolean;
 }) {
   const { scene } = leaf;
-  const face = scene.cg ? null : scene.face;
   const id = shownIn(scene);
   const url = useImage(id);
+  const back = useKept(useImage(scene.back));
+  const face = !scene.cg && !!scene.lead;
+  const whole = useCut(face ? url : null) === false;
+  const alone = scene.cg || whole || !scene.cast.length;
   return (
     // It gives way when the choices need the room.
     <div className="mood-stage relative shrink-0" data-small={small}>
-      {url && (
+      {alone && url ? (
         <div
           key={id}
           aria-hidden
           className={
             "mood-cut absolute inset-0 overflow-hidden" +
-            (face ? " mood-plain" : "")
+            (whole ? " mood-plain" : "")
           }
         >
           <Moving
@@ -979,8 +981,25 @@ function Scenery({
             move={leaf.move}
             still={still}
           >
-            <Picture url={url} face={!!face} />
+            <Picture url={url} face={whole} />
           </Moving>
+        </div>
+      ) : (
+        <div
+          key={"place " + scene.back}
+          aria-hidden
+          className="mood-cut absolute inset-0 overflow-hidden"
+        >
+          {back && <Picture url={back} face={false} />}
+          {scene.cast.map((p, i) => (
+            <Standing
+              key={p.name}
+              person={p}
+              leaf={leaf}
+              at={places[scene.cast.length - 1][i]}
+              still={still}
+            />
+          ))}
         </div>
       )}
       <Gains gains={gains} />
@@ -1047,6 +1066,7 @@ export function Book(p: Common) {
   // The next picture is fetched early, so it turns together with its words.
   const next = list[now + 1];
   useImage(next && shownIn(next.scene));
+  useImage(next?.scene.back);
   const to = (i: number) => {
     const next = list[Math.min(last, Math.max(0, i))];
     if (next) setAt(next.to);
