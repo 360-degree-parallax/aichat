@@ -1,17 +1,19 @@
 "use client";
-import { FeverMark } from "../fever";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { opensAt } from "../../lib/realm";
 import { byTaste } from "../../lib/taste";
-import { short, useLoad, usePref } from "../session";
-import { Icon, Pic } from "../studio/ui";
-import { light } from "../mood";
-import { Title } from "../title";
 import { toneOf } from "../../lib/tone";
-import { Card, narrow, Only, ranked, Shelf, State, type Work } from "./cards";
-import { Bell, byWork, enter, useReader } from "./frame";
-import { Faces } from "./faces";
-import { Issue } from "./issue";
+import { FeverBrand, FeverMark } from "../fever";
+import { Step } from "../flip";
+import { light } from "../mood";
+import { ago, short, useLoad, usePref } from "../session";
+import { Icon, Pic } from "../studio/ui";
+import { Title } from "../title";
+import { Counts, narrow, Only, Card, State, Thumb, type Work } from "./cards";
+import { Bell, byWork, useReader, type Play } from "./frame";
+import { said, Scene } from "./scene";
+import { Updates } from "./updates";
 
 type List = { works: Work[] };
 export type Topics = {
@@ -19,191 +21,171 @@ export type Topics = {
   tags: { name: string; n: number }[];
   genres: { name: string; n: number }[];
 };
-const Facts = ({ work: w }: { work: Work }) => (
-  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
-    <span className="flex items-center gap-1">
-      <Icon name="heart" size={16} />
-      {short(w.likes)}
-    </span>
-    <span className="flex items-center gap-1">
-      <Icon name="chat" size={16} />
-      {short(w.plays)}
-    </span>
-  </div>
-);
-function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
-  const { library } = useReader();
+type Slide = { key: string; work: Work; poster?: string };
+// Tall posters, one at a time, with the next one peeking in.
+function Posters({ slides }: { slides: Slide[] }) {
+  const box = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0);
-  const [on, setOn] = useState(
-    () => !matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
-  const n = works.length;
-  const now = at % n;
-  useEffect(() => {
-    if (!on || n < 2) return;
-    const t = setTimeout(() => setAt((at + 1) % n), 6000);
-    return () => clearTimeout(t);
-  }, [on, at, n]);
-  const start = useRef(0);
-  const move = (way: number) => setAt((at + n + way) % n);
-  const two = (n: number) => String(n).padStart(2, "0");
-  const control = "flex h-9 w-9 items-center justify-center";
-  const controls = n > 1 && (
-    <div className="flex items-center text-[13px] font-semibold">
-      <span className="mr-1">
-        {two(now + 1)}
-        <span className="opacity-70"> / {two(n)}</span>
-      </span>
-      <button
-        type="button"
-        aria-label="이전 작품"
-        className={control}
-        onClick={() => move(-1)}
-      >
-        <Icon name="left" size={18} />
-      </button>
-      <button
-        type="button"
-        aria-label="다음 작품"
-        className={control}
-        onClick={() => move(1)}
-      >
-        <Icon name="right" size={18} />
-      </button>
-      <button
-        type="button"
-        aria-label={on ? "자동 넘김 멈추기" : "자동으로 넘기기"}
-        className={control}
-        onClick={() => setOn(!on)}
-      >
-        <Icon name={on ? "pause" : "play"} />
-      </button>
-    </div>
-  );
+  const n = slides.length;
+  const step = () => {
+    const [a, b] = box.current!.children as unknown as HTMLElement[];
+    return b ? b.offsetLeft - a.offsetLeft : 1;
+  };
+  const go = (i: number) =>
+    box.current!.scrollTo({
+      left: i * step(),
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+    });
   return (
-    <section aria-label="추천 작품" className="overflow-hidden">
-      <div className="">
-        <div className="flex h-14 items-center justify-between pl-4 pr-2">
-          <div className="flex gap-3.5 text-[21px] font-bold">
-            <h1 className="flex items-center gap-2">
-              <FeverMark />
-              작품
-            </h1>
-            <Link href="/search?sort=new" className="text-[#71717A]">
-              신작
-            </Link>
-          </div>
-          <div className="flex">
-            <Link
-              href="/search"
-              aria-label="검색"
-              className="flex h-10 w-10 items-center justify-center"
-            >
-              <Icon name="search" size={22} />
-            </Link>
-            <Bell />
-          </div>
-        </div>
-        <nav
-          aria-label="작품 모아 보기"
-          className="st-strip flex gap-[18px] overflow-x-auto whitespace-nowrap px-4 text-[16px]"
-        >
-          <span
-            aria-current="page"
-            className="flex h-10 items-center border-b-2 border-[#18181B] font-bold"
-          >
-            추천
-          </span>
-          {[
-            ["랭킹", "sort=played"],
-            ["신작", "sort=new"],
-            ["업데이트", "sort=latest"],
-            ...genres.map((g) => [g, "genre=" + encodeURIComponent(g)]),
-          ].map(([name, q]) => (
-            <Link
-              key={q}
-              href={"/search?" + q}
-              className="flex h-10 items-center text-[#71717A] hover:text-[#18181B]"
-            >
-              {name}
-            </Link>
-          ))}
-        </nav>
-      </div>
+    <section aria-label="추천 작품" className="relative">
       <div
-        className="relative mx-auto mt-3 aspect-[3/4] w-[min(78%,340px)]"
-        onTouchStart={(e) => {
-          start.current = e.touches[0].clientX;
-        }}
-        onTouchEnd={(e) => {
-          const far = e.changedTouches[0].clientX - start.current;
-          if (n > 1 && Math.abs(far) > 40) move(far < 0 ? 1 : -1);
-        }}
+        ref={box}
+        className="st-strip relative flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-[7%]"
+        onScroll={(e) =>
+          setAt(
+            Math.min(n - 1, Math.round(e.currentTarget.scrollLeft / step())),
+          )
+        }
       >
-        {works.map((w, i) => {
-          // Where this poster stands: 0 is the middle, -1 and 1 peek in.
-          const half = Math.floor(n / 2);
-          const d = ((i - now + n + half) % n) - half;
-          if (Math.abs(d) > 2) return null;
-          return (
-            <div
-              key={w.id}
-              className={
-                "absolute inset-0 overflow-hidden rounded-[20px] bg-[#0A080E] text-white transition-transform duration-500 motion-reduce:transition-none " +
-                (d ? "" : "z-10")
-              }
-              style={{
-                ...light(toneOf(w.id, w.tone)),
-                transform: `translateX(calc(${d} * (100% + 2px))) scale(${d ? 0.93 : 1})`,
-              }}
-            >
+        {slides.map(({ key, work: w, poster }, i) => (
+          <Link
+            key={key}
+            href={"/works/" + w.id}
+            aria-label={w.title + " 자세히 보기"}
+            tabIndex={i === at ? undefined : -1}
+            style={light(toneOf(w.id, w.tone))}
+            className={
+              "relative block h-[clamp(392px,calc(var(--tall)*.585),520px)] w-full shrink-0 snap-center overflow-hidden rounded-[22px] border border-white/15 bg-[#0A080E] text-white transition duration-300 motion-reduce:transition-none " +
+              (i === at ? "" : "scale-[.95] opacity-50")
+            }
+          >
+            {Math.abs(i - at) < 3 && (
               <Pic
-                id={w.posters?.[0] ?? w.cover}
+                id={poster ?? w.cover}
                 alt=""
+                position="50% 30%"
                 className="h-full w-full bg-[#0A080E]!"
               />
-              {d ? (
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  aria-label={w.title + " 보기"}
-                  className="absolute inset-0 cursor-pointer"
-                  onClick={() => setAt(i)}
-                />
+            )}
+            <span className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/60 to-transparent" />
+            <span className="absolute left-4 top-3.5 flex">
+              {w.exclusive ? (
+                <Only />
               ) : (
-                <>
-                  {!w.posters?.length && (
-                    <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(10,8,14,0)_42%,rgba(10,8,14,.72)_70%,rgba(10,8,14,.94))]" />
-                  )}
-                  {w.exclusive && (
-                    <span className="absolute left-3.5 top-3.5 flex">
-                      <Only />
-                    </span>
-                  )}
-                  {!w.posters?.length && (
-                    <div className="absolute inset-x-5 bottom-5 flex flex-col gap-2">
-                      <Title work={w} />
-                      <p className="line-clamp-2 text-[15px]">{w.intro}</p>
-                      <Facts work={w} />
-                    </div>
-                  )}
-                  <Link
-                    href={enter(w.id, library?.sessions)}
-                    aria-label={w.title + " 읽기"}
-                    className="absolute inset-0 rounded-[20px] outline-offset-[-4px]! focus-visible:outline-white!"
-                  />
-                </>
+                <b className="text-[13px]">{w.genre}</b>
               )}
-            </div>
-          );
-        })}
+            </span>
+            <span
+              className={
+                "absolute inset-x-0 bottom-0 px-5 pb-4 pt-24 " +
+                (poster
+                  ? ""
+                  : "bg-[linear-gradient(to_bottom,transparent,rgb(10_8_14/.9)_60%)]")
+              }
+            >
+              {!poster && <Title work={w} />}
+              <span className="mt-3 flex items-center gap-3 text-[13px] text-white/80">
+                <span className="flex items-center gap-1">
+                  <Icon name="heart" size={15} />
+                  <span className="sr-only">좋아요</span>
+                  {short(w.likes)}
+                </span>
+                <span className="flex items-center gap-1">
+                  <Icon name="chat" size={15} />
+                  <span className="sr-only">대화</span>
+                  {short(w.plays)}
+                </span>
+                <b className="ml-auto flex items-center gap-1 text-white">
+                  지금 읽기
+                  <Icon name="right" size={13} />
+                </b>
+              </span>
+            </span>
+          </Link>
+        ))}
       </div>
-      <div className="mt-2 flex justify-center">{controls}</div>
+      <div className="pointer-events-none absolute right-[calc(7%+6px)] top-1 text-white">
+        <Step flip={{ at, go }} count={n} />
+      </div>
     </section>
   );
 }
-// Up to this many works, each one gets a whole page.
-const few = 6;
+// Every part of home asks something, and the cards answer it.
+function Ask({
+  about,
+  title,
+  href,
+  children,
+}: {
+  about: string;
+  title: string;
+  href?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="flex flex-col gap-3.5">
+      <div className="flex items-end justify-between gap-3 px-4">
+        <div className="min-w-0">
+          <p className="text-[13px] text-white/60">{about}</p>
+          <h2 className="mt-0.5 break-keep text-[20px] font-bold leading-[1.35] tracking-[-.4px]">
+            {title}
+          </h2>
+        </div>
+        {href && (
+          <Link
+            href={href}
+            aria-label={about + " 더보기"}
+            className="-mb-2 flex h-11 shrink-0 items-center gap-0.5 text-[13px] text-white/65"
+          >
+            더보기
+            <Icon name="right" size={14} />
+          </Link>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
+// Hidden words in the cards would widen the page without "relative".
+const strip =
+  "st-strip relative flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1";
+const Big = ({ work: w }: { work: Work }) => (
+  <Link
+    href={"/works/" + w.id}
+    className="flex w-[240px] shrink-0 snap-start flex-col rounded-xl"
+  >
+    <Thumb work={w} />
+    <b className="mt-2.5 truncate text-[17px]">{w.title}</b>
+    <span className="mb-1.5 mt-0.5 line-clamp-2 break-keep text-[13px] leading-[1.5] text-white/65">
+      {w.intro}
+    </span>
+    <Counts likes={w.likes} plays={w.plays} />
+  </Link>
+);
+const Resume = ({ talk: s, wide }: { talk: Play; wide: boolean }) => (
+  <Link
+    href={"/play/" + s.id}
+    className={
+      "relative block h-[136px] shrink-0 snap-start overflow-hidden rounded-[20px] border border-white/12 " +
+      (wide ? "w-full" : "w-[86%]")
+    }
+  >
+    <Scene talk={s} side />
+    <span className="absolute inset-y-0 left-[18px] flex w-[62%] flex-col justify-center">
+      <b className="line-clamp-2 break-keep text-[16px] leading-[1.35]">
+        {s.title}
+      </b>
+      <span className="mt-1 truncate text-[13px] text-white/75">{said(s)}</span>
+      <span className="mt-2 text-[12px] text-white/60">
+        {s.round}회차 · {s.turns}턴 · {ago(s.played_at)}
+      </span>
+    </span>
+  </Link>
+);
+// With fewer works than this, one shelf already shows them all.
+const many = 6;
 export function Home() {
   const [taste] = usePref<string>("taste", "");
   const top = useLoad<List>("works?scope=public&sort=trending");
@@ -216,16 +198,11 @@ export function Home() {
     ids?.length ? "works?scope=public&ids=" + ids.join(",") : null,
   );
   const played = useLoad<List>("works?scope=public&sort=played");
-  const only = useLoad<List>("works?scope=public&sort=new&exclusive=1");
+  const fresh = useLoad<List>("works?scope=public&sort=new");
   const mine = useLoad<List>("works?scope=public&sort=foryou");
-  const rising = useLoad<List>("works?scope=public&sort=rising");
-  const rookies = useLoad<List>("works?scope=public&sort=played&rookie=1");
-  const loved = useLoad<List>("works?scope=public&sort=popular");
   const topics = useLoad<Topics>("works/topics");
   const { library, account } = useReader();
-  const waiting = byWork(library?.sessions ?? []).filter(
-    (s) => s.last?.portrait,
-  );
+  const talks = byWork(library?.sessions ?? []);
   const ready =
     featured.error || picked.error || (ids && (!ids.length || picked.data));
   if (!top.data || !ready)
@@ -256,86 +233,139 @@ export function Home() {
       .filter((s) => s.slot === slot)
       .flatMap((s) => picked.data?.works.find((w) => w.id === s.id) ?? []);
   const chosen = from("banner");
-  const row = (title: string, works?: Work[], href?: string) =>
-    !!works?.length && (
-      <Shelf title={title} href={href}>
-        {byTaste(works, taste)
-          .slice(0, 15)
-          .map((w) => (
-            <Card key={w.id} work={w} className={narrow} />
-          ))}
-      </Shelf>
-    );
   const banner = [
     ...chosen,
     ...byTaste(works, taste).filter((w) => !chosen.some((c) => c.id === w.id)),
   ].slice(0, 8);
-  if (works.length <= few) return <Issue works={banner} />;
+  // A single work shows every finished poster it has.
+  const slides: Slide[] =
+    banner.length === 1 && banner[0].posters?.length
+      ? banner[0].posters.map((id) => ({
+          key: id,
+          work: banner[0],
+          poster: id,
+        }))
+      : banner.map((w) => ({ key: w.id, work: w, poster: w.posters?.[0] }));
+  const row = (about: string, title: string, works?: Work[], href?: string) =>
+    !!works?.length && (
+      <Ask about={about} title={title} href={href}>
+        <div className={strip}>
+          {byTaste(works, taste)
+            .slice(0, 12)
+            .map((w) => (
+              <Card key={w.id} work={w} className={narrow} />
+            ))}
+        </div>
+      </Ask>
+    );
+  // The first poster is already on top, so it is not repeated below.
+  const others = (played.data?.works ?? []).filter(
+    (w) => w.id !== banner[0].id,
+  );
+  const words = (topics.data?.tags ?? []).slice(0, 10);
+  const world = talks.find((s) => s.worlds > 0);
   return (
-    <div className="flex flex-col gap-8 pb-10">
-      <Banner
-        works={banner}
-        genres={topics.data?.genres.map((g) => g.name) ?? []}
-      />
-      {!!played.data?.works.length && (
-        <Shelf title="지금 가장 많이 읽는 이야기" href="/search?sort=played">
-          {played.data.works.slice(0, 10).map((w, i) => (
-            <Card key={w.id} work={w} rank={i + 1} className={ranked} />
-          ))}
-        </Shelf>
-      )}
-      {row(
-        "FEVER에서만, 독점 신작",
-        only.data?.works,
-        "/search?sort=new&exclusive=1",
-      )}
-      {row("FEVER가 고른 이야기", from("pick"))}
-      {waiting.length > 0 && (
-        <section className="flex flex-col gap-3 px-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[18px] font-bold">답을 기다리는 사람</h2>
-            <Link
-              href="/talks"
-              className="flex h-11 items-center gap-0.5 text-[13px] text-[#71717A]"
-            >
-              모두 보기
-              <Icon name="right" size={14} />
-            </Link>
-          </div>
-          <Faces
-            people={waiting.slice(0, 4)}
-            className="h-[240px] overflow-hidden rounded-[14px]"
-          />
-        </section>
-      )}
-      {row("나를 위한 추천", mine.data?.works, "/search?sort=foryou")}
-      {row(
-        "대화가 빠르게 늘고 있어요",
-        rising.data?.works,
-        "/search?sort=rising",
-      )}
-      {row(
-        "눈에 띄는 신인 작가",
-        rookies.data?.works,
-        "/search?sort=played&rookie=1",
-      )}
-      {row(
-        "처음이라면 이 이야기부터",
-        loved.data?.works,
-        "/search?sort=popular",
-      )}
-      {account?.studio && (
-        <Link
-          href="/studio"
-          className="mx-4 flex items-center justify-between rounded-[14px] bg-[#FCE7F0] px-5 py-5 text-[#9D1F54]"
-        >
-          <span>
-            <b className="block text-[16px]">한 줄이면 첫 장면이 열려요</b>
-            <span className="text-[14px]">스튜디오에서 바로 만들어 보세요</span>
-          </span>
-          <Icon name="right" size={20} />
-        </Link>
-      )}
+    <div className="pb-8 text-white">
+      <header className="flex h-14 items-center justify-between pl-4 pr-2">
+        <h1 className="text-[20px] font-extrabold tracking-[.5px]">
+          <FeverBrand />
+        </h1>
+        <div className="flex">
+          <Link
+            href="/search"
+            aria-label="검색"
+            className="flex h-10 w-10 items-center justify-center"
+          >
+            <Icon name="search" size={22} />
+          </Link>
+          <Bell />
+        </div>
+      </header>
+      <Posters slides={slides} />
+      <Updates className="mx-4 mt-4 w-[calc(100%-32px)]" />
+      <div className="mt-8 flex flex-col gap-9">
+        {talks.length > 0 && (
+          <Ask about="이어서 읽기" title="어디까지 읽었더라?" href="/talks">
+            <div className={strip}>
+              {talks.slice(0, 5).map((s) => (
+                <Resume key={s.id} talk={s} wide={talks.length === 1} />
+              ))}
+            </div>
+          </Ask>
+        )}
+        {others.length > 1 && (
+          <Ask
+            about="다른 이야기"
+            title="다음엔 어떤 이야기에 빠져 볼까?"
+            href="/search?sort=played"
+          >
+            <div className={strip}>
+              {others.slice(0, 10).map((w) => (
+                <Big key={w.id} work={w} />
+              ))}
+            </div>
+          </Ask>
+        )}
+        {row("FEVER가 고른 이야기", "오늘 밤엔 뭘 읽을까?", from("pick"))}
+        <Ask about="월드" title="대화가 쌓이면 어디로 갈 수 있을까?">
+          <Link
+            href="/world"
+            className="relative mx-4 block h-[168px] overflow-hidden rounded-[20px] border border-white/12"
+          >
+            <Pic
+              id={world?.cover ?? works[0].cover}
+              alt=""
+              position="50% 6%"
+              className="absolute! inset-y-0 right-0 h-full w-[62%] bg-[#0A080E]!"
+            />
+            <span className="absolute inset-0 bg-[linear-gradient(to_right,#0A080E_38%,rgb(10_8_14/.15))]" />
+            <span className="absolute inset-y-0 left-5 flex w-[64%] flex-col justify-center">
+              <span className="text-[#FFB3D1]">
+                <Icon name="planet" size={30} />
+              </span>
+              <b className="mt-2 break-keep text-[18px] leading-[1.35]">
+                {opensAt}턴을 나누면 그 이야기의 월드가 열려요
+              </b>
+              <span className="mt-1.5 flex items-center gap-1 text-[13px] text-white/75">
+                월드 보러 가기
+                <Icon name="right" size={13} />
+              </span>
+            </span>
+          </Link>
+        </Ask>
+        {works.length >= many && (
+          <>
+            {row(
+              "신작",
+              "새로 도착한 이야기, 먼저 읽어 볼래?",
+              fresh.data?.works,
+              "/search?sort=new",
+            )}
+            {row(
+              "나를 위한 추천",
+              "내 취향엔 어떤 이야기가 맞을까?",
+              mine.data?.works,
+              "/search?sort=foryou",
+            )}
+          </>
+        )}
+        {works.length > 2 && words.length > 2 && (
+          <Ask about="키워드" title="오늘은 어떤 이야기가 끌려?">
+            <ul className="flex flex-wrap gap-2 px-4">
+              {words.map((t) => (
+                <li key={t.name}>
+                  <Link
+                    href={"/search?tag=" + encodeURIComponent(t.name)}
+                    className="mood-glass flex h-11 items-center rounded-full px-4 text-[14px] font-semibold"
+                  >
+                    {t.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Ask>
+        )}
+      </div>
     </div>
   );
 }

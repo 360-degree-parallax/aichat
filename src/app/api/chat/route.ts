@@ -418,7 +418,6 @@ async function handlePOST(req: Request) {
         network(req),
         model,
         verified(profile),
-        profile.created_at,
       );
       if (denied) return denied;
     }

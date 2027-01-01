@@ -168,3 +168,32 @@
 .sc-thumb:empty {
   display: none;
 }
+/* The code of a world page. */
+.st-code .cm-editor {
+  height: 460px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #0a080e;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
+  font-size: 13px;
+}
+.st-code .cm-editor.cm-focused {
+  outline: 2px solid #ff5c9a;
+}
+.st-code .cm-scroller {
+  overflow: auto;
+  font-family: ui-monospace, Consolas, "Noto Sans KR Variable", monospace;
+  line-height: 1.65;
+}
+.st-code .cm-content {
+  caret-color: #ff5c9a;
+}
+.st-code .cm-gutters {
+  border-right: 1px solid rgb(255 255 255 / 0.12);
+  background: #14111a;
+  color: #a29bb0;
+}
+.st-code .cm-activeLine,
+.st-code .cm-activeLineGutter {
+  background: rgb(255 255 255 / 0.06);
+}

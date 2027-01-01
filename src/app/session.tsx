@@ -16,7 +16,7 @@ import { auth, call, confirmPolicy } from "../lib/browser";
 const Visit = createContext(false);
 export const useVisitor = () => useContext(Visit);
 // What anyone may see. The first answer in a story is what takes an account.
-const open = ["/works", "/search", "/authors", "/talks", "/library", "/start"];
+const open = ["/works", "/search", "/authors", "/talks", "/world", "/start"];
 export function Session({ children }: { children: ReactNode }) {
   const [state, set] = useState<"loading" | "ready" | "visitor" | "failed">(
     "loading",

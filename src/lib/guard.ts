@@ -33,7 +33,6 @@ export async function gate(
   ip: string,
   model: string,
   verified: boolean,
-  created: string,
 ) {
   const deny = async (reason: string, status = 429) => {
     await event(tx, user, reason);
@@ -41,14 +40,6 @@ export async function gate(
   };
   if (!verified && model !== "claude-haiku-5-5")
     return deny("guest_haiku_only", 403);
-  if (
-    model === "claude-opus-5-5" &&
-    !(
-      Date.now() - Date.parse(created) >=
-      setting("OPUS_MIN_HOURS", 24) * 3600000
-    )
-  )
-    return deny("opus_wait", 403);
   await tx.execute(sql`select pg_advisory_xact_lock(16,hashtext(${ip}))`);
   const [row] = await tx.execute(sql`select
  count(*) filter(where network=${ip})::int as network,

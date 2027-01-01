@@ -2,12 +2,14 @@ import { sql } from "drizzle-orm";
 import { estimate } from "./cost";
 import type { Tx } from "./rooms";
 import { z } from "zod";
+// Covers the three trial turns of guard.ts in the standard mode: 35 + 37 + 39.
+const trial = 120;
 const credits = z.coerce.number().int().min(0).max(1000000);
 // Call under the same per-account advisory lock used for turn submission.
 export async function wallet(tx: Tx, user: string, eligible: boolean) {
   const initial = eligible
     ? credits.parse(process.env.WELCOME_CREDITS ?? 1000)
-    : 33;
+    : trial;
   const created = await tx.execute(
     sql`insert into wallets(owner_id,balance) values(${user},0) on conflict do nothing returning owner_id`,
   );
