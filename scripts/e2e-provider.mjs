@@ -111,15 +111,23 @@ globalThis.fetch = async (resource, init) => {
         index: 0,
         delta: {
           type: "text_delta",
-          text: refuse
-            ? lines + " 푸른 시계가 서서히 멈췄다"
-            : input.includes("LEAK_SECRET")
-              ? lines + " 봉 인한-승차권"
-              : input.includes("WRONG_CAST")
-                ? lines + "\n[대사|진] 안녕"
-                : group
-                  ? lines
-                  : "서울역에서 만나요 " + n,
+          text: input.includes("AGENCY")
+            ? lines + "\n당신은 고백했다."
+            : input.includes("CONTINUITY")
+              ? lines + "\n역은 폐쇄됐다."
+              : input.includes("REPETITION")
+                ? lines +
+                  "\n" +
+                  "기차가 천천히 다가오자 모두 자리에 일제히 앉았다. ".repeat(2)
+                : refuse
+                  ? lines + " 푸른 시계가 서서히 멈췄다"
+                  : input.includes("LEAK_SECRET")
+                    ? lines + " 봉 인한-승차권"
+                    : input.includes("WRONG_CAST")
+                      ? lines + "\n[대사|진] 안녕"
+                      : group
+                        ? lines
+                        : "서울역에서 만나요 " + n,
         },
       },
       { type: "content_block_stop", index: 0 },

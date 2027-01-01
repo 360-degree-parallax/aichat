@@ -1,0 +1,57 @@
+{
+  "starts": ["camp"],
+  "bible": "졸업 전 야영회",
+  "scenes": [
+    {
+      "id": "camp",
+      "chapter": "1",
+      "goal": "동료와 친해진다",
+      "speaker": "진",
+      "voices": [
+        { "name": "진", "style": "담담하게" },
+        { "name": "윤", "style": "활기차게" }
+      ]
+    }
+  ],
+  "romance": [
+    {
+      "kind": "confess",
+      "who": "진",
+      "command": "진 고백",
+      "minTurns": 5,
+      "affinity": 30
+    },
+    {
+      "kind": "confess",
+      "who": "윤",
+      "command": "윤 고백",
+      "minTurns": 15,
+      "trust": 60
+    }
+  ],
+  "world": {
+    "places": ["야영지"],
+    "start": "야영지",
+    "rules": [
+      { "command": "진 고백" },
+      { "command": "윤 고백" },
+      { "command": "취침", "minutes": 1440 }
+    ],
+    "beats": [
+      {
+        "id": "별",
+        "kind": "event",
+        "title": "별똥별",
+        "cue": "밤하늘",
+        "day": 3
+      },
+      {
+        "id": "졸업",
+        "kind": "ending",
+        "title": "졸업식",
+        "cue": "작별",
+        "day": 25
+      }
+    ]
+  }
+}

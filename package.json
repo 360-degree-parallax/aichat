@@ -24,7 +24,9 @@
     "monitor": "node --env-file-if-exists=.env.local scripts/monitor.mjs",
     "e2e:local": "node scripts/e2e.mjs",
     "e2e:staging": "node scripts/staging.mjs",
-    "start:container": "next start --hostname 0.0.0.0"
+    "start:container": "next start --hostname 0.0.0.0",
+    "playtest": "node --env-file-if-exists=.env.local scripts/playtest.mjs",
+    "author": "node --env-file-if-exists=.env.local scripts/author/cli.mjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.150",

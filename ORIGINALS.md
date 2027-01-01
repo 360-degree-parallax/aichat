@@ -470,3 +470,78 @@ world에 다음처럼 설정한다. 예시는 진이 있는 장소에서 꽃을 
 - 고백과 재결합은 상대의 호감도에 선물 보정을 합산하고 신뢰도도 확인한다. 기준 생략 시 각각 0이다. 고백 실패는 rejected, 재결합 실패는 ex를 유지한다. next.requiresLove는 single, crush, rejected, dating, ex 중 한 상태와 상대 who를 검사한다.
 - secret을 켜도 현장 참여자는 목격한다. 완전히 비밀로 하려면 단독 장면에서 고백한다. 목격자 또는 이미 소문을 들은 사람만 전달할 수 있다. 공개된 연애 또는 자신이 알게 된 비밀 연애에 대해 다른 짝사랑·교제 상대가 질투한다. 이별하면 해당 질투가 해제된다. 다음 장면에 모르는 사람이 있으면 그 비밀 관계를 공동 문맥에 넣지 않는다.
 - progress.participants는 현재 다인 장면의 인물별 호감도와 신뢰도다. progress.romance는 유저와 상대의 관계 상태를 반환한다. 관리자 시뮬레이션의 romance에서 목격자와 질투 대상을 확인한다. 기존 방은 생성 당시 판본을 유지한다.
+
+## 44차 서사 품질과 몰입도
+
+아래 예시는 진과 세 턴 이상 대화한 뒤 고백할 수 있는 이야기다. 낡은 편지가 갈등의 원인이며, 대화 중에 해결할 때까지 장면 지침에 남는다.
+
+```json
+{
+  "starts":["복도"],
+  "bible":"말을 아끼고 표정과 주변 소리로 여운을 남긴다.",
+  "quality":{
+    "maxStep":1,
+    "anchors":[{"fact":"학교는 산속에 있다","contradictions":["학교는 도심에 있다"]}],
+    "voices":[{"who":"진","guide":"짧은 존댓말. 난처하면 되묻는다.","avoid":["야 너","내가 말이야"]}],
+    "threads":[
+      {"id":"편지","kind":"clue","cue":"봉투의 번진 잉크","open":{"enter":"복도"},"close":{"action":"해명"},"after":2,"audience":["진"]},
+      {"id":"오해","kind":"conflict","cue":"답장이 늦어진 이유","open":{"enter":"복도"},"close":{"action":"해명"},"after":1}
+    ]
+  },
+  "world":{
+    "places":["학교"],"start":"학교",
+    "rules":[{"command":"해명","intent":"편지의 오해를 푼다"},{"command":"고백","intent":"진에게 교제를 제안한다"},{"command":"귀가"}],
+    "beats":[{"id":"끝","kind":"ending","title":"하교","cue":"학교를 떠난다.","action":"귀가"}]
+  },
+  "romance":[{"command":"고백","kind":"confess","who":"진","minTurns":3,"affinity":20}],
+  "scenes":[{"id":"복도","chapter":"1","speaker":"진","goal":"편지에 관한 대화","tension":"build"}]
+}
+```
+
+### 작가 설정
+
+- quality.maxStep은 첫 화자의 한 턴당 호감도와 신뢰도 변화량을 양방향으로 제한한다. 생략하면 기존 설정을 따른다. 0은 수치를 고정한다. 선물 보정은 별도로 유지된다. 기분 같은 자유 문구에는 숫자 제한을 적용하지 않는다.
+- romance에서 confess와 reconcile에 minTurns를 설정할 수 있다. 해당 인물이 첫 화자였던 이전 완료 턴만 센다. 거절된 행동과 판정 실패는 제외하고 일반 대화는 포함한다. 분기를 바꾸면 선택 경로에서 다시 계산한다. 이 설정이 켜진 상대는 서버의 관계 상태가 교제를 확정한다.
+- scene.tension은 calm(일상), build(긴장 상승), peak(결정적 순간), release(여파) 중 선택한다. 자유 진행에서는 완급과 미해결 사건의 암시를 생략한다.
+- anchors는 현재 작품 전체에 적용되는 공개 불변 설정을 최대 8개 지정한다. fact만 프롬프트에 넣고 contradictions는 서버에서 검사한다. voices는 인물별 성격·화법 guide와 금지 표현 avoid를 지정한다. 참여 중인 인물의 지침만 전달하고 금지 표현은 해당 인물의 태그가 달린 대사·독백에서 검사한다.
+- threads는 최대 64개다. open과 close에 장면 진입 enter 또는 행동 action을 지정한다. 분기당 한 번만 열고 닫는다. after는 개시 후 암시를 시작하는 턴 간격으로 기본 3이다. 가장 오래된 미결 항목과 이번 해소 항목을 각각 최대 3개 전달한다. audience는 암시를 알아도 되는 인물 명단이다. 명단 밖 인물이 있으면 암시를 가린다. 비밀의 실제 내용과 별칭은 minds.facts에도 등록한다. 관리자 시뮬레이션의 threads에서 ID와 턴을 확인한다.
+
+### 자동 검사와 압축
+
+- 선택지를 제외하고 공백·문장부호 등을 정규화한 18자 이상 문장이 한 답변 안에서 반복되거나 최근 6턴의 열람 가능한 답변과 일치하면 차단한다. 흔한 행동 묘사가 2턴 이상 겹치면 다음 프롬프트에 반복을 피할 행동 유형만 넣는다.
+- 유저 명의 대사·독백과 직접적인 대리 서술 일부를 차단한다. 예를 들어 ‘당신은 결국 고백했다’는 차단하고 그러한 행동을 제안하는 선택지는 허용한다. 문맥을 추론하는 검사까지 하지는 않으므로 의도적 인용이 차단되거나 우회 표현이 통과할 수 있다.
+- 검증 실패 시 응답을 저장하거나 다시 생성하지 않는다. 유저 크레딧은 차감하지 않으며 이미 사용한 공급자 비용은 남는다. 실패 유형은 repetition, agency, continuity, voice 또는 기존 검사의 policy다.
+- 최근 두 턴을 제외한 지문에서 같은 문장이 3회 이상 연속될 때 프롬프트에 한 번과 횟수로 표시한다. 유저 입력, 대사 태그·인용부호가 있는 줄, 저장 원문은 유지한다. PROMPT_COMPACT=off로 압축을 끌 수 있다.
+
+## 45차 자동 플레이 검수
+
+Node 24에서 플롯 JSON 또는 plot 필드가 있는 작품 JSON을 읽는다. 예제 단가로 저장된 [검수 보고서](playtest-report.json)를 재현하거나 .env.local의 실제 설정으로 검수할 수 있다.
+
+```sh
+node --env-file=.env.example scripts/playtest.mjs scripts/playtest-example.json '{"turns":1000}' > playtest-report.json
+npm run --silent playtest -- work.json '{"turns":500,"runs":3,"seed":"review","trace":true}' > review.json
+```
+
+- 시작점마다 일반 탐색과 고백 대상별 집중 공략을 각각 runs회 실행한다. 기본 3회, 최대 20회다. 경로마다 turns는 기본 100, 최대 1,000이다. 긴 작품은 매 턴 누적 이력을 재생하므로 먼저 1회로 확인한다. trace를 켜면 비공개 명령이 포함될 수 있으므로 실제 작품의 보고서는 공개하지 않는다.
+- 일반 탐색은 덜 시도한 명령과 장면 키워드를 우선한다. 공략은 대상 대화와 조건을 만족한 고백을 우선한다. 자연어 해석과 생성 품질은 검사하지 않는다. initialAffinity, initialTrust는 기본 0이고 화자별 호감과 신뢰는 매 턴 step(기본 3, 0~10)만큼 상승하며 작품 maxStep을 적용한다. routes의 성공은 해당 대상 공략 중 한 번이라도 교제한 경로다. median은 성공 경로의 최초 교제 턴 중앙값이다. 실제 사용자 확률로 해석하지 않는다.
+- scenes와 beats는 관측 observed, 구조상 불가 unreachable, 그 밖의 미발견 unobserved로 구분한다. 단서 생성, 선행 사건과 배타 그룹, 변경할 수 없는 변수, 앞선 무조건 전이 등을 검사한다. 여러 분기의 가능 조건을 합치므로 모든 모순을 증명하지는 못한다. traps는 분석상 엔딩까지 경로가 없는 장면이다.
+- paths에서 ending이 비어 있으면 턴 상한과 stall을 함께 본다. no-candidate는 탐색 후보 소진, repeated-state는 관측 상태 12회 이상 재방문이다. 턴 대기나 확률 사건도 반복처럼 보일 수 있다. blocked는 후보를 건너뛴 횟수로 매출에 포함하지 않는다.
+- economicsKRW는 전체 및 공략별로 3개 등급과 5·10·20턴 즉시 요약을 비교한다. PRICING.md의 기본 가정으로 입력 input 12,000, 출력 output 900, 미요약 턴당 history 1,000토큰, 캐시 읽기 0%, Claude는 동적 2,000토큰 제외 쓰기, 환율 fx 기본 1,400원을 적용한다. 판정은 턴마다, 요약은 경로마다 완성된 하위 블록과 3·9블록 단위 상위 요약을 센다. 1C=1원, VAT와 결제 수수료 3%를 제외한 추정 마진이다. 재시도·환불·고정비·작가 정산은 제외한다. MODEL_RATES_USD가 없으면 missingRates를 확인한다. Vertex 미설정 시 스탠다드의 일반 장면은 Haiku다.
+
+## 46차 기획서에서 작품 만들기
+
+Node 24에서 실행한다. [10개 원문 비교](AUTHOR46.md)와 [설계 규격](scripts/author/spec.txt)을 참고한다.
+
+```sh
+mkdir -p .author-local
+npm run author -- compile scripts/author/samples/e.json .author-local/demo
+npm run --silent playtest -- .author-local/demo/work.json '{"turns":1000}' > .author-local/long.json
+npm run author -- create .author-local/brief.txt .author-local/story
+npm run author -- repair .author-local/story/source.json .author-local/revised
+```
+
+- create는 UTF-8 기획서를 Claude에 보내며 .env.local의 ANTHROPIC_API_KEY 및 AUTHOR_MODEL 또는 ANTHROPIC_MODEL을 쓴다. repair는 설계 JSON을 읽고 문제 필드가 있을 때만 교정한다. 교정 시 전체 설계와 오류 경로를 모델에 보내되 응답에서 해당 경로 값만 가져온다. 최대 4회 검증·수정 반복, 최초 생성 포함 최대 6회 API 호출, 호출당 출력 상한 5천 토큰이다. 별도 제작 비용이 발생하며 채팅 크레딧과 무관하다.
+- API 없이 npm run --silent author -- prompt .author-local/brief.txt 로 설계 지시문을 받아 별도 모델에 입력하고 결과 JSON을 compile로 변환할 수 있다. compile은 로컬에서만 실행하며 규칙상 값이 정해진 오류만 직접 고친다.
+- 새 결과 폴더에는 source.json 원본, blueprint.json 교정본, review.json 변경 경로·재생 명령·45차 검수·호출 기록, work.json 스튜디오 초안을 저장한다. JSON 파싱 실패나 해결되지 않은 검증 오류가 있으면 중단한다. 45차 100턴 상한 탐색 3회와 별도로 모든 엔딩의 행동 경로를 재생한다. 경로 확인에 실패하면 work.json을 쓰지 않는다. DB 저장·공개는 하지 않는다.
+- 첫 버전은 무대 1곳, 주요 인물 2~4명의 순환 관계, 개인별 비공개 동기, 아침 훈련·오후 조사나 전투·밤 결정, 성장 능력 1개, 물증 및 반전 1쌍, 선택 전투 1개, 결말 2~4개다. 전투 수치와 시간표는 공통 규칙을 사용한다. 자유 탐색은 쉬운 결말에 편향될 수 있다. 숨겨진 동기는 개별 인물의 기억으로 관리하며 다인 대화에 공개하지 않는다. 문학적 완성도와 설정 간 의미 모순은 편집자가 검토한다.
+- node scripts/author/compare.mjs 로 보관된 모델 원문을 다시 검수하고 비교표를 만든다. 편집 평점은 고정된 수동 평가다. 새로운 모델 호출은 없다.

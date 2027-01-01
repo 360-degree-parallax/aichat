@@ -1,3 +1,4 @@
+import { editor, quality, validQuality, tension, threadLog } from "./quality";
 import {
   voices,
   roster,
@@ -42,6 +43,7 @@ const link = z.strictObject({
   requires: keys,
 });
 const scene = z.strictObject({
+  tension: tension.optional(),
   id: key,
   chapter: key,
   goal: line(800),
@@ -81,6 +83,7 @@ export const plot = z
     starts: z.array(key).min(1).max(10),
     world: world.optional(),
     minds: minds.optional(),
+    quality: quality.optional(),
     romance,
     bible: line(1200),
     avoid: keys,
@@ -100,6 +103,12 @@ export const plot = z
         if (s.next.some((e) => finish.has(e.to))) finish.add(s.id);
       }
     return (
+      validQuality(
+        p.quality,
+        people,
+        ids,
+        new Set(p.world?.rules.flatMap((r) => (r.command ? [r.command] : []))),
+      ) &&
       validLove(
         p.romance,
         people,
@@ -156,6 +165,7 @@ export type Plot = z.infer<typeof plot>;
 type History = {
   action_id?: number | null;
   question: string;
+  answer?: string;
   relation: (Pick<Relation, "affinity" | "trust"> & Partial<Relation>) | null;
 };
 export function direct(
@@ -175,8 +185,13 @@ export function direct(
     known = new Map<string, Set<string>>(),
     shared = new Set<string>();
   const bonds = new Map<string, (typeof current.bonds)[number]>();
-  const socialMode = !!p.romance || p.scenes.some((s) => s.voices);
+  const socialMode =
+    !!p.quality?.threads.some((t) => t.audience) ||
+    !!p.romance ||
+    p.scenes.some((s) => s.voices);
   const love = social(p.romance);
+  const contacts = new Map<string, number>();
+  const threads = p.quality ? threadLog(p.quality) : undefined;
   const audiences: string[][] = [];
   let rotation = 0;
   function focus(text: string) {
@@ -187,7 +202,7 @@ export function direct(
   }
   const state = p.world
     ? createWorld(p.world, onSchedule, seed, (cmd) =>
-        love.allowed(cmd, roster(current)),
+        love.allowed(cmd, roster(current), contacts),
       )
     : undefined;
   const arc =
@@ -227,6 +242,7 @@ export function direct(
         bySpeaker,
         (name) => state?.giftAffinity(name) ?? 0,
       );
+    if (command && !failed) threads?.fire({ action: command }, index);
     if (command && !failed) mind?.run({ action: command }, index);
     if (state?.fighting()) return [];
     return arc?.step(
@@ -264,6 +280,7 @@ export function direct(
   }
   const enter = () => {
     rotation = 0;
+    threads?.fire({ enter: current.id }, index);
     mind?.run({ enter: current.id }, index);
     if (!index) state?.init();
     state?.apply(current.id);
@@ -288,7 +305,10 @@ export function direct(
       remember(row.relation);
     }
     const result = state?.act(current.id, row.question, row.action_id);
-    if (result?.status === "blocked" || hold(result)) continue;
+    if (result?.status === "blocked") continue;
+    if (p.romance && !result?.failed)
+      contacts.set(current.speaker, (contacts.get(current.speaker) ?? 0) + 1);
+    if (hold(result)) continue;
     resolveAction(result, row.relation);
     if (state?.paused() || state?.fighting()) continue;
     if (current.ending || arc?.finished()) {
@@ -357,6 +377,11 @@ export function direct(
   const hidden = mind
     ? [
         ...people.flatMap((n) => mind.project(n).hidden),
+        ...(p.quality?.threads
+          .filter(
+            (t) => t.audience && !people.every((n) => t.audience!.includes(n)),
+          )
+          .map((t) => t.cue) ?? []),
         ...p.scenes
           .flatMap((s) => s.memories.map((m) => m.fact))
           .filter((x) => !shared.has(x)),
@@ -367,9 +392,30 @@ export function direct(
   // Labels are shared across rows. Preserve field boundaries and check
   // every string against the same disclosure policy as the full projection.
   const bond = bonds.get(current.speaker);
+  const recent = rows.slice(-6).filter((r, i, tail) => {
+    const at = rows.length - tail.length + i;
+    return (
+      (!mind ||
+        (socialMode
+          ? people.every((n) => audiences[at]?.includes(n))
+          : speakers[at] === current.speaker)) &&
+      !denied?.(r.answer ?? "")
+    );
+  });
+  const cut = editor(
+    p.quality,
+    people,
+    recent,
+    progress?.free ? undefined : current.tension,
+  );
+  const hints = threads?.view(people, index);
+
   const prompt = JSON.stringify(
     {
       화자: current.speaker,
+      ...cut.guide,
+      "미결(암시만)": progress?.free ? undefined : hints?.pending,
+      해소: hints?.resolved,
       "배역(이름,말투,호감,신뢰,기분)": group?.map((v) => {
         const r = bySpeaker.get(v.name);
         return [
@@ -550,6 +596,8 @@ export function direct(
           : v,
   );
   return {
+    qualityCheck: cut.violation,
+    threadAudit: threads?.audit(),
     ensemble: group,
     participants: group?.map((v) => ({
       name: v.name,
@@ -579,6 +627,7 @@ export function direct(
       : undefined,
     audit: mind?.audit(),
     story: progress,
+    firedBeats: p.world?.beats?.filter((b) => arc?.has(b.id)).map((b) => b.id),
     finalTurn,
     actions,
     action,

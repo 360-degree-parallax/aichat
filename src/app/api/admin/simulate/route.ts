@@ -87,6 +87,7 @@ export const POST = protectedRoute(async (req) => {
             selected: preview.selected,
             stats: preview.stats(),
           },
+    threads: plan.threadAudit,
     minds: plan.audit,
     romance: plan.loveAudit,
     speaker: plan.current.speaker,

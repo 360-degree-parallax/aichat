@@ -1,3 +1,4 @@
+import { paceRelation } from "../../../lib/quality";
 import { dialogue, permittedSpeech } from "../../../lib/minds";
 import { copies, selectSamples } from "../../../lib/references";
 import { direct, acceptable, routeModel, type Plot } from "../../../lib/plot";
@@ -465,6 +466,12 @@ async function handlePOST(req: Request) {
       : null;
     if ("values" in decision) stats = decision.values;
     usage.judgment = decision.log;
+    if (job.frozenPlot?.quality?.maxStep !== undefined)
+      decision.relationship = paceRelation(
+        current(r, personal),
+        decision.relationship,
+        job.frozenPlot.quality.maxStep,
+      );
     const actionId = regenerate ? job.previousAction : decision.actionId;
     if (
       job.frozenPlot &&
@@ -482,6 +489,37 @@ async function handlePOST(req: Request) {
       );
       if (actionId && scenePlan.action) usage.actionId = actionId;
       if (scenePlan.story?.free && job.secret) job.secret.events = [];
+    }
+    // A relationship model cannot independently unlock a gated romance.
+    if (
+      scenePlan &&
+      job.frozenPlot?.romance?.some(
+        (x) =>
+          "minTurns" in x && x.minTurns && x.who === scenePlan!.current.speaker,
+      )
+    ) {
+      const partner = scenePlan.romance?.find(
+        (x) => x.who === scenePlan!.current.speaker,
+      );
+      const status =
+        partner?.state === "dating"
+          ? "연인"
+          : partner?.state === "ex"
+            ? "이별"
+            : r.initial_relation.status;
+      decision.relationship = {
+        ...decision.relationship,
+        status:
+          partner?.secret &&
+          scenePlan.ensemble &&
+          !scenePlan.ensemble.every((v) =>
+            scenePlan!.loveAudit
+              ?.find((x) => x.who === partner.who)
+              ?.known.includes(v.name),
+          )
+            ? r.initial_relation.status
+            : status,
+      };
     }
     const visibleRows = scenePlan?.scope
       ? dialogue(rows, scenePlan.scope)
@@ -715,7 +753,13 @@ async function handlePOST(req: Request) {
           await complete(chatSlot, "ok");
           chatSlot = undefined;
           // A rejected generation releases the hold without a second model call.
-          if (scenePlan && !valid(answer)) throw Error("quality");
+          if (scenePlan) {
+            const reason = scenePlan.qualityCheck(answer);
+            if (reason || !valid(answer)) {
+              usage.qualityFailure = reason ?? "policy";
+              throw Error("quality");
+            }
+          }
           if (r.story) ({ answer, choices } = splitStory(answer));
           if (scenePlan?.finalTurn) choices = [];
 

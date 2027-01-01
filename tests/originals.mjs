@@ -1858,3 +1858,130 @@ test("ensemble semantic decisions and blocked actions replay identically", () =>
   assert.equal(run43(["고백"], "고백").action.status, "blocked");
   assert.equal(run43(["안녕"], "진짜?").current.speaker, "윤");
 });
+
+const { editor, compactNarration, paceRelation } =
+  await import("../src/lib/quality.ts");
+const quality44 = {
+  maxStep: 1,
+  anchors: [{ fact: "다리는 무너졌다", contradictions: ["다리는 멀쩡하다"] }],
+  voices: [{ who: "진", guide: "간결한 존댓말", avoid: ["어이 친구"] }],
+  threads: [
+    {
+      id: "기록",
+      kind: "clue",
+      open: { enter: "camp" },
+      close: { action: "고백" },
+      after: 1,
+      cue: "낡은 기록지",
+    },
+    {
+      id: "빚",
+      kind: "conflict",
+      open: { action: "고백" },
+      close: { enter: "town" },
+      after: 0,
+      cue: "미뤄 둔 빚",
+    },
+    {
+      id: "금고",
+      kind: "clue",
+      open: { enter: "camp" },
+      close: { action: "전달" },
+      after: 0,
+      cue: "개인 열쇠",
+      audience: ["진"],
+    },
+  ],
+};
+const p44 = plot.parse({
+  ...work43,
+  quality: quality44,
+  scenes: work43.scenes.map((s) => ({ ...s, tension: "build" })),
+  romance: romance43.map((r) =>
+    r.kind === "confess" ? { ...r, minTurns: 2 } : r,
+  ),
+});
+const run44 = (qs, text) =>
+  direct(
+    p44,
+    0,
+    qs.map((q) => hist43(q)),
+    text,
+    undefined,
+    "44",
+    hist43("").relation,
+  );
+test("quality tracks scoped clues, conflicts and resolutions across rewinds", () => {
+  const early = run44([], "고백");
+  assert.equal(early.action.status, "blocked");
+  assert.match(early.prompt, /낡은 기록지/);
+  assert.doesNotMatch(early.prompt, /개인 열쇠|미뤄 둔 빚/);
+  assert.ok(early.scope.denied("개인 열쇠"));
+  const qs = ["@진 안녕", "@진 뭐해"];
+  const open = run44(qs, "고백");
+  assert.equal(open.romance[0].state, "dating");
+  assert.deepEqual(JSON.parse(open.prompt).해소, ["낡은 기록지"]);
+  assert.match(open.prompt, /미뤄 둔 빚|긴장 점증/);
+  const resolved = run44([...qs, "고백", "이동"], "안녕");
+  assert.deepEqual(JSON.parse(resolved.prompt).해소, ["미뤄 둔 빚"]);
+  assert.deepEqual(resolved.threadAudit.open, [["금고", 0]]);
+  assert.equal(run44(qs, "안녕").romance.length, 0);
+  assert.equal(
+    run44(["@윤 안녕", "@진 안녕", "고백"], "고백").action.status,
+    "blocked",
+  );
+});
+test("quality checks voice, user agency, continuity and respects choices", () => {
+  const r = run44([], "안녕");
+  assert.equal(r.qualityCheck("[대사|진] 어이, 친구!"), "voice");
+  assert.equal(r.qualityCheck("[대사|윤] 어이 친구"), undefined);
+  assert.equal(r.qualityCheck("너는 결국 고백했다."), "agency");
+  assert.equal(r.qualityCheck("[대사|유저] 기다려."), "agency");
+  assert.equal(r.qualityCheck("다리는 멀쩡하다."), "continuity");
+  assert.equal(
+    r.qualityCheck(
+      "[대사|진] 당신은 고백했다면서요?\n[선택] 너는 결국 고백했다.",
+    ),
+    undefined,
+  );
+  assert.equal(r.qualityCheck("고개를 끄덕였다."), undefined);
+});
+test("quality limits recent repetitions, suggests alternatives and compacts only narration", () => {
+  const sentence = "창가에서 기다리던 두 사람이 일제히 뒤를 돌아보았다.";
+  const raw = "그는 시선을 피했다. " + sentence;
+  const e = editor(
+    undefined,
+    ["진"],
+    [{ answer: raw }, { answer: "그녀도 시선을 돌렸다." }],
+  );
+  assert.deepEqual(e.guide.반복금지, ["시선 회피"]);
+  assert.equal(e.violation(sentence.replaceAll(" ", "")), "repetition");
+  assert.equal(e.violation(sentence + " " + sentence), "repetition");
+  assert.equal(
+    editor(
+      undefined,
+      [],
+      [{ answer: sentence }, ...Array(6).fill({ answer: "안녕" })],
+    ).violation(sentence),
+    undefined,
+  );
+  const repeat = (sentence + " ").repeat(4);
+  assert.match(compactNarration(repeat), /×4/);
+  assert.equal(compactNarration("[대사|진] " + repeat), "[대사|진] " + repeat);
+});
+test("quality clamps both directions, rejects unknown actors and impossible thread events", () => {
+  const a = { ...hist43("").relation, affinity: 60, trust: 40 },
+    b = { ...a, affinity: 80, trust: 5 };
+  assert.deepEqual(paceRelation(a, b, 1), { ...a, affinity: 61, trust: 39 });
+  assert.deepEqual(paceRelation(a, b, 0), a);
+  assert.deepEqual(paceRelation(a, b), b);
+  for (const patch of [
+    { voices: [{ who: "유령", guide: "웃음" }] },
+    { threads: [{ ...quality44.threads[0], close: { action: "누락" } }] },
+  ])
+    assert.equal(
+      plot.safeParse({ ...work43, quality: { ...quality44, ...patch } })
+        .success,
+      false,
+    );
+});
