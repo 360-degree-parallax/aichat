@@ -1,3 +1,4 @@
+import { gatePolicy } from "../../../lib/safety";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
 import { owner, database } from "../../../lib/history";
@@ -29,6 +30,8 @@ const preview = z
 export async function POST(req: Request) {
   const user = await owner(req);
   if (!user) return new Response(null, { status: 401 });
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const parsed = preview.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return new Response(null, { status: 400 });
   const { characterId, workId, text, history, state } = parsed.data;

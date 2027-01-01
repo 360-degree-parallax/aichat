@@ -1,3 +1,4 @@
+import { gatePolicy } from "../../../lib/safety";
 import { sql } from "drizzle-orm";
 import { identity, verified, database } from "../../../lib/history";
 import { action, mode, packages, pay } from "../../../lib/payments";
@@ -20,6 +21,10 @@ async function payments(req: Request) {
   }
   const input = action.safeParse(await req.json().catch(() => null));
   if (!input.success) return status(400);
+  if (input.data.action === "create") {
+    const deniedByPolicy = await gatePolicy(account.id);
+    if (deniedByPolicy) return deniedByPolicy;
+  }
   try {
     return await pay(account.id, input.data);
   } catch {

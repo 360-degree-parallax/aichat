@@ -46,6 +46,11 @@ export default function Login() {
       <a href="/">← 대화로 돌아가기</a>
       <h1 className="text-2xl font-semibold">LUCID 계정</h1>
       <p>{state}</p>
+      <p>
+        만 19세 이상 이용 가능 · <a href="/terms">이용약관</a> ·{" "}
+        <a href="/privacy">개인정보 처리방침</a> ·{" "}
+        <a href="/safety">이용 확인</a>
+      </p>
       {state === "게스트" && (
         <p>
           다른 계정으로 로그인하거나 로그아웃하면 현재 게스트 기록에 다시

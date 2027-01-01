@@ -1,3 +1,4 @@
+import { gatePolicy } from "../../../lib/safety";
 import { personaText } from "../../../lib/persona";
 import { database, owner } from "../../../lib/history";
 import { defaultInterval } from "../../../lib/cadence";
@@ -38,6 +39,8 @@ const status = (code: number) => new Response(null, { status: code });
 export async function GET(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const chats = await database().execute(
     sql`select id,summary_every,opening,story,title,head,is_default from chats where owner_id=${user} order by created_at desc`,
   );
@@ -46,6 +49,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const data = create.safeParse(await req.json().catch(() => null));
   if (!data.success) return status(400);
   const { story, title, character, characterId, personaId, pinned } = data.data;
@@ -76,6 +81,8 @@ export async function POST(req: Request) {
 async function modify(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const data = edit.safeParse(await req.json().catch(() => null));
   if (!data.success) return status(400);
   const { chatId, head, pinned } = data.data;

@@ -1,3 +1,4 @@
+import { accept } from "./helpers/consent.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -15,6 +16,7 @@ test("local mock: auth, validation, save, duplicate prevention and isolation", a
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data, error } = await client.auth.signInAnonymously();
+    if (data.session) await accept(data.session.access_token);
     assert.ifError(error);
     return {
       authorization: "Bearer " + data.session.access_token,
@@ -52,6 +54,7 @@ test("mock guest has only trial credit and no public credit write endpoint", asy
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data, error } = await client.auth.signInAnonymously();
+  if (data.session) await accept(data.session.access_token);
   assert.ifError(error);
   const headers = { authorization: "Bearer " + data.session.access_token };
   const url = endpoint.replace("/chat", "/wallet");

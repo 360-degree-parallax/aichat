@@ -1,3 +1,4 @@
+import { gatePolicy } from "../../../../lib/safety";
 import { finance } from "../../../../lib/finance";
 import { mode } from "../../../../lib/payments";
 import { access, environment } from "../../../../lib/admin";
@@ -10,6 +11,8 @@ import { status } from "../../../../lib/studio";
 async function operations(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const input =
     req.method === "PATCH"
       ? z

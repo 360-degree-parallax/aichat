@@ -1,3 +1,4 @@
+import { gatePolicy } from "../../../lib/safety";
 import { owner, database } from "../../../lib/history";
 import { room, path } from "../../../lib/rooms";
 import { indexFacts, searchFacts } from "../../../lib/recall";
@@ -14,6 +15,8 @@ const request = z.discriminatedUnion("action", [
 export async function POST(req: Request) {
   const user = await owner(req);
   if (!user) return new Response(null, { status: 401 });
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const parsed = request.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return new Response(null, { status: 400 });
   const data = parsed.data;

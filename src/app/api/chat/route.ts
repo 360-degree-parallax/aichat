@@ -1,3 +1,4 @@
+import { gatePolicy } from "../../../lib/safety";
 import { splitStory, readStory } from "../../../lib/story";
 import { scene } from "../../../lib/character";
 import { indexFacts } from "../../../lib/recall";
@@ -50,6 +51,8 @@ export async function GET(req: Request) {
   const profile = await identity(req);
   if (!profile) return status(401);
   const user = profile.id;
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const trial = live() && !verified(profile);
   const params = new URL(req.url).searchParams;
   const selected = models.safeParse(
@@ -114,6 +117,8 @@ export async function POST(req: Request) {
   const profile = await identity(req);
   if (!profile) return status(401);
   const user = profile.id;
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const parsed = input.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
   const { requestId, chatId, expectedHead, regenerate } = parsed.data;
@@ -132,6 +137,15 @@ export async function POST(req: Request) {
     if (expectedHead !== undefined && expectedHead !== r.head)
       return status(409);
     const rows = await path(tx, r);
+    if (
+      r.opening &&
+      (
+        await tx.execute(
+          sql`select 1 from works where id=${r.opening.workId} and (suspended or blocked(owner_id,${user}) or work_hidden(${user},id))`,
+        )
+      ).length
+    )
+      return status(403);
     const text =
       parsed.data.choice !== undefined
         ? rows.at(-1)?.choices[parsed.data.choice]

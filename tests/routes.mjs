@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 const routes = {
   account: "GET PATCH DELETE",
+  safety: "GET POST",
   admin: "GET PATCH",
   "admin/operations": "GET PATCH",
   "admin/settings": "GET POST",

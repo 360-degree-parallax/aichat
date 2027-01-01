@@ -1,3 +1,4 @@
+import { gatePolicy } from "../../../lib/safety";
 import { usage } from "../../../lib/budget";
 import { discover } from "../../../lib/discover";
 import { sql } from "drizzle-orm";
@@ -15,6 +16,8 @@ import {
 export async function GET(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const q = new URL(req.url).searchParams;
   const id = q.get("id");
   if (id !== null && !z.uuid().safeParse(id).success) return status(400);
@@ -43,6 +46,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const data = draft.safeParse(await req.json().catch(() => null));
   if (!data.success) return status(400);
   const [work] = await database().execute(
@@ -67,6 +72,8 @@ const action = z.union([
 async function modify(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const body = await req.json().catch(() => null);
   const parsed = (
     req.method === "DELETE"

@@ -1,3 +1,4 @@
+import { gatePolicy } from "../../../lib/safety";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { owner, database } from "../../../lib/history";
@@ -6,6 +7,8 @@ import { status } from "../../../lib/studio";
 export async function GET(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const query = z
     .strictObject({
       days: z.enum(["7", "30", "90"]).default("30"),

@@ -1,3 +1,4 @@
+import { gatePolicy } from "../../../lib/safety";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
 import { owner, database } from "../../../lib/history";
@@ -7,6 +8,8 @@ const status = (n: number) => new Response(null, { status: n });
 export async function GET(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const chatId = new URL(req.url).searchParams.get("chatId");
   if (!z.uuid().safeParse(chatId).success) return status(400);
   return database().transaction(async (tx) => {
@@ -31,6 +34,8 @@ const edit = z.strictObject({
 export async function PATCH(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const data = edit.safeParse(await req.json().catch(() => null));
   if (!data.success) return status(400);
   const { chatId, expectedHead, changes } = data.data;

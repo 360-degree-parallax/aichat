@@ -1,3 +1,4 @@
+import { gatePolicy } from "../../../lib/safety";
 import sharp from "sharp";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -22,6 +23,8 @@ const identity = z.strictObject({ id: z.uuid().toLowerCase() });
 export async function GET(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const id = new URL(req.url).searchParams.get("id");
   if (id === null)
     return Response.json({
@@ -84,6 +87,8 @@ async function convert(req: Request) {
 export async function POST(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const input = upload.safeParse(
     Object.fromEntries(new URL(req.url).searchParams),
   );
@@ -100,6 +105,8 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const input = identity
     .extend(labels.shape)
     .safeParse(await req.json().catch(() => null));
@@ -113,6 +120,8 @@ export async function PATCH(req: Request) {
 export async function DELETE(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const input = identity.safeParse(await req.json().catch(() => null));
   if (!input.success) return status(400);
   const { id } = input.data;

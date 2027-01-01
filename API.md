@@ -179,3 +179,11 @@ available은 balance에서 held를 제외한 값이다. 비용 집계의 known_n
 - GET /api/payments의 clientKey는 모드와 일치하는 공개 키이며 customerKey는 로그인 계정 UUID다. orders의 review_at이 있으면 운영자 대조가 필요하다. POST에 `{"action":"abandon","orderId":"주문 UUID"}`를 보내면 본인의 미제출 주문만 failed로 종료한다. 이미 승인 처리 중인 주문은 409다.
 - POST /api/payments/webhook은 회원 세션을 사용하지 않는 PG 알림 전용 경로다. PAYMENT_STATUS_CHANGED의 data.orderId, data.paymentKey로 기존 주문을 찾는다. 알림 본문의 결제 상태와 금액을 신뢰하지 않는다. 저장된 키로 토스에 직접 조회해 주문 ID, 결제 키, 통화, 금액과 최종 상태를 대조한다.
 - DONE은 승인 처리 중인 주문만 충전한다. EXPIRED와 ABORTED는 미확정 승인을 실패 처리한다. CANCELED는 원장의 미사용 전액을 확인하고 기존 보류액이 있다면 함께 해제한다. 중복·미등록·처리 완료·검토 전환은 204, 입력 오류는 400, 모드 비활성은 503, 일시 조회 실패나 응답 불일치는 502다.
+
+### 21차 동의·연령·제재
+
+- GET /api/safety는 현재 version, accepted, suspension을 반환한다. POST는 `{"terms":true,"privacy":true,"version":"21.1","birth":"1990-01-01"}`처럼 보낸다. 버전은 GET 응답을 사용한다. 한국 날짜 기준으로 생년월일을 검사한 뒤 계정·버전·확인 시각만 남긴다. 재전송해도 첫 시각을 유지한다. 잘못된 버전·체크 누락·날짜 형식은 400, 연령 미달은 403이다.
+- 콘텐츠·운영 API와 신규 결제 주문은 미확인 시 428, 정지 시 403을 반환한다. 지갑과 본인 계정 관리, 기존 주문의 승인·환불, 웹훅은 별도 인증 규칙을 따른다. 결제 미정리 계정의 탈퇴 제한은 유지한다.
+- PATCH /api/account에 kind=hideWork 또는 showWork와 작품 id를 보내면 204다. GET /api/account의 hiddenWorks는 차단한 작품 ID 목록이다. 작품 차단과 block은 별개다. 기존 방의 기록은 보존하고 새 답변 생성을 제한한다.
+- POST /api/social에서 kind=report, workId, reason 및 선택적 feedbackId를 받는다. 동일 판본에 진행 중인 같은 신고는 중복 생성하지 않는다. 계정당 최근 24시간 20건을 초과하면 429다.
+- GET /api/admin은 reports와 suspensions를 반환한다. PATCH의 기존 dismiss, remove 외에 `{"id":"신고 UUID","decision":"suspend","days":7,"reason":"제재 사유"}`와 `{"id":"정지 UUID","decision":"lift","reason":"해제 사유"}`를 지원한다. 기간은 1·7·30일이다. 대상 변경·이미 처리된 신고·이미 해제된 정지는 409다.

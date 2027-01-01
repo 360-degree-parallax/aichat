@@ -1,3 +1,4 @@
+import { gatePolicy } from "../../../../lib/safety";
 import { summaryEvery } from "../../../../lib/rooms";
 import { defaultInterval } from "../../../../lib/cadence";
 import { personaText } from "../../../../lib/persona";
@@ -14,6 +15,8 @@ const input = identity.extend({
 export async function POST(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const parsed = input.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
   const { id, version, preview, start, personaId } = parsed.data;
@@ -23,7 +26,7 @@ export async function POST(req: Request) {
     const [work] = await tx.execute<{ version: number; content: Draft }>(
       preview
         ? sql`select version,draft as content from works where owner_id=${user} and id=${id} for share`
-        : sql`select e.version,e.content from works w join editions e on w.id=e.work_id and w.published=e.version where w.id=${id} and not blocked(w.owner_id,${user}) for share of w`,
+        : sql`select e.version,e.content from works w join editions e on w.id=e.work_id and w.published=e.version where w.id=${id} and not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id) for share of w`,
     );
     if (!work) return status(404);
     if (work.version !== version) return status(409);

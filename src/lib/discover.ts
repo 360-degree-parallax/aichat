@@ -28,7 +28,7 @@ export async function discover(user: string, params: URLSearchParams) {
  count(*) filter(where kind='like' and created_at>=now()-interval '7 days')::int as recent,
  count(*) filter(where reader=${user} and kind='like')>0 as liked,
  count(*) filter(where reader=${user} and kind='bookmark')>0 as bookmarked
- from marks where work_id=w.id) m where not blocked(w.owner_id,${user})
+ from marks where work_id=w.id) m where not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id)
  ) select * from cards where true
  ${id ? sql`and id=${id}` : sql``}
  ${author ? sql`and author=${author}` : sql``}

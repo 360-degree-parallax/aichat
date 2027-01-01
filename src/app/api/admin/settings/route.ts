@@ -1,3 +1,4 @@
+import { gatePolicy } from "../../../../lib/safety";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { owner, database } from "../../../../lib/history";
@@ -12,6 +13,8 @@ const change = z.strictObject({
 async function settings(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const params = new URL(req.url).searchParams,
     section = params.get("section"),
     env = environment();

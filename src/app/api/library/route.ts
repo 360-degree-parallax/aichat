@@ -1,9 +1,12 @@
+import { gatePolicy } from "../../../lib/safety";
 import { sql } from "drizzle-orm";
 import { owner, database } from "../../../lib/history";
 import { status } from "../../../lib/studio";
 export async function GET(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const db = database();
   const sessions =
     await db.execute(sql`select c.id,c.title,c.head,c.opening->>'workId' as work_id,c.opening->'version' as version,coalesce(t.created_at,c.created_at) as played_at

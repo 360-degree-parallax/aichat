@@ -740,6 +740,7 @@ export default function Admin() {
       <div>
         <header className="line">
           <strong>LUCID</strong>운영 콘솔 · {grant?.env}
+          <a href="/admin/moderation">신고 심사</a>
           <a href="/">서비스로 이동 ↗</a>
         </header>
         {!grant ? (

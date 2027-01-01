@@ -1,25 +1,20 @@
 "use client";
+import { session } from "./safety/api";
 import type { Quote, Model } from "../lib/pricing";
 import { intervals, defaultInterval } from "../lib/cadence";
-import { createClient } from "@supabase/supabase-js";
+
 import { useEffect, useState, useRef } from "react";
 type Message = { role: "user" | "assistant"; content: string };
-let client: ReturnType<typeof createClient> | undefined;
 async function headers() {
-  client ??= createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-  );
-  const session =
-    (await client.auth.getSession()).data.session ??
-    (await client.auth.signInAnonymously()).data.session;
-  if (!session) throw Error();
+  const active = await session();
+  if (!active) throw Error();
   return {
-    Authorization: "Bearer " + session.access_token,
+    Authorization: "Bearer " + active.access_token,
     "Content-Type": "application/json",
   };
 }
 export default function Page() {
+  const [allowed, allow] = useState(false);
   const [chatId, setChatId] = useState("");
   const [opening, show] = useState<{ title: string; scene: string }>();
   const [picks, setPicks] = useState<
@@ -70,6 +65,18 @@ export default function Page() {
     let current = true;
     const timer = setTimeout(async () => {
       try {
+        if (!(await session())) {
+          location.replace("/safety");
+          return;
+        }
+        const policy = await fetch("/api/safety", { headers: await headers() });
+        if (!policy.ok) throw Error();
+        const state = await policy.json();
+        if (!state.accepted || state.suspension) {
+          location.replace("/safety");
+          return;
+        }
+        allow(true);
         const id = new URLSearchParams(location.search).get("chatId");
         const r = await fetch(
           "/api/chat" + (id ? "?chatId=" + encodeURIComponent(id) : ""),
@@ -218,10 +225,17 @@ export default function Page() {
       setBusy(false);
     }
   }
+  if (!allowed)
+    return (
+      <main className="p-8">
+        {error || "이용 상태 확인 중…"} <a href="/safety">이용 안내</a>
+      </main>
+    );
   return (
     <main className="mx-auto flex h-dvh max-w-2xl flex-col px-5 py-6">
       <header className="flex flex-wrap gap-2 items-center justify-between border-b border-white/15 pb-5">
         <strong className="text-xl tracking-widest">LUCID(루시드)</strong>
+        <a href="/safety">신고·차단</a>
         <a href="/credits">충전</a>
         <a href="/creator">작가 통계</a>
         <a href="/login">계정</a>

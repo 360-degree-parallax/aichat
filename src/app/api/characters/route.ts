@@ -1,3 +1,4 @@
+import { gatePolicy } from "../../../lib/safety";
 import { lock, type Tx } from "../../../lib/rooms";
 import type { Visuals } from "../../../lib/character";
 async function valid(tx: Tx, user: string, v?: Visuals) {
@@ -32,6 +33,8 @@ const status = (n: number) => new Response(null, { status: n });
 export async function GET(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const id = new URL(req.url).searchParams.get("id");
   if (id !== null) {
     if (!z.uuid().safeParse(id).success) return status(400);
@@ -48,6 +51,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const parsed = profile.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
   return database().transaction(async (tx) => {
@@ -72,6 +77,8 @@ const update = identity.extend({
 async function modify(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const remove = req.method === "DELETE";
   const body = await req.json().catch(() => null);
   const data = remove ? identity.safeParse(body) : update.safeParse(body);
