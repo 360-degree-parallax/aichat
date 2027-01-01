@@ -1,7 +1,8 @@
 import { splitStory, readStory } from "../../../lib/story";
 import { scene } from "../../../lib/character";
 import { indexFacts } from "../../../lib/recall";
-import { wallet, turnPrice, settle, recordCost } from "../../../lib/wallet";
+import { wallet, settle, recordCost } from "../../../lib/wallet";
+import { models, defaultModel, quote } from "../../../lib/pricing";
 import { after } from "next/server";
 import { owner, database } from "../../../lib/history";
 import { current, path, room, lock, messages } from "../../../lib/rooms";
@@ -21,6 +22,7 @@ export const runtime = "nodejs";
 const status = (code: number) => new Response(null, { status: code });
 const input = z
   .object({
+    model: models.optional(),
     expectedPrice: z.int().nonnegative().optional(),
     requestId: z.uuid(),
     chatId: z.uuid().optional(),
@@ -45,6 +47,9 @@ const input = z
 export async function GET(req: Request) {
   const user = await owner(req);
   if (!user) return status(401);
+  const params = new URL(req.url).searchParams;
+  const selected = models.safeParse(params.get("model") ?? defaultModel());
+  if (!selected.success) return status(400);
   const mode = z
     .enum(["vn", "novel"])
     .safeParse(new URL(req.url).searchParams.get("mode") ?? "novel");
@@ -55,12 +60,21 @@ export async function GET(req: Request) {
     const r = await room(tx, user, id ?? undefined);
     if (!r) return status(404);
     const rows = await path(tx, r);
+    const pricing = quote(rows, selected.data);
+    if (params.get("quote") === "1")
+      return Response.json(
+        { ...pricing, head: r.head },
+        { headers: { "Cache-Control": "no-store" } },
+      );
     const turns = await tx.execute(
       sql`select request_id,parent_id from chat_turns where chat_id=${r.id} and owner_id=${user} and status='complete' order by id`,
     );
     return Response.json(
       {
-        turnPrice: turnPrice(),
+        ...pricing,
+        regeneratePrice: rows.length
+          ? quote(rows.slice(0, -1), selected.data).turnPrice
+          : null,
         room: r,
         ...(r.story ? { reader: readStory(r, rows, mode.data) } : {}),
         scene: scene(r.visuals, current(r, rows).mood, rows),
@@ -94,7 +108,9 @@ export async function POST(req: Request) {
   const parsed = input.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
   const { requestId, chatId, expectedHead, regenerate } = parsed.data;
-  const model = live() ? process.env.ANTHROPIC_MODEL : "mock";
+  const selected = parsed.data.model ?? defaultModel();
+  const model = live() ? selected : "mock";
+  if (live() && parsed.data.expectedPrice === undefined) return status(400);
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!model || (live() && !apiKey)) return status(503);
   const db = database();
@@ -125,7 +141,7 @@ export async function POST(req: Request) {
     )
       return status(409);
     const account = await wallet(tx, user);
-    const price = turnPrice();
+    const price = quote(rows, selected).turnPrice;
     if (
       parsed.data.expectedPrice !== undefined &&
       parsed.data.expectedPrice !== price
@@ -182,6 +198,7 @@ export async function POST(req: Request) {
       decision.relationship,
       signal,
       job.secret,
+      selected,
     );
     usage.prompt = prepared.metrics;
   } catch (err) {

@@ -16,12 +16,12 @@
 | POST /chats | title, character 또는 characterId, story?, summaryEvery?, persona 또는 personaId 선택, pinned? | 201 id, 캐릭터 방은 character_version 포함 |
 | PATCH /chats | chatId, head, pinned, summaryEvery 중 하나 이상 | 204. head=null은 시작점 |
 | DELETE /chats | chatId | 204. 생성 중이면 409 |
-| GET /chat | chatId?, mode? (novel 기본, vn 선택) | room, relationship, scene, activeLore, turns, messages, memory, mode. 스토리 방에는 reader 추가 |
-| POST /chat | requestId, chatId?, expectedHead?, expectedPrice?, text 또는 regenerate=true 또는 choice | UTF-8 텍스트 스트림. X-Chat-Id와 X-Turn-Id 헤더 |
+| GET /chat | chatId?, model?, quote?, mode? (novel 기본, vn 선택) | room, relationship, scene, activeLore, turns, messages, memory, mode. 스토리 방에는 reader 추가 |
+| POST /chat | requestId, chatId?, model?, expectedHead?, expectedPrice(Claude 필수), text 또는 regenerate=true 또는 choice | UTF-8 텍스트 스트림. X-Chat-Id와 X-Turn-Id 헤더 |
 | GET /relationships | chatId | head, relationship, history |
 | PATCH /relationships | chatId, expectedHead, changes | head, relationship. 후속 턴이 있는 지점은 수정 불가 |
 | POST /memories | chatId, action=search, text 또는 chatId, action=index | search는 head, mode, hits. index는 head, indexed |
-| GET /wallet | 없음 | balance, held, available, turnPrice, ledger 최근 50건, costs24h |
+| GET /wallet | chatId?, model? | balance, held, available, turnPrice, ledger 최근 50건, costs24h |
 
 chatId를 생략하면 기본 방을 사용한다. text는 1~2000자다. relationship의 affinity와 trust는 0~100 정수이고 status와 mood는 문자열이다. 선택지는 reader.choices에서 0부터 세며 현재 room.head를 expectedHead에 반드시 담는다. 일반 전송도 expectedHead를 보내면 다른 탭의 변경을 감지할 수 있다.
 
@@ -127,7 +127,9 @@ available은 balance에서 held를 제외한 값이다. 비용 집계의 known_n
 
 ## 턴 요금과 기억 요약
 
-- GET /chat의 turnPrice는 다음 답변의 크레딧 가격이다. 전송할 때 expectedPrice에 이 값을 넣는다. 서버 가격과 다르면 409로 차감 없이 거절한다. 성공 스트림의 X-Turn-Credits는 예약액이며 최종 차감은 GET /wallet의 ledger에서 request_id로 확인한다.
+- GET /chat과 GET /wallet은 chatId와 model을 생략하면 기본 방과 기본 모델을 사용한다. 허용 모델은 claude-haiku-5-5(10+1), claude-sonnet-5-5(85+5), claude-opus-5-5(160+10)이다. 그 외 요청은 400이다.
+- prices에는 모델별 id, name, base, step, listPrice(기본가 + step × unsummarizedTurns), price(실제 예약액, 모의 모드는 0)가 담긴다. GET /chat?quote=1은 대화 본문 없이 견적과 head를 반환한다. summaryPending이면 요약 경계 도달 후 저장 대기 또는 실패 상태다. 요약 결과가 저장되면 해당 경계 이후의 완료 턴만 반영한다.
+- POST /chat에 선택한 model과 expectedHead를 함께 보내고 expectedPrice에는 같은 모델의 GET /chat 응답에서 일반 전송 시 turnPrice, 재생성 시 regeneratePrice(현재 마지막 턴 제외)를 넣는다. Claude 모드에서 expectedPrice 누락은 400이다. 서버 가격과 다르면 409로 차감 없이 거절한다. 성공 스트림의 X-Turn-Credits는 예약액이며 최종 차감은 GET /wallet의 ledger에서 request_id로 확인한다.
 - 선택지, 직접 입력, 재생성은 각각 답변 저장 성공 시 1턴이다. 되감기, 읽기, 요약 주기 변경, 감정 판정 및 기억 요약에는 추가 차감이 없다. 모의 모드는 무료다.
 - POST /chats, POST /works/play에서 summaryEvery에 5, 10, 20 중 하나를 넣는다. 생략하면 10이다. GET /chat은 room.summary_every로, GET /chats는 각 방의 summary_every로 반환한다. PATCH /chats에 chatId와 summaryEvery를 보내 변경한다. 이미 진행 중인 생성이 있으면 409다.
 - 변경 후 첫 답변부터 새 주기를 적용한다. 예를 들어 요약되지 않은 7턴이 있을 때 5턴으로 줄이면 다음 답변까지 8턴을 한 번에 묶는다. 이전 구간은 다시 요약하지 않는다. 원문은 전체 토큰 예산에 따라 먼저 줄어들 수 있다.

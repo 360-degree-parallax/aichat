@@ -20,7 +20,11 @@ type Body = {
   system: { type: "text"; text: string }[];
   messages: { role: string; content: string }[];
 };
-async function count(body: Body, signal: AbortSignal) {
+async function count(
+  body: Body,
+  signal: AbortSignal,
+  model = process.env.ANTHROPIC_MODEL,
+) {
   if (live()) {
     try {
       const response = await fetch(
@@ -32,7 +36,7 @@ async function count(body: Body, signal: AbortSignal) {
             "anthropic-version": "2023-06-01",
             "content-type": "application/json",
           },
-          body: JSON.stringify({ model: process.env.ANTHROPIC_MODEL, ...body }),
+          body: JSON.stringify({ model, ...body }),
           signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]),
           cache: "no-store",
         },
@@ -64,7 +68,11 @@ export type PrivateContext = {
   events: Lore;
   cast_data: { name: string; description: string }[];
 };
-export async function fitLore(entries: Lore, signal: AbortSignal) {
+export async function fitLore(
+  entries: Lore,
+  signal: AbortSignal,
+  model = process.env.ANTHROPIC_MODEL,
+) {
   const lore = entries.map(({ key, content }) => ({ key, content }));
   while (lore.length) {
     const content = JSON.stringify(lore);
@@ -72,6 +80,7 @@ export async function fitLore(entries: Lore, signal: AbortSignal) {
     const size = await count(
       { system: [], messages: [{ role: "user", content }] },
       signal,
+      model,
     );
     if (size.tokens <= 1500) break;
     lore.pop();
@@ -85,6 +94,7 @@ export async function context(
   relationship: Relation,
   signal: AbortSignal,
   privateData?: string | PrivateContext,
+  model = process.env.ANTHROPIC_MODEL,
 ) {
   const budget = limit(process.env.CHAT_INPUT_TOKENS, 40000, 100000);
   const caching = live() && process.env.CLAUDE_CACHE !== "off";
@@ -114,7 +124,7 @@ export async function context(
     text,
     rows,
   );
-  const lore = await fitLore(entries, signal);
+  const lore = await fitLore(entries, signal, model);
   const opening =
     cast.length && room.opening
       ? { prologue: room.opening.prologue, scene: room.opening.scenario.scene }
@@ -155,7 +165,7 @@ export async function context(
     ],
   });
   let body = build();
-  let measured = await count(body, signal);
+  let measured = await count(body, signal, model);
   let checks = 1;
   while (measured.tokens > budget) {
     // Reduce in batches. Keep the newest complete pair and a story block as long as possible.
@@ -179,7 +189,7 @@ export async function context(
       trimmed = true;
       body = build();
     } while (Buffer.byteLength(JSON.stringify(body)) > target);
-    measured = await count(body, signal);
+    measured = await count(body, signal, model);
     checks++;
   }
   const system = body.system.map((b, i) => ({

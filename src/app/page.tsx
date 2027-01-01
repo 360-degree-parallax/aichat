@@ -1,4 +1,5 @@
 "use client";
+import type { Quote, Model } from "../lib/pricing";
 import { intervals, defaultInterval } from "../lib/cadence";
 import { createClient } from "@supabase/supabase-js";
 import { useEffect, useState, useRef } from "react";
@@ -21,7 +22,11 @@ async function headers() {
 export default function Page() {
   const [chatId, setChatId] = useState("");
   const [interval, setIntervalTurns] = useState<number>(defaultInterval);
-  const [price, setPrice] = useState(0);
+  const [pricing, setPricing] = useState<Quote>();
+  const [model, setModel] = useState<Model>();
+  const [head, setHead] = useState<string | null>(null);
+  const [revision, refresh] = useState(0);
+  const selected = pricing?.prices.find((p) => p.id === model);
   const [mode, setMode] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
@@ -38,7 +43,9 @@ export default function Page() {
         if (current) {
           setChatId(data.room.id);
           setIntervalTurns(data.room.summary_every);
-          setPrice(data.turnPrice);
+          setPricing(data);
+          setHead(data.room.head);
+          setModel((prev) => prev ?? data.model);
           setMode(data.mode);
           setMessages(data.messages);
         }
@@ -53,7 +60,43 @@ export default function Page() {
       current = false;
       clearTimeout(timer);
     };
-  }, []);
+  }, [revision]);
+  useEffect(() => {
+    if (!pricing?.summaryPending || busy || !chatId) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      try {
+        const response = await fetch("/api/chat?quote=1&chatId=" + chatId, {
+          headers: await headers(),
+        });
+        if (!response.ok) throw Error();
+        const next = await response.json();
+        if (stopped) return;
+        if (next.head !== head) {
+          setPricing(undefined);
+          refresh((x) => x + 1);
+          return;
+        }
+        if (
+          !next.summaryPending ||
+          next.unsummarizedTurns !== pricing?.unsummarizedTurns
+        ) {
+          setPricing(next);
+          return;
+        }
+      } catch {
+        /* A failed refresh cannot authorize a different price. */
+      }
+      if (!stopped) timer = setTimeout(poll, Math.min(30000, (delay *= 2)));
+    }
+    let delay = 750;
+    timer = setTimeout(poll, delay);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [pricing, busy, chatId, head]);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
   }, [messages]);
@@ -78,7 +121,7 @@ export default function Page() {
   }
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    if (!text.trim() || busy || !mode) return;
+    if (!text.trim() || busy || !mode || !selected) return;
     setError("");
     setBusy(true);
     setText("");
@@ -90,7 +133,9 @@ export default function Page() {
         headers: await headers(),
         body: JSON.stringify({
           chatId,
-          expectedPrice: price,
+          expectedPrice: selected.price,
+          model: selected.id,
+          expectedHead: head,
           text,
           requestId: crypto.randomUUID(),
         }),
@@ -111,12 +156,14 @@ export default function Page() {
         err instanceof Error && err.message === "402"
           ? "사용 가능한 크레딧이 부족합니다."
           : err instanceof Error && err.message === "409"
-            ? "요금이나 방 상태가 바뀌었습니다. 새로고침 후 다시 시도해 주세요."
+            ? "요금이나 방 상태가 바뀌었어요. 새 가격을 확인하고 다시 보내 주세요."
             : err instanceof Error && err.message === "429"
               ? "진행 중인 요청 또는 하루 100회 제한을 확인하세요."
               : "응답 실패 · 연결과 모델 설정을 확인하세요.",
       );
     } finally {
+      setPricing(undefined);
+      refresh((x) => x + 1);
       setBusy(false);
     }
   }
@@ -144,10 +191,38 @@ export default function Page() {
             ))}
           </select>
         </label>
-        {mode && (
-          <span>
-            {price ? "답변당 " + price + "크레딧 · 요약 포함" : "무료"}
-          </span>
+        <label>
+          모델{" "}
+          <select
+            className="rounded bg-white px-2 py-1 text-slate-900"
+            disabled={busy || !pricing}
+            value={model ?? ""}
+            onChange={(e) => setModel(e.target.value as Model)}
+          >
+            {pricing?.prices.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · {p.price}크레딧
+              </option>
+            ))}
+          </select>
+        </label>
+        {selected && pricing && (
+          <small className="w-full">
+            {pricing.summaryPending ? "요약 대기 중 · " : ""}미요약{" "}
+            {pricing.unsummarizedTurns}턴 · 기본 {selected.base} + 턴당{" "}
+            {selected.step} · 요약 완료 시 기본가
+            {!selected.price && " · 모의 응답 무료"}
+          </small>
+        )}
+        {!pricing && error && (
+          <button
+            onClick={() => {
+              setError("");
+              refresh((x) => x + 1);
+            }}
+          >
+            가격 다시 확인
+          </button>
         )}
       </div>
       <section className="flex-1 overflow-auto py-6" aria-label="대화">
@@ -178,10 +253,16 @@ export default function Page() {
           maxLength={2000}
         />
         <button
-          disabled={!mode || busy || !text.trim()}
-          className="rounded-xl bg-amber-200 px-5 py-3 text-slate-950 disabled:opacity-50"
+          disabled={!mode || busy || !selected || !text.trim()}
+          className="rounded-xl bg-[#DC397D] px-4 py-3 text-white disabled:bg-slate-700"
         >
-          {busy ? "응답 중" : "전송"}
+          <span aria-live="polite">
+            {busy
+              ? "처리 중"
+              : selected
+                ? "전송 · " + selected.price + "크레딧"
+                : "가격 확인 중"}
+          </span>
         </button>
       </form>
     </main>
