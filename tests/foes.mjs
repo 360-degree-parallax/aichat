@@ -275,3 +275,22 @@ test("finishing an errand can hand over a made item", () => {
   ]);
   assert.equal(bag(s, "송곳니"), 1);
 });
+
+test("the screen gets moves, chances and weak hits, not the writer's notes", () => {
+  const p = plot.parse(raw());
+  p.world.combat.foes[0].weak = "불";
+  p.world.inventory.items[1].element = "불";
+  const met = run(p, ["의뢰 나가기"]);
+  const { challenge } = met.world;
+  assert.equal(challenge.escape, 70);
+  assert.deepEqual(
+    challenge.moves.map((m) => m.kind),
+    ["attack", "guard", "flee", "surrender", "use", "use"],
+  );
+  assert.equal(challenge.moves[4].note, "체력 +15");
+  assert.equal(challenge.moves[4].left, 2);
+  assert.equal(challenge.moves[5].note, "불 피해 30");
+  assert(!JSON.stringify(met.world).includes("꼬리가 셋인 쥐"));
+  const burnt = run(p, ["의뢰 나가기", "사용 · 화염병"]);
+  assert(burnt.world.challenge.log[0].endsWith("→약점"));
+});

@@ -641,7 +641,7 @@ export function direct(
         : visible?.timetable?.choices.map((a) => [a.command, a.cost, a.finish]),
       동료: contest?.party,
       전투: contest?.active,
-      적설정: contest?.foe,
+      적설정: state?.foe(),
       "조작 대상·참전 방식·현장 유무": contest?.controller
         ? [contest.controller, contest.formation, contest.available]
         : undefined,
@@ -661,7 +661,7 @@ export function direct(
         x.poison,
         x.stun,
       ]),
-      "행동자→대상→피해": contest?.log,
+      "행동자→대상→피해(→약점)": contest?.log,
       확정판정: contest?.result,
       보상: contest?.reward,
       "성장(레벨,경험,피로,스트레스,부상,질병)": growth && [

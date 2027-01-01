@@ -197,6 +197,11 @@ function strike(out: Out, at: number, hz: number, loud: number, length = 1.6) {
 }
 const made: Record<string, (out: Out) => void> = {
   turn: (o) => hiss(o, 0, 1800, 5200, 0.16, 0.12, "bandpass", 0.05),
+  // A blade or a fist that lands.
+  hit(o) {
+    tone(o, 0, 150, 0.24, 0.7, "triangle", 46);
+    hiss(o, 0, 2800, 400, 0.13, 0.5);
+  },
   pick(o) {
     ring(o);
     strike(o, 0, 294, 0.2);

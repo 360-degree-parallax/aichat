@@ -28,6 +28,7 @@ import { blocks, stage, type Frame, type Look } from "../lib/script";
 import { label, type Value } from "../lib/stats";
 import { Icon } from "./studio/ui";
 import { DayPanel, Week, type Agenda } from "./day";
+import { dealt, Health, Moves, type Fight } from "./fight";
 
 export type { Shown };
 export type Meter = {
@@ -59,17 +60,8 @@ export type Chat = {
     ended: boolean;
     story?: { ending?: string };
     world?: Agenda & {
-      challenge?: {
-        fighters?: {
-          id: string;
-          level: number;
-          current: number;
-          next: number | null;
-        }[];
-        gains?: { id: string; xp: number; levels: number }[];
-        active?: string;
-        moves?: { command: string }[];
-      };
+      challenge?: Fight;
+      inventory?: { currency: string };
     };
   };
   prices: { id: string; name: string; price: number }[];
@@ -460,19 +452,10 @@ export function today(
 ) {
   const now = chat?.progress?.world;
   if (!now) return {};
-  const fighters = now.challenge?.fighters?.map((f) => {
-    const gain = now.challenge?.gains?.find((g) => g.id === f.id);
-    return (
-      (f.id === "player" ? "나" : f.id) +
-      " · Lv." +
-      f.level +
-      " · " +
-      (f.next ? "EXP " + f.current + "/" + f.next : "MAX") +
-      (gain?.xp
-        ? " (+" + gain.xp + (gain.levels ? ", 레벨 상승" : "") + ")"
-        : "")
-    );
-  });
+  // A fight, and the turn that ended one.
+  const fight = now.challenge?.units?.length
+    ? { ...now.challenge, currency: now.inventory?.currency }
+    : undefined;
   const receipt = chat?.progress?.receipt;
   const offer = chat?.progress?.ended ? undefined : chat?.progress?.offer;
   const hud = now.dispatch;
@@ -487,15 +470,12 @@ export function today(
       : []);
   if (!now.timetable)
     return {
-      fighters,
-      passing: now.challenge?.active
-        ? now.challenge.moves?.map((m) => m.command)
-        : undefined,
+      fight,
       bars,
       receipt,
       offer,
       standalone:
-        chat?.reader.turns.length && !chat.progress?.ended
+        chat?.reader.turns.length && !chat.progress?.ended && !fight?.active
           ? now.freeCommands
           : undefined,
     };
@@ -508,16 +488,11 @@ export function today(
     now.timetable.title;
 
   if (!chat!.reader.turns.length || chat!.progress!.ended)
-    return { day, bars, fighters, receipt };
+    return { day, bars, fight, receipt };
   // A fight stops the clock, so only its own moves are offered.
   return now.challenge?.active
-    ? {
-        day,
-        bars,
-        fighters,
-        passing: now.challenge.moves?.map((m) => m.command),
-      }
-    : { day, bars, fighters, receipt, offer, agenda: now };
+    ? { day, bars, fight }
+    : { day, bars, fight, receipt, offer, agenda: now };
 }
 export type Common = {
   frames: Shown[];
@@ -534,11 +509,10 @@ export type Common = {
   bars?: Agenda["bars"];
   standalone?: string[];
   agenda?: Agenda;
-  // Moves of a fight, while the day waits.
-  fighters?: string[];
+  // A fight stands between the picture and the words, while the day waits.
+  fight?: Fight;
   receipt?: string;
   offer?: { title: string; phase: string; feature: string };
-  passing?: string[];
   onPass?: (command: string, free?: true) => void;
   gains: Gain[];
   // The studio preview stays silent until it is really played.
@@ -927,6 +901,7 @@ function useCues(
   at: string,
   gains: Gain[],
   quiet?: boolean,
+  fight?: Fight,
 ) {
   const page = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLDivElement>(null);
@@ -1003,6 +978,50 @@ function useCues(
       latest.current.loud,
     );
   }, [gains]);
+  // A blow lands once, when its round arrives while the reader is here.
+  const blow = useRef<string | undefined>(undefined);
+  const round = fight && fight.round + ":" + (fight.log ?? []).join("|");
+  const struck = useRef(fight);
+  useEffect(() => {
+    struck.current = fight;
+  });
+  useEffect(() => {
+    const before = blow.current;
+    blow.current = round ?? "";
+    const now = struck.current;
+    if (before === undefined || !now?.log?.length) return;
+    const { loud, k, shaken } = latest.current;
+    const ours = now.units!.filter((u) => !u.enemy);
+    const hurt = ours.some((u) => dealt(now, u.id).sum < 0);
+    const weak = now.units!.some((u) => u.enemy && dealt(now, u.id).weak);
+    const hit = now.units!.some((u) => dealt(now, u.id).sum < 0);
+    if (!hit) return;
+    play("hit", loud);
+    if (shaken) buzz(page.current!, hurt ? [60, 40, 90] : [50]);
+    if (!k || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const running = [
+      shake(
+        page.current!,
+        {
+          kind: "shake",
+          power: (hurt ? 5 : 3) * k,
+          speed: 6,
+          seconds: 0.45,
+        } as Parameters<typeof shake>[1],
+        true,
+      ),
+    ];
+    if (weak || hurt) {
+      veil.current!.style.background = hurt ? "#c2244f" : "#fff";
+      running.push(
+        veil.current!.animate([{ opacity: 0.38 * k }, { opacity: 0 }], {
+          duration: 420,
+          easing: "ease-out",
+        }),
+      );
+    }
+    return () => running.forEach((a) => a.cancel());
+  }, [round]);
   return { page, veil, still, chime: () => play("pick", loud) };
 }
 // Whether a picture was cut out, so that the place can show around it.
@@ -1093,12 +1112,14 @@ function Scenery({
   still,
   small,
   day,
+  fight,
 }: {
   leaf: Leaf;
   gains: Gain[];
   still: boolean;
   small: boolean;
   day: boolean;
+  fight: boolean;
 }) {
   const { scene } = leaf;
   const id = shownIn(scene);
@@ -1113,6 +1134,7 @@ function Scenery({
       className="mood-stage relative shrink-0"
       data-small={small}
       data-day={day}
+      data-fight={fight}
     >
       {alone && url ? (
         <div
@@ -1275,7 +1297,11 @@ export function Book(p: Common) {
     leaf ? leaf.turn + "." + now : "",
     p.gains,
     p.quiet,
+    p.fight,
   );
+  // A foe that was only just met waits until the words have introduced it.
+  const fight = p.fight?.round || (asking && p.fight) ? p.fight : undefined;
+  const battle = asking && !!p.fight?.active;
   const asked = useRef(0);
   useEffect(() => {
     asked.current = performance.now();
@@ -1508,6 +1534,7 @@ export function Book(p: Common) {
             still={still}
             small={asking && p.choices.length > 0}
             day={!!panel}
+            fight={!!fight}
           />
         )}
         <div
@@ -1516,6 +1543,9 @@ export function Book(p: Common) {
             (story && leaf ? "mt-[58px]" : "")
           }
         >
+          {fight && !panel && (
+            <Health fight={fight} done={asking} beside={story} />
+          )}
           {!leaf ? (
             <p className="p-6 pt-20 font-serif">{p.empty}</p>
           ) : (
@@ -1607,7 +1637,24 @@ export function Book(p: Common) {
                     {p.finish ?? (
                       <>
                         <div className="flex flex-col px-2 empty:hidden">
-                          {p.choices.map((c, i) => (
+                          {battle && (
+                            <Moves
+                              key={p.fight!.round}
+                              fight={p.fight!}
+                              onMove={(c) => {
+                                if (performance.now() - asked.current < 800)
+                                  return;
+                                chime();
+                                p.onPass?.(c);
+                              }}
+                              onWrite={
+                                own === leaf.turn
+                                  ? undefined
+                                  : () => setOwn(leaf.turn)
+                              }
+                            />
+                          )}
+                          {(battle ? [] : p.choices).map((c, i) => (
                             <button
                               key={c}
                               type="button"
@@ -1621,19 +1668,22 @@ export function Book(p: Common) {
                               {c}
                             </button>
                           ))}
-                          {!!p.choices.length && own !== leaf.turn && (
-                            <button
-                              type="button"
-                              disabled={picked !== null}
-                              className="flex min-h-11 items-center gap-2 border-t border-white/[.11] text-left font-serif text-[14px] text-[var(--high)] opacity-80"
-                              onClick={() => setOwn(leaf.turn)}
-                            >
-                              <Icon name="pen" size={14} />
-                              직접 쓰기
-                            </button>
-                          )}
+                          {!battle &&
+                            !!p.choices.length &&
+                            own !== leaf.turn && (
+                              <button
+                                type="button"
+                                disabled={picked !== null}
+                                className="flex min-h-11 items-center gap-2 border-t border-white/[.11] text-left font-serif text-[14px] text-[var(--high)] opacity-80"
+                                onClick={() => setOwn(leaf.turn)}
+                              >
+                                <Icon name="pen" size={14} />
+                                직접 쓰기
+                              </button>
+                            )}
                         </div>
-                        {(own === leaf.turn || !p.choices.length) && (
+                        {(own === leaf.turn ||
+                          (!battle && !p.choices.length)) && (
                           <Composer {...p} dark />
                         )}
                         {p.receipt && (
@@ -1665,16 +1715,6 @@ export function Book(p: Common) {
                             ))}
                           </div>
                         )}
-                        {!!p.fighters?.length && (
-                          <div
-                            className="max-h-24 overflow-auto rounded-lg bg-black/50 px-3 py-2 text-center text-sm text-white"
-                            aria-live="polite"
-                          >
-                            {p.fighters.map((f) => (
-                              <p key={f}>{f}</p>
-                            ))}
-                          </div>
-                        )}
                         {p.standalone?.map((c) => (
                           <button
                             key={c}
@@ -1701,25 +1741,6 @@ export function Book(p: Common) {
                                 칸
                               </span>
                             </button>
-                          </div>
-                        )}
-                        {!!p.passing?.length && (
-                          <div
-                            role="group"
-                            aria-label="전투 행동"
-                            className="flex flex-wrap justify-center gap-x-1 border-t border-white/15 pt-1.5"
-                          >
-                            {p.passing.map((c) => (
-                              <button
-                                key={c}
-                                type="button"
-                                disabled={picked !== null}
-                                className="min-h-11 px-2.5 text-[13px] text-white/75 hover:text-white"
-                                onClick={() => p.onPass?.(c)}
-                              >
-                                {c}
-                              </button>
-                            ))}
                           </div>
                         )}
                       </>
