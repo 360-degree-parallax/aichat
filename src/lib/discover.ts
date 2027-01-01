@@ -20,8 +20,8 @@ const filters = z.strictObject({
   exclusive: z.literal("1").optional(),
   // Writers whose first work came out within the last 60 days.
   rookie: z.literal("1").optional(),
-  // latest: last updated, new: first published, played: most turns in the
-  // period, rising: most turns gained over last week, foryou: shared tags.
+  // latest: last updated, new: first published, played: most lines written
+  // for readers in the period, rising: most lines gained over last week, foryou: shared tags.
   sort: z
     .enum([
       "latest",
@@ -87,9 +87,9 @@ export async function discover(user: string, params: URLSearchParams) {
  count(*) filter(where reader=${user} and kind='like')>0 as liked,
  count(*) filter(where reader=${user} and kind='bookmark')>0 as bookmarked
  from marks where work_id=w.id) m
- cross join lateral (select count(*)::int as plays,
- count(*) filter(where t.created_at>=now()-${span})::int as playing,
- count(*) filter(where t.created_at>=now()-interval '14 days' and t.created_at<now()-interval '7 days')::int as before
+ cross join lateral (select coalesce(sum(t.lines),0)::int as plays,
+ coalesce(sum(t.lines) filter(where t.created_at>=now()-${span}),0)::int as playing,
+ coalesce(sum(t.lines) filter(where t.created_at>=now()-interval '14 days' and t.created_at<now()-interval '7 days'),0)::int as before
  from chats c join chat_turns t on t.chat_id=c.id and t.status='complete'
  where lower(c.opening->>'workId')=w.id::text and c.opening->>'preview'='false') p
  where ${catalog(sql`w.owner_id`)} and not w.suspended and not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id)

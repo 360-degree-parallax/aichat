@@ -210,7 +210,11 @@ test("catalog, feedback, private instructions and resume after withdrawal", asyn
   await send(preview.id, author);
   await send(room.id, reader);
   const [up] = await catalog("&sort=rising");
-  assert.deepEqual([up.playing, up.before], [1, 0]);
+  // Every line of the answer counts once, and the author's own test does not.
+  const { reader: seen } = await call("chat?mode=vn&chatId=" + room.id);
+  const lines = seen.turns[0].frames.length - 1;
+  assert.ok(lines > 1);
+  assert.deepEqual([up.plays, up.playing, up.before], [lines, lines, 0]);
   const report = await insights(filter);
   const work = report.works.find((w) => w.id === id);
   assert.equal(work.turns, 1);
