@@ -292,3 +292,7 @@ where chat_id=$1 and end_id=$2 and level=$3 and result is null
   and attempts>=5 and (lease is null or expires_at<=now())
 returning end_id;
 ```
+
+### 18차 관리자 콘솔
+
+`/admin`에서 프롬프트와 메인 작품을 발행하고 비용·사용량과 기억 워커를 확인한다. [권한 설정과 지표 기준](ADMIN.md)을 참고한다.

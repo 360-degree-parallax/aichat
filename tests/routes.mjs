@@ -4,6 +4,8 @@ const routes = {
   account: "GET PATCH DELETE",
   admin: "GET PATCH",
   "admin/operations": "GET PATCH",
+  "admin/settings": "GET POST",
+  featured: "GET",
   assets: "GET POST PATCH DELETE",
   characters: "GET POST PATCH DELETE",
   chat: "GET POST",

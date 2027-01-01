@@ -145,9 +145,16 @@ available은 balance에서 held를 제외한 값이다. 비용 집계의 known_n
 
 ## 운영 제어
 
-- moderators에 등록된 계정만 GET /api/admin/operations와 PATCH /api/admin/operations를 사용한다. 요청 예시는 `{"paused":true}`이며 false로 재개한다. 이미 승인되어 실행 중인 호출은 취소하지 않는다. 조회·변경 권한은 각각 401과 403으로 미인증·권한 없음을 구분하고 변경 성공은 204다.
+- GET /api/admin/operations는 통계 권한이 필요하다. 통제만 가능한 계정은 paused만 조회한다. PATCH는 control 권한과 사유가 필요하다. 요청 예시는 `{"paused":true,"reason":"비용 점검"}`이며 false로 재개한다. 이미 승인되어 실행 중인 호출은 취소하지 않는다. 조회·변경 권한은 각각 401과 403으로 미인증·권한 없음을 구분하고 변경 성공은 204다.
 - GET은 paused, limits, spend(오늘·이번 달 예약 포함 추정 원가), models(24시간 모델·단계별 호출 수, 성공 수, 비용 미상 수, 사용량 기반 추정 원가, 미확정 예약액, 평균 처리 시간, 차감 크레딧과 캐시 토큰), events(24시간 제한·경보·중지·재개 건수 및 최근 시각), reservations(최근 24시간 요청의 예약·해제)를 제공한다. scenario는 모든 차감 크레딧이 1원씩 판매되었다고 가정해 부가세와 결제액 3%, 전체 AI 추정 원가를 뺀 모의 마진이다. 무료분도 포함하므로 실제 매출·정산에 쓰면 안 된다.
 - Claude 모드에서는 이메일 또는 전화 확인이 없는 계정과 익명 계정에 trial=true를 반환한다(GET /chat). 기본 모델은 Haiku이며 다른 모델 요청은 403이다. 계정당 총 3회, 네트워크당 최근 24시간 3회까지 체험 접수한다. 실패해도 접수 횟수에는 포함하며 차감은 성공한 응답만 한다. 가입 24시간 이내 Opus도 기본 403이다.
 - Claude 모드는 계정당 동시에 하나의 답변만 생성한다(409). 분당 계정·네트워크 한도, 최근 1분 내 3회 실패·중단, 체험 한도, 계정당 24시간 100회 제한은 429다. 비용 상한·단가 누락·중지로 생성할 수 없으면 503이다. 요약 예산만 부족하면 시도 횟수를 소진하지 않고 워커가 1분 뒤부터 다시 시도한다.
 
 관리자 GET /api/admin/operations의 memoryQueue는 전체 미완료 요약의 상태별 건수를 반환한다. ready는 조회 시점에 인계 가능한 후보, waiting은 다음 확인 대기, running은 임대 중, exhausted는 5회 소진 후 임대가 끝난 작업이다. 모의 작업도 포함한다.
+
+### 18차 운영 콘솔
+
+- GET /api/admin/settings는 로그인한 운영자의 roles와 env를 반환한다. section=prompts 또는 featured는 권한 확인 후 active, history, works를 반환한다. 작품 검색은 q로 제목·닉네임·ID를 조회한다.
+- POST /api/admin/settings?section=prompts 또는 featured의 본문은 `{base,published,reason,config}`다. base는 최신 저장 ID(없으면 0)이며 충돌은 409, 미공개 작품은 422다. published=false는 초안이다. prompts 설정은 chat, story, relationship, leaf, parent 문자열 객체다. featured 설정은 id, slot(banner 또는 pick), start와 end(UTC ISO 문자열 또는 null) 객체 배열이다.
+- GET /api/featured는 사용자 차단을 반영한 공개 카드만 반환한다. 작품 시작은 기존 POST /api/works/play를 사용한다.
+- GET /api/admin/operations는 from과 to를 YYYY-MM-DD로 함께 전달하면 양 끝 날짜를 포함한 한국 시간 최대 366일을 조회한다. 생략 시 최근 24시간이다. traffic, daily, works는 해당 기간 집계다. pulse, memoryQueue, spend, paused는 현재 상태다.

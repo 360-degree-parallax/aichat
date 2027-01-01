@@ -1,0 +1,718 @@
+"use client";
+import { createClient } from "@supabase/supabase-js";
+import { useState, useEffect } from "react";
+import type { Prompts } from "../../lib/admin";
+import "./admin.css";
+let client: ReturnType<typeof createClient> | undefined;
+async function api(path: string, body?: unknown) {
+  client ??= createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+  );
+  const token = (await client.auth.getSession()).data.session?.access_token;
+  if (!token) throw Error("관리자 계정으로 로그인하세요.");
+  const r = await fetch("/api/admin/" + path, {
+    cache: "no-store",
+    headers: {
+      authorization: "Bearer " + token,
+      "Content-Type": "application/json",
+    },
+    method: body ? (path === "operations" ? "PATCH" : "POST") : "GET",
+    body: JSON.stringify(body),
+  });
+  if (!r.ok)
+    throw Error(
+      (
+        {
+          409: "다른 관리자가 저장했어요. 새로고침 후 다시 확인하세요.",
+          422: "공개가 해제된 작품을 목록에서 빼 주세요.",
+          403: "관리자 권한이 필요합니다.",
+          400: "입력값과 기간을 확인하세요.",
+        } as Record<number, string>
+      )[r.status] || "요청에 실패했습니다. 로그인 상태를 확인하세요.",
+    );
+  return r.status === 204 ? null : r.json();
+}
+const fmt = (n: number) =>
+  Number(n).toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+const when = (v: string) =>
+  new Date(v).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
+const day = (ago = 0) =>
+  new Date(Date.now() + 32400000 - ago * 86400000).toISOString().slice(0, 10);
+const tabs = {
+  analytics: "운영 현황",
+  prompts: "프롬프트",
+  featured: "메인 편성",
+  worker: "기억 워커",
+};
+type Tab = keyof typeof tabs;
+type Access = {
+  env: string;
+  roles: Record<Exclude<Tab, "worker"> | "control", boolean>;
+};
+type Report = {
+  paused: boolean;
+  traffic: { users: number; turns: number; trials: number };
+  scenario: { credits: number; estimatedMarginKrw: number };
+  spend: { daily: number; monthly: number };
+  limits: { day: number; month: number };
+  reservations: { held: number; released: number };
+  models: {
+    model: string;
+    stage: string;
+    calls: number;
+    failures: number;
+    unknown: number;
+    average_ms: number;
+    known_krw: number;
+    reserved_krw: number;
+    cache_read: number;
+    input_total: number;
+    credits: number;
+  }[];
+  daily: { day: string; turns: number; credits: number }[];
+  works: {
+    title: string;
+    users: number;
+    turns: number;
+    rooms: number;
+    reach10: number;
+    reach30: number;
+    reach100: number;
+  }[];
+  pulse: { seen: string; online: boolean } | null;
+  memoryQueue: {
+    ready: number;
+    waiting: number;
+    running: number;
+    exhausted: number;
+    retries: number;
+    lag_seconds: number;
+  };
+};
+function Stats({ items }: { items: Record<string, string | number> }) {
+  return (
+    <div className="tiles">
+      {Object.entries(items).map(([k, v]) => (
+        <div key={k}>
+          {k}
+          <strong>{typeof v === "number" ? fmt(v) : v}</strong>
+        </div>
+      ))}
+    </div>
+  );
+}
+function Table({
+  columns,
+  rows,
+}: {
+  columns: string;
+  rows: (string | number)[][];
+}) {
+  return (
+    <div className="scroll">
+      <table>
+        <thead>
+          <tr>
+            {columns.split("|").map((c) => (
+              <th key={c}>{c}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}>
+              {r.map((c, j) => (
+                <td key={j}>{c}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!rows.length && <p>집계된 데이터가 없습니다.</p>}
+    </div>
+  );
+}
+function Monitor({
+  worker,
+  roles,
+}: {
+  worker: boolean;
+  roles: Access["roles"];
+}) {
+  const [from, start] = useState(day(6)),
+    [to, end] = useState(day()),
+    [tick, refresh] = useState(0),
+    [data, set] = useState<Report>(),
+    [error, fail] = useState("");
+  useEffect(() => {
+    let current = true;
+    const load = () =>
+      api("operations?from=" + from + "&to=" + to)
+        .then((d) => {
+          if (current) {
+            set(d);
+            fail("");
+          }
+        })
+        .catch((e) => {
+          if (current) {
+            set(undefined);
+            fail(e.message);
+          }
+        });
+    load();
+    const timer = worker ? setInterval(load, 15000) : undefined;
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [from, to, tick, worker]);
+  const q = data?.memoryQueue;
+  const cost = (key: "known_krw" | "reserved_krw") =>
+    fmt(data!.models.reduce((v, m) => v + Number(m[key]), 0)) + "원";
+  return (
+    <>
+      <div className="line">
+        {!worker && roles.analytics && (
+          <>
+            {[1, 7, 30].map((n) => (
+              <button
+                key={n}
+                onClick={() => {
+                  start(day(n - 1));
+                  end(day());
+                }}
+              >
+                {n === 1 ? "오늘" : n + "일"}
+              </button>
+            ))}
+            <input
+              aria-label="시작일"
+              type="date"
+              value={from}
+              onChange={(e) => start(e.target.value)}
+            />
+            –
+            <input
+              aria-label="종료일"
+              type="date"
+              value={to}
+              onChange={(e) => end(e.target.value)}
+            />{" "}
+            KST
+          </>
+        )}
+        <button onClick={() => refresh(tick + 1)}>새로고침</button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {data && worker && q && (
+        <>
+          <section>
+            <h2>
+              독립 워커 · {data.pulse?.online ? "응답 중" : "최근 신호 없음"}
+            </h2>
+            <p>
+              마지막 신호 {data.pulse ? when(data.pulse.seen) : "없음"} ·
+              15초마다 조회 · 현재 모드 기준
+            </p>
+          </section>
+          <Stats
+            items={{
+              "처리 가능": q.ready,
+              "예약 대기": q.waiting,
+              "실행 중": q.running,
+              "시도 소진": q.exhausted,
+            }}
+          />
+          <section>
+            <h2>큐 진단</h2>
+            <p>
+              가장 오래된 처리 가능 작업의 지연 {q.lag_seconds ?? 0}초 · 2회
+              이상 시도한 미완료 작업 {q.retries}건
+            </p>
+            <p>전체 모드와 웹 처리분 포함 · 2분 후 인계 · 총 5회 시도</p>
+            {q.exhausted > 0 && (
+              <strong>
+                격리된 작업이 있습니다. 원인 확인 후 README의 재등록 절차를
+                따르세요.
+              </strong>
+            )}
+          </section>
+        </>
+      )}
+      {data && !worker && (
+        <>
+          <section className="line">
+            <b>Claude 생성 · {data.paused ? "중지됨" : "허용"}</b>
+            {roles.control && (
+              <button
+                onClick={async () => {
+                  const reason = prompt("변경 사유");
+                  if (
+                    !reason?.trim() ||
+                    !confirm(
+                      data.paused
+                        ? "신규 호출을 재개할까요?"
+                        : "신규 호출을 중지할까요? 진행 중인 호출은 유지됩니다.",
+                    )
+                  )
+                    return;
+                  try {
+                    await api("operations", { paused: !data.paused, reason });
+                    refresh(tick + 1);
+                  } catch (e) {
+                    fail((e as Error).message);
+                  }
+                }}
+              >
+                {data.paused ? "재개" : "긴급 중지"}
+              </button>
+            )}
+          </section>
+          {roles.analytics && (
+            <>
+              <Stats
+                items={{
+                  "원화 매출": "결제 미연동",
+                  "차감 크레딧": fmt(data.scenario.credits) + " C",
+                  "확인 원가": cost("known_krw"),
+                  "미확정 예약": cost("reserved_krw"),
+                }}
+              />
+              <section>
+                <h2>가정 마진　{fmt(data.scenario.estimatedMarginKrw)}원</h2>
+                <p>
+                  모든 차감분을 1 C당 1원으로 가정합니다. 부가세와 수수료 3%,
+                  확인 원가와 미확정 예약액을 뺀 값입니다.
+                </p>
+                <p>
+                  크레딧 보류 {fmt(data.reservations.held)} C · 해제{" "}
+                  {fmt(data.reservations.released)} C
+                </p>
+              </section>
+              <Stats
+                items={{
+                  "활성 계정": data.traffic.users,
+                  "완료 턴": data.traffic.turns,
+                  "체험 턴": data.traffic.trials,
+                  "평균 턴 / 계정":
+                    data.traffic.turns / (data.traffic.users || 1),
+                }}
+              />
+              <section>
+                <h2>AI 예산 · 현재</h2>
+                {(["day", "month"] as const).map((k) => {
+                  const v = data.spend[k === "day" ? "daily" : "monthly"];
+                  return (
+                    <p key={k}>
+                      {k === "day" ? "오늘" : "이번 달"}　{fmt(v)} /{" "}
+                      {fmt(data.limits[k])}원　
+                      <progress max={data.limits[k] || 1} value={v} />{" "}
+                      {v >= data.limits[k] * 0.8 && (
+                        <a href="#cost">예산 주의</a>
+                      )}
+                    </p>
+                  );
+                })}
+              </section>
+              <section id="cost">
+                <h2>모델별 원가와 사용량</h2>
+                <Table
+                  columns="모델|단계|호출|실패|평균 ms|캐시 읽기|차감 C|원가 ₩|예약 ₩|미확정"
+                  rows={data.models.map((m) => [
+                    m.model,
+                    m.stage,
+                    m.calls,
+                    m.failures,
+                    m.average_ms ?? "—",
+                    Number(m.input_total)
+                      ? fmt((100 * m.cache_read) / m.input_total) + "%"
+                      : "—",
+                    m.credits,
+                    fmt(m.known_krw),
+                    fmt(m.reserved_krw),
+                    m.unknown,
+                  ])}
+                />
+              </section>
+              <section>
+                <h2>공개 작품 · 기간 내 대화방별 도달률</h2>
+                <Table
+                  columns="작품|계정|턴|10턴|30턴|100턴"
+                  rows={data.works.map((w) => [
+                    w.title,
+                    w.users,
+                    w.turns,
+                    ...[w.reach10, w.reach30, w.reach100].map(
+                      (n) => fmt((100 * n) / w.rooms) + "%",
+                    ),
+                  ])}
+                />
+              </section>
+              <section>
+                <h2>일별 사용량</h2>
+                <Table
+                  columns="날짜|완료 턴|차감 C"
+                  rows={data.daily.map((d) => [d.day, d.turns, d.credits])}
+                />
+              </section>
+            </>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+type Slot = {
+  id: string;
+  slot: "banner" | "pick";
+  start: string | null;
+  end: string | null;
+};
+type Work = { id: string; title: string; nickname: string };
+type Version = {
+  id: number;
+  published: boolean;
+  created_at: string;
+  reason: string;
+  config: Prompts | Slot[];
+};
+type State = { history: Version[]; active: Version | null; works: Work[] };
+const labels = {
+  chat: "본문",
+  story: "스토리",
+  relationship: "관계 판정",
+  leaf: "하위 요약",
+  parent: "상위 요약",
+};
+const blank = { chat: "", story: "", relationship: "", leaf: "", parent: "" };
+function Editor({ section }: { section: "prompts" | "featured" }) {
+  const path = "settings?section=" + section;
+  const [state, set] = useState<State>(),
+    [config, edit] = useState<Version["config"]>(
+      section === "prompts" ? blank : [],
+    ),
+    [reason, note] = useState(""),
+    [msg, say] = useState(""),
+    [busy, lock] = useState(false),
+    [query, search] = useState(""),
+    [works, list] = useState<Work[]>([]);
+  useEffect(() => {
+    api(path)
+      .then((s: State) => {
+        set(s);
+        list(s.works);
+        if (s.history.length) edit(s.history[0].config);
+      })
+      .catch((e) => say(e.message));
+  }, [path]);
+  async function save(published: boolean) {
+    if (!state || !reason.trim() || busy) return;
+    if (
+      published &&
+      !confirm("다음 조회 또는 생성부터 반영됩니다. 발행할까요?")
+    )
+      return;
+    lock(true);
+    try {
+      await api(path, {
+        base: state.history[0]?.id ?? 0,
+        reason,
+        config,
+        published,
+      });
+      set(await api(path));
+      note("");
+      say(published ? "발행 완료" : "초안 저장 완료");
+    } catch (e) {
+      say((e as Error).message);
+    } finally {
+      lock(false);
+    }
+  }
+  const active = state?.active;
+  const name = (id: string) =>
+    [...works, ...(state?.works ?? [])].find((w) => w.id === id)?.title || id;
+  return (
+    <>
+      {msg && <p role="status">{msg}</p>}
+      {state && (
+        <>
+          <p>
+            운영 중　
+            {active
+              ? "v" + active.id + " · " + when(active.created_at) + " KST"
+              : "기본 설정"}
+            　 /　편집 기준　
+            {state.history[0] ? "v" + state.history[0].id : "기본값"}
+          </p>
+          {Array.isArray(config) ? (
+            <>
+              <section>
+                <h2>공개 작품 찾기</h2>
+                <form
+                  className="line"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    try {
+                      list(
+                        (await api(path + "&q=" + encodeURIComponent(query)))
+                          .works,
+                      );
+                    } catch (e) {
+                      say((e as Error).message);
+                    }
+                  }}
+                >
+                  <input
+                    aria-label="작품 검색"
+                    placeholder="작품명, 작가 또는 ID"
+                    value={query}
+                    onChange={(e) => search(e.target.value)}
+                  />
+                  <button>검색</button>
+                </form>
+                <div className="results">
+                  {works.map((w) => (
+                    <button
+                      key={w.id}
+                      disabled={
+                        config.length >= 12 || config.some((x) => x.id === w.id)
+                      }
+                      onClick={() =>
+                        edit([
+                          ...config,
+                          { id: w.id, slot: "pick", start: null, end: null },
+                        ])
+                      }
+                    >
+                      ＋ {w.title} · {w.nickname || "작가"}
+                    </button>
+                  ))}
+                  {!works.length && "검색 결과 없음"}
+                </div>
+              </section>
+              <section>
+                <h2>편성 목록　{config.length} / 12</h2>
+                <p>
+                  배너가 추천보다 먼저 표시됩니다. 입력 시각은 기기 현지
+                  시간이며 비우면 기간 제한이 없습니다.
+                </p>
+                {config.map((x, i) => {
+                  const change = (patch: Partial<Slot>) =>
+                    edit(config.map((y) => (x === y ? { ...x, ...patch } : y)));
+                  return (
+                    <div key={x.id} className="row">
+                      <b>
+                        {i + 1}. {name(x.id)}
+                      </b>
+                      <div className="line">
+                        <select
+                          aria-label="섹션"
+                          value={x.slot}
+                          onChange={(e) =>
+                            change({ slot: e.target.value as Slot["slot"] })
+                          }
+                        >
+                          <option value="banner">배너</option>
+                          <option value="pick">추천</option>
+                        </select>
+                        {(["start", "end"] as const).map((k) => (
+                          <label key={k}>
+                            {k === "start" ? "시작" : "종료"}{" "}
+                            <input
+                              type="datetime-local"
+                              value={
+                                x[k]
+                                  ? new Date(
+                                      Date.parse(x[k]) -
+                                        new Date(x[k]).getTimezoneOffset() *
+                                          60000,
+                                    )
+                                      .toISOString()
+                                      .slice(0, 16)
+                                  : ""
+                              }
+                              onChange={(e) =>
+                                change({
+                                  [k]: e.target.value
+                                    ? new Date(e.target.value).toISOString()
+                                    : null,
+                                })
+                              }
+                            />
+                          </label>
+                        ))}
+                        <button
+                          disabled={!i}
+                          onClick={() => {
+                            const a = config.slice();
+                            a.splice(i, 1);
+                            a.splice(i - 1, 0, x);
+                            edit(a);
+                          }}
+                        >
+                          위로
+                        </button>
+                        <button
+                          onClick={() => edit(config.filter((y) => y !== x))}
+                        >
+                          제외
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
+            </>
+          ) : (
+            <>
+              <p>
+                추가 지침만 편집합니다. 필수 규칙과 출력 스키마는 유지됩니다.
+                빈칸은 기본 동작을 사용합니다.
+              </p>
+              {(Object.keys(labels) as (keyof Prompts)[]).map((k) => {
+                const prior = (active?.config as Prompts)?.[k] || "";
+                return (
+                  <section key={k}>
+                    <h2>
+                      {labels[k]}　<small>{config[k].length} / 800</small>
+                    </h2>
+                    {prior !== config[k] && (
+                      <p>현재 적용　{prior || "기본값"}</p>
+                    )}
+                    <textarea
+                      aria-label={labels[k]}
+                      rows={3}
+                      maxLength={800}
+                      value={config[k]}
+                      onChange={(e) => edit({ ...config, [k]: e.target.value })}
+                    />
+                    <details>
+                      <summary>
+                        합성 입력 미리보기 · 추가 지침{" "}
+                        {new TextEncoder().encode(config[k]).length}바이트
+                      </summary>
+                      <p>
+                        {config[k]}
+                        {"\n"}[필수 지침 유지]{"\n"}사용자　다음 주에도 여기서
+                        만나자.
+                      </p>
+                    </details>
+                  </section>
+                );
+              })}
+            </>
+          )}
+          <section>
+            <div className="line">
+              <input
+                placeholder="변경 사유"
+                maxLength={200}
+                value={reason}
+                onChange={(e) => note(e.target.value)}
+              />
+              <button
+                disabled={busy || !reason.trim()}
+                onClick={() => save(false)}
+              >
+                초안 저장
+              </button>
+              <button
+                className="primary"
+                disabled={busy || !reason.trim()}
+                onClick={() => save(true)}
+              >
+                발행
+              </button>
+            </div>
+          </section>
+          <section>
+            <h2>변경 이력</h2>
+            {state.history.map((v) => (
+              <div className="line row" key={v.id}>
+                v{v.id} · {v.published ? "발행" : "초안"} · {when(v.created_at)}
+                　{v.reason}
+                <button
+                  onClick={() => {
+                    edit(v.config);
+                    note("v" + v.id + " 복원");
+                    say("편집기에 불러왔습니다. 확인 후 발행하세요.");
+                  }}
+                >
+                  불러오기
+                </button>
+              </div>
+            ))}
+          </section>
+        </>
+      )}
+    </>
+  );
+}
+export default function Admin() {
+  const [grant, set] = useState<Access>(),
+    [error, fail] = useState(""),
+    [tab, open] = useState<Tab>("analytics");
+  useEffect(() => {
+    api("settings")
+      .then((g: Access) => {
+        set(g);
+        open(
+          g.roles.analytics || g.roles.control
+            ? "analytics"
+            : g.roles.prompts
+              ? "prompts"
+              : "featured",
+        );
+      })
+      .catch((e) => fail(e.message));
+  }, []);
+  return (
+    <main className="console18">
+      <div>
+        <header className="line">
+          <strong>LUCID</strong>운영 콘솔 · {grant?.env}
+          <a href="/">서비스로 이동 ↗</a>
+        </header>
+        {!grant ? (
+          <section>
+            {error || "접근 권한 확인 중"}　<a href="/login">로그인</a>
+          </section>
+        ) : (
+          <>
+            <nav>
+              {(Object.keys(tabs) as Tab[])
+                .filter((t) =>
+                  t === "worker"
+                    ? grant.roles.analytics
+                    : grant.roles[t] ||
+                      (t === "analytics" && grant.roles.control),
+                )
+                .map((t) => (
+                  <button
+                    aria-pressed={tab === t}
+                    key={t}
+                    onClick={() => open(t)}
+                  >
+                    {tabs[t]}
+                  </button>
+                ))}
+            </nav>
+            <h1>{tabs[tab]}</h1>
+            {tab === "analytics" || tab === "worker" ? (
+              <Monitor
+                key={tab}
+                roles={grant.roles}
+                worker={tab === "worker"}
+              />
+            ) : (
+              <Editor key={tab} section={tab} />
+            )}
+          </>
+        )}
+      </div>
+    </main>
+  );
+}

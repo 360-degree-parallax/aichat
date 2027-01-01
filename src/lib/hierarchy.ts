@@ -1,3 +1,4 @@
+import { activePrompts } from "./admin";
 import { indexFacts } from "./recall";
 import { reserve } from "./guard";
 import { recordCost } from "./wallet";
@@ -73,7 +74,12 @@ export async function enqueue(tx: Tx, chat: string, rows: Step[]) {
  on conflict do nothing`);
 }
 
-async function summarize(rows: Step[], level: number, block: Block) {
+async function summarize(
+  rows: Step[],
+  level: number,
+  block: Block,
+  extra = "",
+) {
   const children = block.children.map((end) => rows[end].levels[level - 1]);
   const turns =
     level === 1
@@ -114,6 +120,8 @@ async function summarize(rows: Step[], level: number, block: Block) {
     model: createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY })(model),
     schema: memory,
     system:
+      extra +
+      "\n" +
       (level === 1
         ? `대화 ${turns.length}턴을 요약한다.`
         : "시간순으로 정렬된 세 요약을 하나로 통합한다.") +
@@ -168,6 +176,8 @@ async function claim(tx: Tx, chat?: string) {
     process.env.ANTHROPIC_SUMMARY_MODEL ||
     process.env.ANTHROPIC_MODEL ||
     "claude-haiku-5-5";
+  const settings = await tx.transaction((nested) => activePrompts(nested));
+  const extra = level === 1 ? settings.rules.leaf : settings.rules.parent;
   if (live()) {
     const source =
       level === 1
@@ -182,7 +192,7 @@ async function claim(tx: Tx, chat?: string) {
         lease,
         "summary",
         model,
-        Buffer.byteLength(JSON.stringify(source)) + 2048,
+        Buffer.byteLength(JSON.stringify(source) + extra) + 2048,
         2200,
       ))
     )
@@ -191,7 +201,16 @@ async function claim(tx: Tx, chat?: string) {
   await tx.execute(
     sql`update memory_segments set lease=${lease},expires_at=now()+interval '2 minutes',attempts=attempts+1 where ${key}`,
   );
-  return { job, rows, block, lease, key, model };
+  return {
+    job,
+    rows,
+    block,
+    lease,
+    key,
+    model,
+    extra,
+    version: settings.version,
+  };
 }
 
 // Network calls never hold the claim transaction open. Endpoints are immutable.
@@ -205,7 +224,7 @@ export async function runJob(chat?: string, generate = summarize) {
   const fence = sql`${key} and lease=${lease} and expires_at>now() and result is null`;
   let output;
   try {
-    output = await generate(rows, level, block);
+    output = await generate(rows, level, block, work.extra);
   } catch {
     // Persist only a fixed category, never provider errors or conversation content.
   }
@@ -230,7 +249,7 @@ export async function runJob(chat?: string, generate = summarize) {
     }
     return !!(
       await tx.execute(
-        sql`update memory_segments set result=${JSON.stringify(output.result)}::jsonb,usage=${JSON.stringify(output.usage)}::jsonb,lease=null,expires_at=null,last_error=null where ${fence} returning end_id`,
+        sql`update memory_segments set result=${JSON.stringify(output.result)}::jsonb,usage=${JSON.stringify({ ...output.usage, promptVersion: work.version })}::jsonb,lease=null,expires_at=null,last_error=null where ${fence} returning end_id`,
       )
     ).length;
   });

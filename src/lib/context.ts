@@ -100,6 +100,7 @@ export async function context(
   signal: AbortSignal,
   privateData?: string | PrivateContext,
   model = process.env.ANTHROPIC_MODEL,
+  extra = "",
 ) {
   const budget = limit(process.env.CHAT_INPUT_TOKENS, 40000, 100000);
   const caching = live() && process.env.CLAUDE_CACHE !== "off";
@@ -135,6 +136,7 @@ export async function context(
       ? { prologue: room.opening.prologue, scene: room.opening.scenario.scene }
       : undefined;
   const fixed =
+    (extra ? extra + "\n" : "") +
     instruction +
     (room.story ? direction : "") +
     (secret

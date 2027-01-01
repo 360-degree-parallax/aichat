@@ -1,0 +1,129 @@
+.console18 {
+  background: #faf9fb;
+  color: #28242c;
+  min-height: 100dvh;
+  font:
+    14px/1.65 system-ui,
+    sans-serif;
+  padding: 0 4vw 60px;
+  overflow-wrap: anywhere;
+}
+.console18 > div {
+  max-width: 1080px;
+  margin: auto;
+}
+.console18 header {
+  height: 76px;
+  border-bottom: 1px solid #e6e3e8;
+}
+.console18 header strong {
+  color: #dc397d;
+  letter-spacing: 3px;
+  font-size: 21px;
+}
+.console18 header a {
+  margin-left: auto;
+}
+.console18 h1 {
+  font: bold 29px system-ui;
+  margin: 28px 0 18px;
+}
+.console18 h2 {
+  font-weight: 700;
+  font-size: 17px;
+  margin-bottom: 10px;
+}
+.console18 :is(p, small, details) {
+  color: #655e6e;
+  white-space: pre-wrap;
+  margin: 8px 0;
+}
+.console18 :is(nav, .line, .results) {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.console18 nav {
+  margin-top: 20px;
+}
+.console18 :is(input, textarea, button, select) {
+  max-width: 100%;
+  border: 1px solid #ded9e1;
+  padding: 8px 12px;
+  background: white;
+  border-radius: 9px;
+}
+.console18 textarea {
+  width: 100%;
+}
+.console18 :is(button, summary) {
+  cursor: pointer;
+}
+.console18 button:hover {
+  border-color: #dc397d;
+}
+.console18 button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.console18 :is(.primary, button[aria-pressed="true"]) {
+  background: #dc397d;
+  color: white;
+  border-color: #dc397d;
+  font-weight: 650;
+}
+.console18 .tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 42%), 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+.console18 :is(section, .tiles > div) {
+  padding: clamp(13px, 2vw, 24px);
+  background: white;
+  border: 1px solid #ebe7ee;
+  border-radius: 16px;
+}
+.console18 section {
+  margin: 16px 0;
+}
+.console18 .tiles strong {
+  display: block;
+  font-size: clamp(18px, 2vw, 25px);
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.console18 .scroll {
+  overflow: auto;
+  max-height: 400px;
+}
+.console18 table {
+  width: 100%;
+  white-space: nowrap;
+  text-align: right;
+}
+.console18 :is(td, th, .row) {
+  border-bottom: 1px solid #eee;
+  padding: 12px 8px;
+}
+.console18 th {
+  background: #faf8fb;
+  color: #605866;
+}
+.console18 :is(td, th):first-child {
+  text-align: left;
+}
+.console18 progress {
+  accent-color: #dc397d;
+  max-width: 100%;
+}
+.console18 .results {
+  max-height: 180px;
+  overflow: auto;
+  margin-top: 12px;
+}
+.console18 :is([role="status"], [role="alert"]) {
+  color: #a61552;
+  font-weight: bold;
+}

@@ -8,6 +8,7 @@ import { authorize, gate, network } from "../../../lib/guard";
 import { identity, verified, database } from "../../../lib/history";
 import { current, path, room, lock, messages } from "../../../lib/rooms";
 import { cover, runJob, enqueue } from "../../../lib/hierarchy";
+import { activePrompts } from "../../../lib/admin";
 import { judge } from "../../../lib/judge";
 import {
   context,
@@ -209,7 +210,11 @@ export async function POST(req: Request) {
     abort.signal,
     AbortSignal.timeout(90000),
   ]);
-  const usage: Record<string, unknown> = {};
+  const { version, rules } = await activePrompts();
+  const usage: Record<string, unknown> = {
+    promptVersion: version,
+    trial: live() && !verified(profile),
+  };
   let chatStarted = false;
   let prepared: Awaited<ReturnType<typeof context>> | undefined;
   try {
@@ -220,6 +225,7 @@ export async function POST(req: Request) {
       text,
       signal,
       (m, n) => authorize(user, requestId, "relationship", m, n, 512),
+      rules.relationship,
     );
     usage.judgment = decision.log;
     prepared = await context(
@@ -230,6 +236,7 @@ export async function POST(req: Request) {
       signal,
       job.secret,
       selected,
+      [rules.chat, r.story ? rules.story : ""].filter(Boolean).join("\n"),
     );
     usage.prompt = prepared.metrics;
     if (live())

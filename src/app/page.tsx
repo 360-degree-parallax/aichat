@@ -21,6 +21,39 @@ async function headers() {
 }
 export default function Page() {
   const [chatId, setChatId] = useState("");
+  const [opening, show] = useState<{ title: string; scene: string }>();
+  const [picks, setPicks] = useState<
+    {
+      id: string;
+      version: number;
+      slot: string;
+      title: string;
+      intro: string;
+    }[]
+  >([]);
+  useEffect(() => {
+    if (!chatId) return;
+    headers()
+      .then((h) => fetch("/api/featured", { headers: h }))
+      .then((r) => r.json())
+      .then((d) => setPicks(d.works))
+      .catch(() => {});
+  }, [chatId]);
+  async function play(id: string, version: number) {
+    setBusy(true);
+    try {
+      const r = await fetch("/api/works/play", {
+        headers: await headers(),
+        method: "POST",
+        body: JSON.stringify({ id, version }),
+      });
+      if (!r.ok) throw Error();
+      location.assign("/?chatId=" + (await r.json()).id);
+    } catch {
+      setError("작품을 시작할 수 없습니다. 새로고침 후 다시 시도하세요.");
+      setBusy(false);
+    }
+  }
   const [interval, setIntervalTurns] = useState<number>(defaultInterval);
   const [pricing, setPricing] = useState<Quote & { trial: boolean }>();
   const [model, setModel] = useState<Model>();
@@ -37,11 +70,23 @@ export default function Page() {
     let current = true;
     const timer = setTimeout(async () => {
       try {
-        const r = await fetch("/api/chat", { headers: await headers() });
+        const id = new URLSearchParams(location.search).get("chatId");
+        const r = await fetch(
+          "/api/chat" + (id ? "?chatId=" + encodeURIComponent(id) : ""),
+          { headers: await headers() },
+        );
         if (!r.ok) throw Error();
         const data = await r.json();
         if (current) {
           setChatId(data.room.id);
+          if (data.room.opening)
+            show({
+              title: data.room.title,
+              scene:
+                data.room.opening.prologue +
+                "\n" +
+                data.room.opening.scenario.scene,
+            });
           setIntervalTurns(data.room.summary_every);
           setPricing(data);
           setHead(data.room.head);
@@ -181,6 +226,24 @@ export default function Page() {
         <a href="/login">계정</a>
         <small>{mode || "연결 대기"}</small>
       </header>
+      {!opening && picks.length > 0 && (
+        <div className="flex shrink-0 gap-2 overflow-x-auto pt-3">
+          {picks.map((w) => (
+            <button
+              disabled={busy}
+              key={w.id}
+              title={w.intro}
+              onClick={() => play(w.id, w.version)}
+              className={
+                "shrink-0 rounded-xl px-4 py-2 text-sm " +
+                (w.slot === "banner" ? "bg-[#DC397D]" : "bg-white/10")
+              }
+            >
+              {w.slot === "banner" ? "PICK" : "추천"} · {w.title} ↗
+            </button>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-3 text-sm">
         <label>
           기억 요약{" "}
@@ -237,14 +300,24 @@ export default function Page() {
         )}
       </div>
       <section className="flex-1 overflow-auto py-6" aria-label="대화">
-        <div className="scene">
-          <small>EP. 01　/　23:47</small>
-          <h1 className="mt-2 text-3xl">마지막 승강장</h1>
-        </div>
-        <article>
-          <small>윤슬 · 역무원</small>
-          <p>이 시간에 손님이 오시네요. 오늘은 어디까지 가세요?</p>
-        </article>
+        {opening ? (
+          <div className="scene">
+            <a href="/">← 메인</a>
+            <h1 className="mt-2 text-3xl">{opening.title}</h1>
+            <p className="whitespace-pre-wrap">{opening.scene}</p>
+          </div>
+        ) : (
+          <>
+            <div className="scene">
+              <small>EP. 01　/　23:47</small>
+              <h1 className="mt-2 text-3xl">마지막 승강장</h1>
+            </div>
+            <article>
+              <small>윤슬 · 역무원</small>
+              <p>이 시간에 손님이 오시네요. 오늘은 어디까지 가세요?</p>
+            </article>
+          </>
+        )}
         {messages.map((m, i) => (
           <article key={i} className={m.role}>
             <small>{m.role === "user" ? "나" : "윤슬"}</small>
