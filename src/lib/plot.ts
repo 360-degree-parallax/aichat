@@ -1,3 +1,4 @@
+import { world, validWorld, createWorld } from "./world";
 import { sample } from "./references";
 import { z } from "zod";
 import type { Relation } from "./character";
@@ -62,6 +63,7 @@ const scene = z.strictObject({
 export const plot = z
   .strictObject({
     starts: z.array(key).min(1).max(10),
+    world: world.optional(),
     bible: line(1200),
     avoid: keys,
     samples: z.array(sample).max(200).default([]),
@@ -78,6 +80,7 @@ export const plot = z
         if (s.next.some((e) => finish.has(e.to))) finish.add(s.id);
       }
     return (
+      (!p.world || validWorld(p.world, ids)) &&
       ids.size === p.scenes.length &&
       [...reachable].every((id) => ids.has(id)) &&
       p.scenes.every(
@@ -103,7 +106,9 @@ export function direct(p: Plot, start: number, rows: History[], text: string) {
     known = new Map<string, Set<string>>(),
     shared = new Set<string>();
   const bonds = new Map<string, (typeof current.bonds)[number]>();
+  const state = p.world ? createWorld(p.world) : undefined;
   const enter = () => {
+    state?.apply(current.id);
     for (const bond of current.bonds) bonds.set(bond.who, bond);
     for (const clue of current.plant) clues.add(clue);
     for (const clue of current.resolve) clues.delete(clue);
@@ -116,6 +121,7 @@ export function direct(p: Plot, start: number, rows: History[], text: string) {
   };
   enter();
   for (const row of rows) {
+    state?.apply(current.id, row.question);
     if (current.ending) {
       ended = true;
       break;
@@ -136,8 +142,14 @@ export function direct(p: Plot, start: number, rows: History[], text: string) {
       enter();
     }
   }
+  if (text && !ended) state?.apply(current.id, text);
+  const visible = state?.view();
   const facts = new Set([...shared, ...(known.get(current.speaker) ?? [])]);
   const prompt = JSON.stringify({
+    세계상태: visible,
+    상태규칙: visible
+      ? "서버가 확정한 행동 후 상태다. 날짜는 일차, minute은 자정부터 분이다. 시간·위치·수치를 임의 변경하지 않는다."
+      : undefined,
     문체: p.bible,
     금지: p.avoid,
 
@@ -153,18 +165,23 @@ export function direct(p: Plot, start: number, rows: History[], text: string) {
     .flatMap((v) => [...v])
     .filter((x) => !shared.has(x));
   return {
+    world: visible,
+    privateWorld: state?.view(true),
     current,
     turn,
     ended,
     prompt,
     keys: [
+      visible?.place,
       current.chapter,
       current.id,
       current.speaker,
       current.goal,
       ...current.resolve,
       ...current.plant,
-    ].join(" "),
+    ]
+      .filter(Boolean)
+      .join(" "),
     hidden,
   };
 }

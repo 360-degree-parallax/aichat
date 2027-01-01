@@ -61,6 +61,7 @@ export const POST = protectedRoute(async (req) => {
             selected: preview.selected,
             stats: preview.stats(),
           },
+    world: plan.privateWorld,
     scene: plan.current.id,
     chapter: plan.current.chapter,
     turn: plan.turn,

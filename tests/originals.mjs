@@ -74,6 +74,77 @@ const story = {
     },
   ],
 };
+const universe = {
+  places: ["역", "열차"],
+  start: "역",
+  minute: 1435,
+  actors: [
+    { id: "진", place: "열차" },
+    { id: "손님", place: "열차", hidden: true },
+  ],
+  variables: [
+    { id: "체력", initial: 5, min: 0, max: 6 },
+    { id: "암호", owner: "world", initial: "비밀코드", hidden: true },
+    { id: "우정", owner: "진", initial: 0 },
+    { id: "탑승", initial: false },
+  ],
+  rules: [
+    {
+      command: "탄다",
+      at: "역",
+      when: [{ id: "탑승", equals: false }],
+      minutes: 10,
+      moves: [{ who: "player", to: "열차" }],
+      changes: [
+        { id: "체력", add: -9 },
+        { id: "탑승", set: true },
+      ],
+    },
+    { scene: "ride", changes: [{ id: "우정", add: 1 }] },
+    { command: "휴식", changes: [{ id: "체력", add: 9 }] },
+  ],
+};
+test("world commands, privacy, midnight, replay and entry effects", () => {
+  const p = plot.parse({ ...story, world: universe });
+  const start = direct(p, 0, [], "");
+  assert.doesNotMatch(start.prompt, /우정|비밀코드|손님/);
+  assert.equal(start.privateWorld.variables[1].value, "비밀코드");
+  assert.deepEqual(direct(p, 0, [], "탄다 취소").world, start.world);
+  const once = plot.parse({
+    ...story,
+    world: { ...universe, rules: [{ command: "훈련", minutes: 1 }] },
+  });
+  assert.equal(direct(once, 0, [], "훈련").world.minute, 1436);
+  const turn = direct(p, 0, [], "탄다");
+  assert.equal(turn.world.day, 2);
+  assert.equal(turn.world.minute, 5);
+  assert.deepEqual(
+    turn.world.variables.map((v) => v.value),
+    [0, 0, true],
+  );
+  assert.doesNotMatch(turn.prompt, /비밀코드|손님/);
+  const history = [{ question: "탄다", relation: null }];
+  const next = direct(p, 0, history, "탄다");
+  assert.equal(next.world.minute, 5);
+  assert.equal(next.world.variables[1].value, 1);
+  assert.equal(direct(p, 0, history, "휴식").world.variables[0].value, 6);
+  assert.deepEqual(direct(p, 0, [], "").world, start.world);
+});
+test("world rejects invalid references, bounds, types and duplicate ids", () => {
+  for (const bad of [
+    { start: "달" },
+    { places: ["역", "역"] },
+    { actors: [] },
+    { variables: [{ id: "체력", initial: 5, max: 1 }], rules: [] },
+    { rules: [{ scene: "missing" }] },
+    { rules: [{ command: "x", changes: [{ id: "탑승", add: 2 }] }] },
+    { rules: [{ command: "x", moves: [{ who: "ghost", to: "역" }] }] },
+  ])
+    assert.equal(
+      plot.safeParse({ ...story, world: { ...universe, ...bad } }).success,
+      false,
+    );
+});
 test("plot replay isolates character memories, routes and rejects bad graphs", () => {
   const p = plot.parse(story);
   const a = direct(p, 0, [], "표");
@@ -133,7 +204,7 @@ test("directed edition, private simulation, conditional ending and rewind", asyn
       { name: "윤", description: "승객" },
       { name: "진", description: "기관사" },
     ],
-    plot: story,
+    plot: { ...story, world: universe },
   };
   await req("works", draft, reader, "POST", 403);
   if (process.env.ORIGINALS_ONLY === "true") {
@@ -167,17 +238,36 @@ test("directed edition, private simulation, conditional ending and rewind", asyn
       "POST",
       code,
     );
+  const preview = await (
+    await req("admin/simulate", { draft, text: "탄다" }, author)
+  ).json();
+  assert.equal(preview.world.place, "열차");
+  assert.match(JSON.stringify(preview.world), /비밀코드/);
+  assert.doesNotMatch(preview.prompt, /비밀코드|손님/);
   const first = await send("탄다");
   assert.doesNotMatch(await first.text(), /열차가 섰다/);
   assert.match(await (await send("안녕")).text(), /대사\|진/);
   await send("더", 409);
   const state = await (await req("chat?chatId=" + chatId)).json();
   assert.equal(state.progress.ended, true);
+  assert.equal(state.progress.world.place, "열차");
+  assert.equal(state.progress.world.minute, 5);
+  const other = await (
+    await req("works/play", { id, version }, reader, "POST", 201)
+  ).json();
+  const quote = await (await req("chat?quote=1&chatId=" + other.id)).json();
+  assert.equal(quote.progress.world.place, "역");
+  assert.equal(quote.progress.world.minute, 1435);
+  assert.doesNotMatch(JSON.stringify(state), /비밀코드|손님/);
   assert.doesNotMatch(
     JSON.stringify(state),
     /봉인된 정체|비공개 세계|짧은 문장/,
   );
   await req("chats", { chatId, head: null }, reader, "PATCH", 204);
+  assert.equal(
+    (await (await req("chat?chatId=" + chatId)).json()).progress.world.place,
+    "역",
+  );
   await (await send("기다린다")).text();
   assert.match(await (await send("안녕")).text(), /대사\|윤/);
 });

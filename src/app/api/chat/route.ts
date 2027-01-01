@@ -82,7 +82,7 @@ async function handleGET(req: Request) {
         sql`select prompt::jsonb->'plot' as plan from chat_secrets where chat_id=${r.id}`,
       );
       const scene = direct(frozen.plan as Plot, r.opening.start, rows, "");
-      progress = { ended: scene.ended };
+      progress = { ended: scene.ended, world: scene.world };
     }
     const pricing = quote(
       rows,
