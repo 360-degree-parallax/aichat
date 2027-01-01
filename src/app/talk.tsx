@@ -11,7 +11,7 @@ import {
 } from "react";
 import { call, explain, Failure, request, useImage } from "../lib/browser";
 import type { Detail } from "../lib/rooms";
-import { colors } from "../lib/cue";
+import { colors, type Moment } from "../lib/cue";
 import {
   arrivals,
   shownIn,
@@ -21,6 +21,7 @@ import {
   type Shown,
 } from "../lib/scene";
 import { Moving, placed, shake } from "./motion";
+import { buzz, moment } from "./moment";
 import { music, play } from "./sound";
 import { usePref } from "./session";
 import { blocks, stage, type Frame, type Look } from "../lib/script";
@@ -799,6 +800,37 @@ export const Picture = ({ url, face }: { url: string; face: boolean }) => (
     }
   />
 );
+// The last one written wins, since two sets at once would only be noise.
+const momentOf = (leaf: Leaf | undefined) =>
+  leaf?.effects.findLast((e): e is Moment => e.kind === "set");
+// What a scene set draws on, over the picture and under the buttons.
+export const Layers = () => (
+  <>
+    <div
+      data-fx="glow"
+      aria-hidden
+      className="pointer-events-none absolute inset-0 z-[6] opacity-0"
+    />
+    <canvas
+      data-fx="air"
+      aria-hidden
+      className="pointer-events-none absolute inset-0 z-[6] h-full w-full"
+    />
+  </>
+);
+// The same words, one letter at a time. Screen readers get them whole.
+export const Letters = ({ text }: { text: string }) => (
+  <>
+    <span className="sr-only">{text}</span>
+    <span aria-hidden>
+      {[...text].map((c, i) => (
+        <span key={i} data-letter className="relative">
+          {c}
+        </span>
+      ))}
+    </span>
+  </>
+);
 // Screen commands and sounds of the page that just opened.
 function useCues(
   leaf: Leaf | undefined,
@@ -808,7 +840,8 @@ function useCues(
 ) {
   const page = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLDivElement>(null);
-  const [motion] = usePref<"on" | "off">("motion", "on");
+  const [motion] = usePref<"on" | "soft" | "off">("motion", "on");
+  const [vibration] = usePref<"on" | "off">("vibration", "on");
   const [song] = usePref<"on" | "off">("music", "on");
   const [songLevel] = usePref<string>("musicVolume", "60");
   const [sound] = usePref<"on" | "off">("sound", "on");
@@ -822,38 +855,55 @@ function useCues(
     music(id ? { id, volume: own } : null, volume);
   }, [id, own, volume]);
   useEffect(() => () => music(null, 0), []);
-  const latest = useRef({ leaf, loud, still });
+  const k = still ? 0 : motion === "soft" ? 0.5 : 1;
+  const shaken = vibration === "on" && !quiet;
+  const latest = useRef({ leaf, loud, k, shaken });
   useEffect(() => {
-    latest.current = { leaf, loud, still };
+    latest.current = { leaf, loud, k, shaken };
   });
   // Sounds may arrive a moment after the words, when an answer is saved.
   const cue = at + JSON.stringify([leaf?.effects, leaf?.sounds]);
   const opened = useRef("");
   useEffect(() => {
-    const { leaf, loud, still } = latest.current;
+    const { leaf, loud, k, shaken } = latest.current;
     if (!leaf) return;
     // A new picture turns like a page. Plain lines pass in silence.
     if (opened.current && opened.current !== at && leaf.turned)
       play("turn", loud);
     opened.current = at;
     for (const s of leaf.sounds) play(s, loud);
-    if (still || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const running = leaf.effects.map((e) => {
-      if (e.kind === "shake") return shake(page.current!, e);
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const set = momentOf(leaf);
+    const stop =
+      set &&
+      moment(page.current!, set, { k, calm, volume: loud, buzz: shaken });
+    if (!k || calm) return stop;
+    const running = leaf.effects.flatMap((e) => {
+      if (e.kind === "set") return [];
+      if (e.kind === "shake") {
+        if (shaken) buzz(page.current!, [Math.min(400, 20 + e.power * 12)]);
+        return [shake(page.current!, { ...e, power: e.power * k }, true)];
+      }
       const dark = e.kind === "dark";
       veil.current!.style.background =
         e.kind === "flash" ? colors[e.color] : "#000";
-      return veil.current!.animate(
-        dark
-          ? [{ opacity: 1 }, { opacity: 1, offset: 0.35 }, { opacity: 0 }]
-          : [{ opacity: 0.9 }, { opacity: 0 }],
-        {
-          duration: (e.kind === "move" ? 0 : e.seconds) * 1000,
-          easing: "ease-out",
-        },
-      );
+      const top = e.kind === "flash" ? 0.9 * k : 1;
+      return [
+        veil.current!.animate(
+          dark
+            ? [{ opacity: 1 }, { opacity: 1, offset: 0.35 }, { opacity: 0 }]
+            : [{ opacity: top }, { opacity: 0 }],
+          {
+            duration: (e.kind === "move" ? 0 : e.seconds) * 1000,
+            easing: "ease-out",
+          },
+        ),
+      ];
     });
-    return () => running.forEach((a) => a.cancel());
+    return () => {
+      stop?.();
+      running.forEach((a) => a.cancel());
+    };
   }, [at, cue]);
   useEffect(() => {
     if (!gains.length) return;
@@ -977,15 +1027,17 @@ function Scenery({
             (whole ? " mood-plain" : "")
           }
         >
-          <Moving
-            motion={leaf.motion}
-            spot={leaf.spot}
-            first={leaf.first}
-            move={leaf.move}
-            still={still}
-          >
-            <Picture url={url} face={whole} />
-          </Moving>
+          <div data-picture className="absolute inset-0">
+            <Moving
+              motion={leaf.motion}
+              spot={leaf.spot}
+              first={leaf.first}
+              move={leaf.move}
+              still={still}
+            >
+              <Picture url={url} face={whole} />
+            </Moving>
+          </div>
         </div>
       ) : (
         <div
@@ -993,16 +1045,18 @@ function Scenery({
           aria-hidden
           className="mood-cut absolute inset-0 overflow-hidden"
         >
-          {back && <Picture url={back} face={false} />}
-          {scene.cast.map((p, i) => (
-            <Standing
-              key={p.name}
-              person={p}
-              leaf={leaf}
-              at={places[scene.cast.length - 1][i]}
-              still={still}
-            />
-          ))}
+          <div data-picture className="absolute inset-0">
+            {back && <Picture url={back} face={false} />}
+            {scene.cast.map((p, i) => (
+              <Standing
+                key={p.name}
+                person={p}
+                leaf={leaf}
+                at={places[scene.cast.length - 1][i]}
+                still={still}
+              />
+            ))}
+          </div>
         </div>
       )}
       <Gains gains={gains} />
@@ -1034,15 +1088,17 @@ function Plate({
       className="relative my-2 aspect-[5/6] max-h-[calc(var(--tall)*0.5)] w-full overflow-hidden rounded-2xl bg-black/25 transition-opacity duration-500"
     >
       {url && (
-        <Moving
-          motion={leaf.motion}
-          spot={leaf.spot}
-          first={leaf.first}
-          move={leaf.move}
-          still={still}
-        >
-          <Picture url={url} face={false} />
-        </Moving>
+        <div data-picture className="absolute inset-0">
+          <Moving
+            motion={leaf.motion}
+            spot={leaf.spot}
+            first={leaf.first}
+            move={leaf.move}
+            still={still}
+          >
+            <Picture url={url} face={false} />
+          </Moving>
+        </div>
       )}
     </div>
   );
@@ -1060,11 +1116,13 @@ const Line = memo(function Line({
   i,
   named,
   opacity,
+  letters,
 }: {
   f: Shown;
   i: number;
   named: boolean;
   opacity: number;
+  letters: boolean;
 }) {
   return (
     <p
@@ -1084,7 +1142,7 @@ const Line = memo(function Line({
           {f.speaker}
         </span>
       )}
-      {said(f)}
+      {letters ? <Letters text={said(f)} /> : said(f)}
     </p>
   );
 });
@@ -1228,9 +1286,11 @@ export function Book(p: Common) {
     >
       <div
         ref={veil}
+        data-fx="veil"
         aria-hidden
         className="pointer-events-none absolute inset-0 z-20 opacity-0"
       />
+      <Layers />
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-2.5 [&_button]:pointer-events-auto [&_.st-strip]:pointer-events-auto">
         <Top {...p} />
         <div className="mt-2 flex justify-end">
@@ -1331,6 +1391,7 @@ export function Book(p: Common) {
                           (before?.turn !== l.turn ||
                             f.speaker !== before.lines[0]?.speaker)
                         }
+                        letters={i === now && !!momentOf(l)}
                         opacity={
                           looking ? 0.92 : (faded[now - i] ?? faded.at(-1)!)
                         }

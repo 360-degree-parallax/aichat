@@ -35,6 +35,11 @@ const fonts = [
 ] as const;
 
 const none: never[] = [];
+const motionNames = [
+  ["off", "끔"],
+  ["soft", "약하게"],
+  ["on", "보통"],
+] as const;
 export function Talk({ id }: { id: string }) {
   const router = useRouter();
   const [model, setModel] = usePref<string>("model", "");
@@ -47,7 +52,8 @@ export function Talk({ id }: { id: string }) {
   const [songLevel, setSongLevel] = usePref<string>("musicVolume", "60");
   const [sound, setSound] = usePref<Flag>("sound", "on");
   const [soundLevel, setSoundLevel] = usePref<string>("soundVolume", "70");
-  const [motion, setMotion] = usePref<Flag>("motion", "on");
+  const [motion, setMotion] = usePref<Flag | "soft">("motion", "on");
+  const [vibration, setVibration] = usePref<Flag>("vibration", "on");
   // The menu, or one of the pages opened from it.
   const [page, setPage] = useState<Page | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -361,10 +367,16 @@ export function Talk({ id }: { id: string }) {
               value={soundLevel}
               onChange={setSoundLevel}
             />
+            <Pick
+              text="화면 연출"
+              value={motion}
+              onChange={setMotion}
+              options={motionNames}
+            />
             <Toggle
-              text="화면 움직임"
-              on={motion === "on"}
-              onChange={(on) => setMotion(on ? "on" : "off")}
+              text="진동"
+              on={vibration === "on"}
+              onChange={(on) => setVibration(on ? "on" : "off")}
             />
             <Pick text="글꼴" value={font} onChange={setFont} options={fonts} />
             <Pick

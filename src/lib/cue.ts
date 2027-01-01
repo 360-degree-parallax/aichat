@@ -30,7 +30,23 @@ export type Motion = z.infer<typeof motion>;
 export const rest: Spot = { x: 0, y: 0, zoom: 100 };
 export const colors = { 흰색: "#fff", 빨강: "#c3122f", 검정: "#000" };
 export type Color = keyof typeof colors;
+// Scene sets: picture, light, letters, sound and vibration made to go together.
+export const moments = {
+  폭발: "정적 뒤에 한 번에 터져요",
+  심쿵: "숨이 멎고 심장 소리만 남아요",
+  위협: "어두운 맥박과 함께 다가와요",
+  "저주 발작": "붉게 뛰며 시야가 흔들려요",
+  정적: "색과 소리가 빠지고 한마디만 남아요",
+  회상: "빛이 번지며 다른 시간이 보여요",
+};
+export const strengths = { 약하게: 0.6, 보통: 1, 강하게: 1.5 };
+export type Moment = {
+  kind: "set";
+  name: keyof typeof moments;
+  strength: keyof typeof strengths;
+};
 export type Effect =
+  | Moment
   | ({ kind: "shake" } & Shake)
   | { kind: "flash"; color: Color; seconds: number }
   | { kind: "dark"; seconds: number }
@@ -50,8 +66,18 @@ const clamp = (
   raw === undefined || raw === "" || !Number.isFinite(Number(raw))
     ? or
     : Math.min(max, Math.max(min, Number(raw)));
-// "흔들기 5 6 0.5", "번쩍임 흰색 0.4", "암전 1.2", "이동 10 -5 130 2 부드럽게"
+// "흔들기 5 6 0.5", "번쩍임 흰색 0.4", "암전 1.2", "이동 10 -5 130 2 부드럽게",
+// "세트 폭발 강하게"
 export function effect(text: string): Effect | null {
+  const set = /^세트\s+(.+?)(?:\s+(약하게|보통|강하게))?$/.exec(text.trim());
+  if (set)
+    return Object.hasOwn(moments, set[1])
+      ? {
+          kind: "set",
+          name: set[1] as Moment["name"],
+          strength: (set[2] as Moment["strength"]) ?? "보통",
+        }
+      : null;
   const [name, a, b, c, d, e] = text.trim().split(/\s+/);
   if (name === "흔들기")
     return {
@@ -82,13 +108,15 @@ export function effect(text: string): Effect | null {
 }
 export function command(e: Effect) {
   return (
-    e.kind === "shake"
-      ? ["흔들기", e.power, e.speed, e.seconds]
-      : e.kind === "flash"
-        ? ["번쩍임", e.color, e.seconds]
-        : e.kind === "dark"
-          ? ["암전", e.seconds]
-          : ["이동", e.to.x, e.to.y, e.to.zoom, e.seconds, easeNames[e.ease]]
+    e.kind === "set"
+      ? ["세트", e.name, e.strength]
+      : e.kind === "shake"
+        ? ["흔들기", e.power, e.speed, e.seconds]
+        : e.kind === "flash"
+          ? ["번쩍임", e.color, e.seconds]
+          : e.kind === "dark"
+            ? ["암전", e.seconds]
+            : ["이동", e.to.x, e.to.y, e.to.zoom, e.seconds, easeNames[e.ease]]
   ).join(" ");
 }
 // Sounds the player can make by itself, so a scene works before any upload.

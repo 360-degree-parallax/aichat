@@ -4,7 +4,8 @@ import type { Ease, Motion, Shake, Spot } from "../lib/cue";
 export const placed = (s: Spot) =>
   `translate(${s.x}%, ${s.y}%) scale(${s.zoom / 100})`;
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-export function shake(el: Element, s: Shake) {
+// With `cover` the box also grows a little, so no gap opens at its edges.
+export function shake(el: HTMLElement, s: Shake, cover = false) {
   const endless = s.seconds === 0;
   const seconds = endless ? 2 : s.seconds;
   const n = Math.max(4, Math.round(seconds * (4 + s.speed * 2.6)));
@@ -13,11 +14,19 @@ export function shake(el: Element, s: Shake) {
       // A single shake dies down. An endless one meets its own start.
       const size =
         i % n ? s.power * 1.7 * (endless ? 0.5 : 1.15 - (i / n) * 0.9) : 0;
+      const room = cover
+        ? ` scale(${1 + (size * 2.2) / (el.offsetWidth || 390)})`
+        : "";
       return {
-        transform: `translate(${(i % 2 ? 1 : -1) * size}px, ${Math.sin(i * 2.4) * size * 0.7}px)`,
+        transform: `translate(${(i % 2 ? 1 : -1) * size}px, ${Math.sin(i * 2.4) * size * 0.7}px)${room}`,
       };
     }),
-    { duration: seconds * 1000, iterations: endless ? Infinity : 1 },
+    {
+      duration: seconds * 1000,
+      iterations: endless ? Infinity : 1,
+      // Two shakes at once add up.
+      composite: "add",
+    },
   );
 }
 export type Move = { to: Spot; seconds: number; ease: Ease };
