@@ -6,6 +6,7 @@ import { keywords, type Lettering } from "../../lib/logo";
 import { short } from "../session";
 import { toneOf } from "../../lib/tone";
 import { light } from "../mood";
+import { FeverMark } from "../fever";
 import { Icon, Pic } from "../studio/ui";
 import { Title, type Titled } from "../title";
 
@@ -38,14 +39,19 @@ export type Work = {
 };
 export const writer = (w: { nickname: string | null }) =>
   "@" + (w.nickname ?? "이름 없는 작가");
+// Dark glass with a thin brand-coloured rim, so it sits on any picture.
 export const Only = ({ corner }: { corner?: boolean }) => (
   <span
     className={
-      "bg-[#DC397D] px-2 py-1 text-[11px] font-extrabold leading-[1.45] tracking-[.3px] text-white " +
-      (corner ? "absolute left-0 top-0 rounded-br-lg rounded-tl-xl" : "rounded")
+      "inline-flex rounded-full bg-[image:var(--fever)] p-px shadow-[0_2px_8px_rgb(0_0_0/.45)] " +
+      (corner ? "absolute left-2 top-2" : "")
     }
   >
-    FEVER ONLY
+    <span className="flex h-[22px] items-center gap-1 rounded-full bg-[#140a1c]/90 pl-1 pr-2 text-[10px] font-extrabold leading-none tracking-[.4px] text-white">
+      <FeverMark size={15} />
+      FEVER
+      <span className="font-semibold text-[#FFB3D1]">ONLY</span>
+    </span>
   </span>
 );
 // A thumbnail wears its logo, like the cover it opens.
