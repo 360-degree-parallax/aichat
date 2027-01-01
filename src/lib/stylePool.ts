@@ -38,5 +38,9 @@ export async function stylePool(
     : [];
   const map = new Map<string, string[]>();
   for (const row of used) map.set(row.request_id, row.refs ?? []);
-  return { pool, history: ids.map((id) => map.get(id) ?? []) };
+  return {
+    pool,
+    genre: genre ?? "",
+    history: ids.map((id) => map.get(id) ?? []),
+  };
 }

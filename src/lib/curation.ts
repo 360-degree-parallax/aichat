@@ -359,6 +359,7 @@ export function rankLibrary(
   input: string,
   recent: string,
   cues: ReturnType<typeof parseCues> = {},
+  policy?: import("./stylePolicy").StylePolicy,
 ) {
   const evidence = (s: string) => suggest(s).evidence.map((x) => x.label);
   const now = evidence(input),
@@ -429,6 +430,16 @@ export function rankLibrary(
         return [];
       const scope = entry.draft.target.kind;
       const weights = {
+        genreFit: policy?.prefer.some((k) => l.technique.some((t) => t === k))
+          ? 12
+          : 0,
+        mismatch:
+          policy?.count === 1 &&
+          (l.technique.includes("건조한유머") ||
+            l.tone?.includes("경쾌") ||
+            l.expression?.includes("농담"))
+            ? -35
+            : 0,
         technique: technique ? 25 : 0,
         scene: purpose
           ? l.purpose[0] === cues.purpose?.[0]
@@ -449,6 +460,7 @@ export function rankLibrary(
       const bonus =
         Object.values(weights).reduce((a, b) => a + b, 0) +
         (scope === "work" ? 0.2 : scope === "genre" ? 0.1 : 0);
+      if (policy?.count === 1 && bonus < 15) return [];
       return [{ ...entry.draft.sample, slot, bonus, weights }];
     })
     .sort((a, b) => b.bonus - a.bonus);

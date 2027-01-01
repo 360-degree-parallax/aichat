@@ -58,6 +58,7 @@ export function selectSamples(
   duplicate: (a: string, b: string) => boolean = (a, b) =>
     clean(a) === clean(b),
   slots?: Map<string, string>,
+  policy?: import("./stylePolicy").StylePolicy,
 ) {
   const now = clean(text),
     history = clean(recent),
@@ -121,9 +122,10 @@ export function selectSamples(
   )) {
     if (slots && result.some((v) => priority(v) === priority(item.text)))
       continue;
-    if (result.length === 2) break;
+    if (result.length === (policy?.count ?? 2)) break;
     const excerpt = Array.from(item.text).slice(0, 1000).join("");
     if (
+      Array.from(excerpt).length > (policy?.max ?? 1200) ||
       blocked.some((b) => item.text.includes(b)) ||
       skip(excerpt) ||
       result.some((r) => duplicate(r, excerpt))

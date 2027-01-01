@@ -328,3 +328,42 @@ test("review context preserves long surrounding passages while bounding metadata
     assert.ok(!valid(max + 1));
   }
 });
+test("genre signals rerank and tension caps both slots including legacy passages", async () => {
+  const { stylePolicy } = await import("../src/lib/stylePolicy.ts");
+  const peak = stylePolicy("궁정 판타지", "peak"),
+    build = stylePolicy("시대 미스터리", "build"),
+    calm = stylePolicy("SF", "release");
+  const a = "가".repeat(351),
+    b = "나".repeat(300),
+    c = "다".repeat(551);
+  const run = (policy) =>
+    selectSamples(
+      [{ text: a }, { text: b }],
+      { ...scene, passage: c },
+      r,
+      "",
+      "",
+      [],
+      undefined,
+      undefined,
+      new Map([[b, "emotion"]]),
+      policy,
+    );
+  assert.deepEqual(run(peak), [b]);
+  assert.deepEqual(run(build), [a]);
+  assert.deepEqual(run(calm), [c, b]);
+  const ranked = rankLibrary(
+    ["회상", "감각"].map((t) => ({
+      ...entry,
+      labels: labels.parse({ technique: [t] }),
+    })),
+    scene,
+    r,
+    "",
+    "",
+    {},
+    calm,
+  );
+  assert.equal(ranked[0].weights.genreFit, 12);
+  assert.equal(ranked[1].weights.genreFit, 0);
+});

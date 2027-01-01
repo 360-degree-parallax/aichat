@@ -26,6 +26,7 @@ import { identity, verified, database } from "../../../lib/history";
 import { current, path, room, lock, messages } from "../../../lib/rooms";
 import { cover, runJob, enqueue } from "../../../lib/hierarchy";
 import { activePrompts } from "../../../lib/admin";
+import { stylePolicy } from "../../../lib/stylePolicy";
 import { judge } from "../../../lib/judge";
 import {
   context,
@@ -219,6 +220,7 @@ async function handlePOST(req: Request) {
         : [];
     const tier = r.opening?.tier;
     let curated: Awaited<ReturnType<typeof stylePool>> = {
+      genre: "",
       pool: [],
       history: [],
     };
@@ -508,6 +510,10 @@ async function handlePOST(req: Request) {
       .slice(-2)
       .flatMap((row) => [row.question, row.answer])
       .join("\n");
+    const policy = stylePolicy(
+      job.curated.genre,
+      scenePlan?.current.tension ?? decision.cues?.tension?.[0],
+    );
     const eligible = scenePlan
       ? rankLibrary(
           job.curated.pool,
@@ -516,6 +522,7 @@ async function handlePOST(req: Request) {
           visibleText,
           recent,
           decision.cues,
+          policy,
         )
       : [];
     const slots = new Map(eligible.map((x) => [x.text, x.slot]));
@@ -531,6 +538,7 @@ async function handlePOST(req: Request) {
           cooldown(job.curated.pool, job.curated.history),
           (a, b) => similarity(a, b) >= 0.85,
           slots,
+          policy,
         )
       : [];
     prepared = await context(
@@ -542,7 +550,7 @@ async function handlePOST(req: Request) {
       job.secret,
       selected,
       [rules.chat, r.story ? rules.story : ""].filter(Boolean).join("\n"),
-      scenePlan?.prompt,
+      scenePlan ? scenePlan.prompt + "\n" + policy.guide : undefined,
       scenePlan?.keys,
       references,
       scenePlan?.scope,
