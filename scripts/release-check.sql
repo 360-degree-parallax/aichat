@@ -66,4 +66,31 @@ select count(*) filter(where recovery_due<=now()) recovery_due,
  count(*) filter(where review_reason='retry_limit') retry_exhausted
  from payment_orders where state in ('confirming','refunding');
 select count(*) as blocked_closings from finance_closings where cash_blocked(day);
+
+-- A deleted room can legitimately leave generation/accounting logs behind.
+-- Check from retained turns to logs only. Parent ids must precede children.
+select count(*) filter(where g.request_id is null or g.model<>t.model or
+  (g.status<>t.status and not (t.status='pending' and g.status='aborted'))) turn_log_mismatch,
+ count(*) filter(where (t.status='complete' and nullif(btrim(t.answer),'') is null)
+  or (t.status<>'complete' and t.answer is not null)) answer_mismatch,
+ count(*) filter(where t.parent_id is not null and
+   (p.id is null or p.id>=t.id or p.status<>'complete')) broken_parent
+from chat_turns t left join generation_logs g using(owner_id,request_id)
+ left join chat_turns p on p.chat_id=t.chat_id and p.request_id=t.parent_id;
+select count(*) as broken_memory from memory_segments m
+ left join chat_turns t on t.chat_id=m.chat_id and t.request_id=m.end_id
+ where t.status is distinct from 'complete';
+select count(*) as ledger_chain_mismatch from (
+ select balance_after,sum(delta) over(partition by owner_id order by id) expected from ledger
+) entries where balance_after<>expected;
+select count(*) orphan_payment_entries from ledger l where kind in ('topup','refund')
+ and not exists(select from payment_orders o where o.owner_id=l.owner_id and l.external_key=l.kind||':'||o.id);
+select count(*) missing_payment_evidence from payment_orders o
+ where (o.approved_at is not null or o.review_at is not null)
+ and not exists(select from payment_evidence e where e.order_id=o.id and e.amount=o.amount
+  and e.mode=o.mode and e.state=o.state and e.detached=(o.owner_id is null));
+select count(*) paid_charge_mismatch from ai_spend s
+ left join generation_logs g using(owner_id,request_id)
+ where s.paid_krw is not null and (s.stage<>'chat' or s.charged is null or
+ (s.owner_id is not null and (g.status is distinct from 'complete' or g.credits is distinct from s.charged)));
 rollback;
