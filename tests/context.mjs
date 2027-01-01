@@ -662,3 +662,44 @@ test("65 keeps turn material out of the fixed prefix and removes its hint when a
     else process.env.CHAT_MODE = prior;
   }
 });
+
+test("every Claude request limits thinking so the answer fits the output limit", async () => {
+  const { restrain } = await import("../src/lib/thinking.ts");
+  const { outputLimit } = await import("../src/lib/context.ts");
+  const { createAnthropic } = await import("@ai-sdk/anthropic");
+  const { generateText } = await import("ai");
+  const sent = async (model) => {
+    let body;
+    const fetch = async (_, init) => {
+      body = JSON.parse(init.body);
+      return Response.json({
+        id: "m",
+        type: "message",
+        role: "assistant",
+        model,
+        content: [{ type: "text", text: "네" }],
+        stop_reason: "end_turn",
+        usage: { input_tokens: 1, output_tokens: 1 },
+      });
+    };
+    await generateText({
+      model: createAnthropic({ apiKey: "test", fetch })(model),
+      prompt: "안녕",
+      maxOutputTokens: outputLimit(true, model),
+      providerOptions: restrain(model),
+    });
+    return [body.thinking?.type, body.output_config?.effort, body.max_tokens];
+  };
+  assert.deepEqual(await sent("claude-haiku-5-5"), [
+    "disabled",
+    undefined,
+    2048,
+  ]);
+  assert.deepEqual(await sent("claude-sonnet-5-5"), [
+    "between_tools",
+    undefined,
+    2048,
+  ]);
+  assert.deepEqual(await sent("claude-opus-5-5"), [undefined, "low", 4096]);
+  assert.equal(restrain("gemini-x"), undefined);
+});

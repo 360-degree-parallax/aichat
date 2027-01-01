@@ -5,6 +5,7 @@ import { reserve } from "./guard";
 import { recordCost } from "./wallet";
 import { generateObject } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { restrain } from "./thinking";
 import { sql } from "drizzle-orm";
 import { database } from "./history";
 import { path, memory, type Step, type Tx, type Segment } from "./rooms";
@@ -113,12 +114,10 @@ async function summarize(
     });
     return { result, usage: { model: "mock" } };
   }
-  const model =
-    process.env.ANTHROPIC_SUMMARY_MODEL ||
-    process.env.ANTHROPIC_MODEL ||
-    "claude-haiku-5-5";
+  const model = process.env.ANTHROPIC_SUMMARY_MODEL || "claude-haiku-5-5";
   const response = await generateObject({
     model: createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY })(model),
+    providerOptions: restrain(model),
     schema: memory,
     system:
       extra +
@@ -171,10 +170,7 @@ async function claim(tx: Tx, chat?: string) {
   if (block.children.some((end) => !rows[end].levels[level - 1]))
     return defer(15);
   const lease = crypto.randomUUID();
-  const model =
-    process.env.ANTHROPIC_SUMMARY_MODEL ||
-    process.env.ANTHROPIC_MODEL ||
-    "claude-haiku-5-5";
+  const model = process.env.ANTHROPIC_SUMMARY_MODEL || "claude-haiku-5-5";
   const settings = await tx.transaction((nested) => activePrompts(nested));
   const extra = level === 1 ? settings.rules.leaf : settings.rules.parent;
   if (live()) {
