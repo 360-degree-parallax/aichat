@@ -313,3 +313,18 @@ test("admin proposal sends only passage and supplied context once", async (t) =>
   assert.equal(result.state, "review");
   assert.deepEqual(result.labels.technique, ["회상"]);
 });
+test("review context preserves long surrounding passages while bounding metadata", () => {
+  for (const [field, max] of Object.entries({
+    before: 800,
+    after: 800,
+    input: 500,
+    scene: 200,
+    roles: 200,
+  })) {
+    const valid = (n) =>
+      draftSample.safeParse({ ...base, context: { [field]: "가".repeat(n) } })
+        .success;
+    assert.ok(valid(max));
+    assert.ok(!valid(max + 1));
+  }
+});

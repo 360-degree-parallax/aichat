@@ -278,12 +278,12 @@ export function similarity(a: string, b: string) {
     ? (2 * n) / (left.size + right.size)
     : Number(keyText(a) === keyText(b));
 }
-const note = z
+const contextText = z
   .string()
   .trim()
   .min(1)
-  .max(200)
   .refine((s) => !s.includes("\0"));
+const note = contextText.max(200);
 export const draftSample = z
   .strictObject({
     target: z.discriminatedUnion("kind", [
@@ -299,11 +299,11 @@ export const draftSample = z
     ]),
     context: z
       .strictObject({
-        before: note.max(800).optional(),
-        after: note.max(800).optional(),
+        before: contextText.max(800).optional(),
+        after: contextText.max(800).optional(),
         roles: note.optional(),
         scene: note.optional(),
-        input: note.max(500).optional(),
+        input: contextText.max(500).optional(),
       })
       .optional(),
     source: note,
