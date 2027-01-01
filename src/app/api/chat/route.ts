@@ -632,6 +632,16 @@ async function handlePOST(req: Request) {
       if (actionId && scenePlan.action) usage.actionId = actionId;
       if (scenePlan.story?.free && job.secret) job.secret.events = [];
     }
+    // When the world moved money this turn, its sum replaces the judge's guess.
+    if (settings && scenePlan?.coin)
+      stats = affect(
+        settings.stats,
+        {
+          ...stats,
+          [scenePlan.coin.stat]: values(r, rows)[scenePlan.coin.stat],
+        },
+        [scenePlan.coin],
+      );
     // A relationship model cannot independently unlock a gated romance.
     if (scenePlan && scenePlan.scriptedLove) {
       const partner = scenePlan.romance?.find(
