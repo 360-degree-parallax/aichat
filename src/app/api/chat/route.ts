@@ -4,7 +4,8 @@ import { indexFacts } from "../../../lib/recall";
 import { wallet, settle, recordCost } from "../../../lib/wallet";
 import { models, defaultModel, quote } from "../../../lib/pricing";
 import { after } from "next/server";
-import { owner, database } from "../../../lib/history";
+import { authorize, gate, network } from "../../../lib/guard";
+import { identity, verified, database } from "../../../lib/history";
 import { current, path, room, lock, messages } from "../../../lib/rooms";
 import { cover, extract, enqueue } from "../../../lib/hierarchy";
 import { judge } from "../../../lib/judge";
@@ -45,10 +46,14 @@ const input = z
       (v.choice === undefined || !!v.expectedHead),
   );
 export async function GET(req: Request) {
-  const user = await owner(req);
-  if (!user) return status(401);
+  const profile = await identity(req);
+  if (!profile) return status(401);
+  const user = profile.id;
+  const trial = live() && !verified(profile);
   const params = new URL(req.url).searchParams;
-  const selected = models.safeParse(params.get("model") ?? defaultModel());
+  const selected = models.safeParse(
+    params.get("model") ?? (trial ? "claude-haiku-5-5" : defaultModel()),
+  );
   if (!selected.success) return status(400);
   const mode = z
     .enum(["vn", "novel"])
@@ -60,10 +65,10 @@ export async function GET(req: Request) {
     const r = await room(tx, user, id ?? undefined);
     if (!r) return status(404);
     const rows = await path(tx, r);
-    const pricing = quote(rows, selected.data);
+    const pricing = quote(rows, selected.data, live(), r.summary_every);
     if (params.get("quote") === "1")
       return Response.json(
-        { ...pricing, head: r.head },
+        { ...pricing, trial, head: r.head },
         { headers: { "Cache-Control": "no-store" } },
       );
     const turns = await tx.execute(
@@ -72,8 +77,10 @@ export async function GET(req: Request) {
     return Response.json(
       {
         ...pricing,
+        trial,
         regeneratePrice: rows.length
-          ? quote(rows.slice(0, -1), selected.data).turnPrice
+          ? quote(rows.slice(0, -1), selected.data, live(), r.summary_every)
+              .turnPrice
           : null,
         room: r,
         ...(r.story ? { reader: readStory(r, rows, mode.data) } : {}),
@@ -103,12 +110,15 @@ async function* mock(text: string, facts: string[]) {
     : "막차가 오기 전까지 조금 더 이야기할까요?";
 }
 export async function POST(req: Request) {
-  const user = await owner(req);
-  if (!user) return status(401);
+  const profile = await identity(req);
+  if (!profile) return status(401);
+  const user = profile.id;
   const parsed = input.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
   const { requestId, chatId, expectedHead, regenerate } = parsed.data;
-  const selected = parsed.data.model ?? defaultModel();
+  const selected =
+    parsed.data.model ??
+    (live() && !verified(profile) ? "claude-haiku-5-5" : defaultModel());
   const model = live() ? selected : "mock";
   if (live() && parsed.data.expectedPrice === undefined) return status(400);
   const apiKey = process.env.ANTHROPIC_API_KEY;
@@ -140,13 +150,33 @@ export async function POST(req: Request) {
       ).length
     )
       return status(409);
-    const account = await wallet(tx, user);
-    const price = quote(rows, selected).turnPrice;
+    const account = await wallet(tx, user, verified(profile));
+    const price = quote(rows, selected, live(), r.summary_every).turnPrice;
     if (
       parsed.data.expectedPrice !== undefined &&
       parsed.data.expectedPrice !== price
     )
       return status(409);
+    if (live()) {
+      if (
+        (
+          await tx.execute(
+            sql`select 1 from generation_logs where owner_id=${user} and request_id=${requestId}`,
+          )
+        ).length
+      )
+        return status(429);
+      if (verified(profile) && account.available < price) return status(402);
+      const denied = await gate(
+        tx,
+        user,
+        network(req),
+        model,
+        verified(profile),
+        profile.created_at,
+      );
+      if (denied) return denied;
+    }
     if (account.available < price) return status(402);
     const accepted =
       await tx.execute(sql`insert into generation_logs(owner_id,request_id,model,status,credits)
@@ -189,6 +219,7 @@ export async function POST(req: Request) {
       rows,
       text,
       signal,
+      (m, n) => authorize(user, requestId, "relationship", m, n, 512),
     );
     usage.judgment = decision.log;
     prepared = await context(
@@ -201,6 +232,15 @@ export async function POST(req: Request) {
       selected,
     );
     usage.prompt = prepared.metrics;
+    if (live())
+      await authorize(
+        user,
+        requestId,
+        "chat",
+        selected,
+        prepared.metrics.tokens,
+        outputLimit(),
+      );
   } catch (err) {
     await finish(signal.aborted ? "aborted" : "failed", null);
     return status(err instanceof BudgetExceeded ? 413 : 503);
@@ -221,9 +261,19 @@ export async function POST(req: Request) {
           decision.model,
           decision.usage,
           r.id,
+          decision.usage !== undefined,
         );
       if (chatStarted)
-        await recordCost(tx, user, requestId, "chat", model!, usage, r.id);
+        await recordCost(
+          tx,
+          user,
+          requestId,
+          "chat",
+          model!,
+          usage,
+          r.id,
+          state === "complete",
+        );
       if (
         !current ||
         signal.aborted ||

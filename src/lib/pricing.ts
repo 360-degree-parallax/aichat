@@ -24,13 +24,23 @@ export function quote(
   rows: Step[],
   model: Model = defaultModel(),
   paid = process.env.CHAT_MODE === "claude",
+  interval = rows.at(-1)?.summary_every ?? 10,
 ) {
   const end = cover(rows).at(-1)?.end ?? 0;
   const ungrouped = rows.length - end;
   const prices = models.options.map((id) => {
     const { name, base, step } = rates[id];
-    const listPrice = base + step * ungrouped;
-    return { id, name, base, step, listPrice, price: paid ? listPrice : 0 };
+    const cap = base + step * (interval - 1);
+    const listPrice = Math.min(cap, base + step * ungrouped);
+    return {
+      id,
+      name,
+      base,
+      step,
+      cap,
+      listPrice,
+      price: paid ? listPrice : 0,
+    };
   });
   const selected = prices.find((p) => p.id === model)!;
   return {

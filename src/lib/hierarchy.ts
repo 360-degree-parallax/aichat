@@ -1,3 +1,4 @@
+import { reserve } from "./guard";
 import { recordCost } from "./wallet";
 import { generateObject } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
@@ -105,7 +106,9 @@ async function summarize(rows: Step[], level: number, block: Block) {
     return { result, usage: { model: "mock" } };
   }
   const model =
-    process.env.ANTHROPIC_SUMMARY_MODEL || process.env.ANTHROPIC_MODEL!;
+    process.env.ANTHROPIC_SUMMARY_MODEL ||
+    process.env.ANTHROPIC_MODEL ||
+    "claude-haiku-5-5";
   const response = await generateObject({
     model: createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY })(model),
     schema: memory,
@@ -135,9 +138,39 @@ export async function extract(chat: string, rows: Step[], user: string) {
       )
         continue;
       const lease = crypto.randomUUID();
-      const jobs =
-        await db.execute(sql`update memory_segments set lease=${lease},expires_at=now()+interval '2 minutes',attempts=attempts+1
+      const jobs = await db.transaction(async (tx) => {
+        const available = await tx.execute(
+          sql`select end_id from memory_segments where chat_id=${chat} and end_id=${step.request_id} and level=${level} and result is null and attempts<3 and (expires_at is null or expires_at<now()) for update skip locked`,
+        );
+        if (!available.length) return [];
+        if (process.env.CHAT_MODE === "claude") {
+          const model =
+            process.env.ANTHROPIC_SUMMARY_MODEL ||
+            process.env.ANTHROPIC_MODEL ||
+            "claude-haiku-5-5";
+          const source =
+            level === 1
+              ? rows
+                  .slice(block.start, block.end + 1)
+                  .map((t) => [t.question, t.answer])
+              : block.children.map((end) => rows[end].levels[level - 1]);
+          if (
+            !(await reserve(
+              tx,
+              user,
+              lease,
+              "summary",
+              model,
+              Buffer.byteLength(JSON.stringify(source)) + 2048,
+              2200,
+            ))
+          )
+            return null;
+        }
+        return tx.execute(sql`update memory_segments set lease=${lease},expires_at=now()+interval '2 minutes',attempts=attempts+1
  where chat_id=${chat} and end_id=${step.request_id} and level=${level} and result is null and attempts<3 and (expires_at is null or expires_at<now()) returning end_id`);
+      });
+      if (!jobs) return;
       if (!jobs.length) continue;
       let summaryUsage: unknown;
       try {
@@ -152,9 +185,20 @@ export async function extract(chat: string, rows: Step[], user: string) {
       } finally {
         if (process.env.CHAT_MODE === "claude") {
           const model =
-            process.env.ANTHROPIC_SUMMARY_MODEL || process.env.ANTHROPIC_MODEL!;
+            process.env.ANTHROPIC_SUMMARY_MODEL ||
+            process.env.ANTHROPIC_MODEL ||
+            "claude-haiku-5-5";
           await db.transaction((tx) =>
-            recordCost(tx, user, lease, "summary", model, summaryUsage, chat),
+            recordCost(
+              tx,
+              user,
+              lease,
+              "summary",
+              model,
+              summaryUsage,
+              chat,
+              summaryUsage !== undefined,
+            ),
           );
         }
       }

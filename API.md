@@ -122,13 +122,13 @@ available은 balance에서 held를 제외한 값이다. 비용 집계의 known_n
 - 작품은 조연 최대 20명(각 3,000자), prologue 5,000자, starts 10개(각 scene 3,000자)를 별도로 저장한다. 최근 두 턴과 현재 입력에 이름이 등장한 조연 중 등록 순서로 최대 3명의 설명을 넣는다.
 - lorebook은 최대 50개다. key는 고유하고 keywords는 1~10개(각 50자), content는 500자까지다. 기존 한도 초과 개인 카드에서 다른 필드만 변경할 때는 changes에서 lorebook을 생략한다. 교체 시 새 한도가 적용된다.
 - 현재 입력과 이전 두 턴의 질문·응답에서 키워드를 찾는다. require가 있으면 같은 턴에서 보조 키워드 하나 이상도 일치해야 한다. 현재 입력이 exclude에 해당하면 제외한다. hold(0~5)는 이전 검색 범위를 최장 5턴으로 확장한다. 조건을 통과한 상위 3개를 선택한 뒤 약 1,500토큰을 초과하면 낮은 순위부터 뺀다. 전체 입력 한도에 따라 더 줄어들 수 있다.
-- 작품 events는 같은 조건으로 평가하되 최대 50개, 각 3,000자, 최고 우선순위 한 건을 별도로 적용한다. POST /api/lorebook은 소유자만 호출한다. history는 오래된 순서로 question과 answer를 담은 최대 5개 턴이다. 반환값 entries와 event는 전체 대화 예산 적용 전의 후보이다. 실제 모델 모드에서 긴 항목의 미리보기는 Anthropic 토큰 계산 API를 사용할 수 있다.
+- 작품 events는 같은 조건으로 평가하되 최대 50개, 각 3,000자, 최고 우선순위 한 건을 별도로 적용한다. POST /api/lorebook은 소유자만 호출한다. history는 오래된 순서로 question과 answer를 담은 최대 5개 턴이다. 반환값 entries와 event는 전체 대화 예산 적용 전의 후보이다. 미리보기는 외부 토큰 계산 호출을 하지 않으므로 실제 생성 때보다 적은 항목을 표시할 수 있다.
 - persona, 저장형 페르소나 설명과 사용자 입력은 각각 2,000자다. 유저노트 pinned는 4,000자다. 계정당 페르소나 30개를 초과하는 신규 생성은 409다. 기존 데이터는 보존한다.
 
 ## 턴 요금과 기억 요약
 
 - GET /chat과 GET /wallet은 chatId와 model을 생략하면 기본 방과 기본 모델을 사용한다. 허용 모델은 claude-haiku-5-5(10+1), claude-sonnet-5-5(85+5), claude-opus-5-5(160+10)이다. 그 외 요청은 400이다.
-- prices에는 모델별 id, name, base, step, listPrice(기본가 + step × unsummarizedTurns), price(실제 예약액, 모의 모드는 0)가 담긴다. GET /chat?quote=1은 대화 본문 없이 견적과 head를 반환한다. summaryPending이면 요약 경계 도달 후 저장 대기 또는 실패 상태다. 요약 결과가 저장되면 해당 경계 이후의 완료 턴만 반영한다.
+- prices에는 모델별 id, name, base, step, cap(기본가 + step × (현재 요약 주기 − 1)), listPrice(기본가 + step × unsummarizedTurns와 cap 중 작은 값), price(실제 예약액, 모의 모드는 0)가 담긴다. GET /chat?quote=1은 대화 본문 없이 견적과 head를 반환한다. summaryPending이면 요약 경계 도달 후 저장 대기 또는 실패 상태다. 요약 결과가 저장되면 해당 경계 이후의 완료 턴만 반영한다.
 - POST /chat에 선택한 model과 expectedHead를 함께 보내고 expectedPrice에는 같은 모델의 GET /chat 응답에서 일반 전송 시 turnPrice, 재생성 시 regeneratePrice(현재 마지막 턴 제외)를 넣는다. Claude 모드에서 expectedPrice 누락은 400이다. 서버 가격과 다르면 409로 차감 없이 거절한다. 성공 스트림의 X-Turn-Credits는 예약액이며 최종 차감은 GET /wallet의 ledger에서 request_id로 확인한다.
 - 선택지, 직접 입력, 재생성은 각각 답변 저장 성공 시 1턴이다. 되감기, 읽기, 요약 주기 변경, 감정 판정 및 기억 요약에는 추가 차감이 없다. 모의 모드는 무료다.
 - POST /chats, POST /works/play에서 summaryEvery에 5, 10, 20 중 하나를 넣는다. 생략하면 10이다. GET /chat은 room.summary_every로, GET /chats는 각 방의 summary_every로 반환한다. PATCH /chats에 chatId와 summaryEvery를 보내 변경한다. 이미 진행 중인 생성이 있으면 409다.
@@ -142,3 +142,10 @@ available은 balance에서 held를 제외한 값이다. 비용 집계의 known_n
 - readers는 기간 내 고유 독자, turns는 완료 턴이다. newcomers는 최초 대화가 기간 내인 독자, repeat_readers는 기간 내 활동일보다 앞선 날짜에 대화한 적이 있는 독자다. 두 지표는 겹칠 수 있다. single과 reach10/30/100은 기간 내 독자별 합계가 각각 1턴, 10·30·100턴 이상인 인원이다. 전체 집계에서는 작품 간 독자를 중복 제거하고 턴을 합산한다.
 - daily는 선택 범위의 일별 turns, likes와 작가 전체의 follows를 제공한다. likes와 follows는 현재 유지 중인 반응의 생성일 기준이며 취소하면 과거 수치도 변한다. 기존 팔로우 중 시각 미상은 현재 총원 followers에만 반영한다. models는 선택 범위별 모델명과 완료 횟수 n이며 데이터가 없으면 null이다.
 - 운영 전용 work_model_costs 뷰는 작품·한국 날짜·단계·모델별 추정 비용 known_nusd와 비용 미상 건수 unknown_costs를 구분한다. 보존된 호출 기록 기준이며 이전 요약은 작품 연결 정보가 없어 소급 집계하지 않는다. 실제 청구서 대조 및 정산은 별도 작업이다.
+
+## 운영 제어
+
+- moderators에 등록된 계정만 GET /api/admin/operations와 PATCH /api/admin/operations를 사용한다. 요청 예시는 `{"paused":true}`이며 false로 재개한다. 이미 승인되어 실행 중인 호출은 취소하지 않는다. 조회·변경 권한은 각각 401과 403으로 미인증·권한 없음을 구분하고 변경 성공은 204다.
+- GET은 paused, limits, spend(오늘·이번 달 예약 포함 추정 원가), models(24시간 모델·단계별 호출 수, 성공 수, 비용 미상 수, 사용량 기반 추정 원가, 미확정 예약액, 평균 처리 시간, 차감 크레딧과 캐시 토큰), events(24시간 제한·경보·중지·재개 건수 및 최근 시각), reservations(최근 24시간 요청의 예약·해제)를 제공한다. scenario는 모든 차감 크레딧이 1원씩 판매되었다고 가정해 부가세와 결제액 3%, 전체 AI 추정 원가를 뺀 모의 마진이다. 무료분도 포함하므로 실제 매출·정산에 쓰면 안 된다.
+- Claude 모드에서는 이메일 또는 전화 확인이 없는 계정과 익명 계정에 trial=true를 반환한다(GET /chat). 기본 모델은 Haiku이며 다른 모델 요청은 403이다. 계정당 총 3회, 네트워크당 최근 24시간 3회까지 체험 접수한다. 실패해도 접수 횟수에는 포함하며 차감은 성공한 응답만 한다. 가입 24시간 이내 Opus도 기본 403이다.
+- Claude 모드는 계정당 동시에 하나의 답변만 생성한다(409). 분당 계정·네트워크 한도, 최근 1분 내 3회 실패·중단, 체험 한도, 계정당 24시간 100회 제한은 429다. 비용 상한·단가 누락·중지로 생성할 수 없으면 503이다. 요약 예산만 부족하면 시도 횟수를 소진하지 않고 후속 생성 시 재시도한다.

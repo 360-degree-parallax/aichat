@@ -41,7 +41,7 @@ test("local mock: auth, validation, save, duplicate prevention and isolation", a
   assert.deepEqual((await get(await login())).messages, []);
 });
 
-test("mock wallet has one welcome entry and no public credit write endpoint", async () => {
+test("mock guest has only trial credit and no public credit write endpoint", async () => {
   const config = JSON.parse(
     execFileSync("supabase", ["status", "-o", "json"], {
       encoding: "utf8",
@@ -61,7 +61,8 @@ test("mock wallet has one welcome entry and no public credit write endpoint", as
   );
   assert.deepEqual(a, b);
   assert.equal(a.ledger.length, 1);
-  assert.equal(a.ledger[0].kind, "welcome");
+  assert.equal(a.available, 33);
+  assert.equal(a.ledger[0].kind, "grant");
   assert.equal(a.ledger[0].delta, a.available);
   assert.equal(a.turnPrice, 0);
   assert.equal(

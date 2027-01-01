@@ -72,11 +72,16 @@ export async function fitLore(
   entries: Lore,
   signal: AbortSignal,
   model = process.env.ANTHROPIC_MODEL,
+  localOnly = false,
 ) {
   const lore = entries.map(({ key, content }) => ({ key, content }));
   while (lore.length) {
     const content = JSON.stringify(lore);
     if (Buffer.byteLength(content) + 128 <= 1500) break;
+    if (localOnly && live()) {
+      lore.pop();
+      continue;
+    }
     const size = await count(
       { system: [], messages: [{ role: "user", content }] },
       signal,
