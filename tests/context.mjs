@@ -402,3 +402,68 @@ test("Claude caches summaries across changing inputs and leaves Vertex unmarked"
   assert.equal(v.metrics.cacheBreakpoints, 0);
   assert.ok([...v.system, ...v.messages].every((m) => !m.providerOptions));
 });
+
+test("directed prompts preserve pinned rules and retrieve relevant cards across long histories", async () => {
+  process.env.CHAT_MODE = "mock";
+  process.env.CHAT_INPUT_TOKENS = "40000";
+  const lead = { name: "지안", description: "역".repeat(1000) };
+  const world =
+    "별".repeat(18000) +
+    "\n달빛정원 비밀 우물\n[고정] 시간 이동 금지\n다른지역 푸른 숲";
+  const data = {
+    cast_data: [lead],
+    prompt: JSON.stringify({
+      lead,
+      world,
+      style: "간결",
+      examples: ["종소리 기차역"],
+      secretPrompt: "필수 규칙",
+    }),
+    lorebook: [],
+    events: [],
+  };
+  const r = {
+    ...room,
+    story: true,
+    opening: { tier: "standard", prologue: "밤", scenario: { scene: "역 앞" } },
+  };
+  const before = structuredClone(data);
+  const build = (text, rows = [], keys = "") =>
+    context(
+      r,
+      rows,
+      text,
+      relation,
+      signal,
+      data,
+      undefined,
+      "",
+      "현재 장면",
+      keys,
+    );
+  const hit = await build(
+    "달빛정원에서 만나요",
+    Array.from({ length: 1000 }, row),
+    "종소리",
+  );
+  const body = JSON.stringify(hit.system);
+  assert.match(body, /비밀 우물/);
+  assert.match(body, /필수 규칙/);
+  assert.match(body, /시간 이동 금지/);
+  assert.match(body, /종소리 기차역/);
+  assert.doesNotMatch(body, /푸른 숲/);
+  assert.ok(hit.metrics.compact.sent < 2200);
+  assert.ok(hit.metrics.compact.active <= 3);
+  assert.equal(hit.metrics.recentTurns, 12);
+  assert.doesNotMatch(
+    JSON.stringify((await build("안녕")).system),
+    /비밀 우물/,
+  );
+  assert.deepEqual(data, before);
+  process.env.PROMPT_COMPACT = "off";
+  try {
+    assert.match(JSON.stringify((await build("안녕")).system), /푸른 숲/);
+  } finally {
+    delete process.env.PROMPT_COMPACT;
+  }
+});

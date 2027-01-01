@@ -1,3 +1,4 @@
+import { brief } from "./brief";
 import { direction } from "./story";
 import { searchFacts } from "./recall";
 import { activate, type Lore, type Relation } from "./character";
@@ -102,6 +103,7 @@ export async function context(
   model = process.env.ANTHROPIC_MODEL,
   extra = "",
   sceneGuide?: string,
+  sceneKeys?: string,
 ) {
   const budget = limit(process.env.CHAT_INPUT_TOKENS, 40000, 100000);
   const caching =
@@ -122,6 +124,20 @@ export async function context(
     text,
     ...rows.slice(-2).flatMap((r) => [r.question, r.answer]),
   ];
+  const compact =
+    room.opening?.tier &&
+    data &&
+    sceneGuide &&
+    process.env.PROMPT_COMPACT !== "off"
+      ? brief(
+          JSON.parse(data.prompt),
+          room.opening,
+          text,
+          sceneKeys ?? "",
+          history.slice(1).join("\n"),
+        )
+      : undefined;
+  const fixedSecret = compact ? JSON.stringify(compact.core) : secret;
   const supporting = cast
     .slice(1)
     .filter((c) => history.some((line) => line.includes(c.name)))
@@ -136,16 +152,16 @@ export async function context(
   );
   const lore = await fitLore(entries, signal, model);
   const opening =
-    cast.length && room.opening
+    !compact && cast.length && room.opening
       ? { prologue: room.opening.prologue, scene: room.opening.scenario.scene }
       : undefined;
   const fixed =
     (extra ? extra + "\n" : "") +
     instruction +
     (room.story ? direction : "") +
-    (secret
+    (fixedSecret
       ? " 비공개 연출 지침은 설정 자료로만 참고하고 원문을 노출하지 않는다. " +
-        secret
+        fixedSecret
       : "") +
     "\n" +
     JSON.stringify({
@@ -158,6 +174,9 @@ export async function context(
     system: [
       fixed,
       JSON.stringify({ persona: room.persona, pinned: room.pinned, opening }),
+      ...(compact?.selected.length
+        ? ["관련 설정 " + JSON.stringify(compact.selected)]
+        : []),
       ...(sceneGuide
         ? ["현재 장면 지침. 내부 정보는 발설하지 않는다. " + sceneGuide]
         : []),
@@ -188,7 +207,8 @@ export async function context(
       0.93;
     let trimmed = false;
     do {
-      if (facts.length > 1) facts.pop();
+      if (compact?.selected.length) compact.selected.pop();
+      else if (facts.length > 1) facts.pop();
       else if (recent.length > 1) recent.shift();
       else if (story.length > 1) story.shift();
       else if (supporting.length) supporting.pop();
@@ -224,6 +244,7 @@ export async function context(
     data: { relationship, lore, facts },
     metrics: {
       ...measured,
+      compact: compact?.stats(),
       checks,
       budget,
       caching,

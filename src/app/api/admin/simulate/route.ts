@@ -1,3 +1,4 @@
+import { brief } from "../../../../lib/brief";
 import { z } from "zod";
 import { writer } from "../../../../lib/originals";
 import { protectedRoute } from "../../../../lib/security";
@@ -37,7 +38,25 @@ export const POST = protectedRoute(async (req) => {
   const { draft: d, start, tier, text, rows } = parsed.data;
   if (!d.plot || problems(d).length || !d.starts[start]) return status(422);
   const plan = direct(d.plot, start, rows, text);
+  const preview = brief(
+    { ...d, lead: d.cast[0] },
+    { prologue: d.prologue, scenario: d.starts[start] },
+    text,
+    plan.keys,
+    rows
+      .slice(-2)
+      .map((r) => r.question)
+      .join(" "),
+  );
   return Response.json({
+    compact:
+      plan.ended || plan.passage || process.env.PROMPT_COMPACT === "off"
+        ? null
+        : {
+            core: preview.core,
+            selected: preview.selected,
+            stats: preview.stats(),
+          },
     scene: plan.current.id,
     chapter: plan.current.chapter,
     turn: plan.turn,

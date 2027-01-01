@@ -172,6 +172,14 @@ export function direct(p: Plot, start: number, rows: History[], text: string) {
     turn,
     ended,
     prompt,
+    keys: [
+      current.chapter,
+      current.id,
+      current.speaker,
+      current.goal,
+      ...current.resolve,
+      ...current.plant,
+    ].join(" "),
     hidden,
     passage: turn === 0 ? current.passage : undefined,
   };

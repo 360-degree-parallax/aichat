@@ -374,6 +374,7 @@ async function handlePOST(req: Request) {
           selected,
           [rules.chat, r.story ? rules.story : ""].filter(Boolean).join("\n"),
           scenePlan?.prompt,
+          scenePlan?.keys,
         );
     usage.prompt = prepared.metrics;
     if (live() && !scenePlan?.passage)
