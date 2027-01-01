@@ -35,7 +35,12 @@ const paid = original || process.argv.includes("--metered");
 const authUrl = "http://127.0.0.1:55433";
 let id = crypto.randomUUID();
 const gotrue = process.argv.includes("--gotrue");
+let generations = 0;
 const auth = createServer(async (req, res) => {
+  if (req.url === "/fixture/generation" && req.method === "POST") {
+    generations++;
+    return res.end();
+  }
   res.setHeader("content-type", "application/json");
   if (gotrue) {
     const path = req.url.split("?")[0];
@@ -206,26 +211,162 @@ try {
       title: "서울역",
       world: "역",
       starts: [{ title: "시작", scene: "밤" }],
-      cast: [{ name: "윤슬", description: "역무원" }],
+      cast: [
+        { name: "윤슬", description: "역무원전용기억" },
+        { name: "진", description: "기관사전용기억" },
+        { name: "현", description: "조연개인정보" },
+      ],
       plot: {
         bible: "간결하게",
+        minds: {
+          facts: [{ id: "secret", text: "봉인한승차권" }],
+          rules: [
+            {
+              on: { enter: "a" },
+              do: [{ op: "observe", who: "윤슬", fact: "secret" }],
+            },
+            {
+              on: { beat: "done" },
+              do: [
+                {
+                  op: "bond",
+                  from: "진",
+                  to: "윤슬",
+                  trust: 35,
+                  status: "기관사와역무원",
+                },
+              ],
+            },
+          ],
+        },
+        world: {
+          places: ["역"],
+          growth: {
+            stats: [{ id: "탐색" }],
+            activities: [
+              {
+                command: "입장",
+                effect: {
+                  kind: "train",
+                  stat: "탐색",
+                  gain: 5,
+                  chance: 100,
+                  critical: 0,
+                },
+              },
+            ],
+          },
+          timetable: {
+            holdDialogue: false,
+            slots: [
+              {
+                title: "개찰",
+                minute: 480,
+                points: 1,
+                choices: [{ command: "입장", cost: 1 }],
+              },
+              {
+                title: "탑승",
+                minute: 487,
+                choices: [
+                  { command: "하차", finish: true },
+                  { command: "서울역 5" },
+                ],
+              },
+            ],
+          },
+          inventory: {
+            items: [{ id: "배지", unique: true }],
+            stock: [{ owner: "world", item: "배지" }],
+          },
+          calendar: {
+            epoch: "2028-02-29",
+            appointments: [
+              {
+                id: "meet",
+                day: 1,
+                minute: 487,
+                actor: "윤슬",
+                place: "역",
+                title: "출발",
+              },
+            ],
+          },
+          actors: [{ id: "윤슬", place: "역" }],
+          beats: [
+            {
+              id: "q",
+              kind: "quest",
+              title: "기차 여행",
+              cue: "여행을 시작한다",
+              action: "입장",
+            },
+            {
+              id: "r",
+              kind: "route",
+              actor: "윤슬",
+              title: "동행",
+              cue: "나란히 걷는다",
+              requires: ["q"],
+            },
+            {
+              id: "done",
+              kind: "complete",
+              quest: "q",
+              title: "도착",
+              cue: "승강장에 내린다",
+              scene: "b",
+            },
+            {
+              id: "end",
+              kind: "ending",
+              title: "둘의 여행",
+              cue: "여행을 마친다",
+              requires: ["r", "done"],
+            },
+          ],
+          start: "역",
+          variables: [
+            { id: "표", initial: 1, min: 0 },
+            { id: "서버전용", initial: true, hidden: true },
+          ],
+          rules: [
+            {
+              command: "입장",
+              at: "역",
+              transaction: { op: "pickup", item: "배지" },
+              intent: "개찰구를 통과한다",
+              minutes: 7,
+              changes: [{ id: "표", add: -1 }],
+            },
+            { command: "하차" },
+            { command: "서울역 5", challenge: { kind: "check", chance: 100 } },
+          ],
+        },
+        samples: [
+          { text: "푸른 시계가 서서히 멈췄다", situations: ["서울역"] },
+        ],
         starts: ["a"],
         scenes: [
           {
             id: "a",
+            voices: [
+              { name: "윤슬", style: "짧고 정중하게" },
+              { name: "현", style: "장난스럽게" },
+            ],
             chapter: "1",
             speaker: "윤슬",
             goal: "탑승",
             passage: "서울역의 밤",
-            next: [{ after: 4, to: "b" }],
+            next: [{ after: 3, to: "b", requiresBeat: "r" }],
           },
           {
             id: "b",
             chapter: "2",
-            speaker: "윤슬",
+            speaker: "진",
             goal: "도착",
             passage: "서울역의 새벽",
-            ending: true,
+            ending: false,
           },
         ],
       },
@@ -254,9 +395,22 @@ try {
       chatId,
       expectedPrice: original ? 35 + (i - 1) * 2 : paid ? 9 + i : 0,
       requestId: crypto.randomUUID(),
-      text: "서울역 " + i,
+      text:
+        "서울역 " +
+        i +
+        (original && i === 1
+          ? " 표를 내고 안으로 들어갈게"
+          : original && i === 2
+            ? " 다시 개찰구로 들어갈게"
+            : ""),
     });
-    assert.match(await r.text(), /서울역/);
+    const reply = await r.text();
+    if (paid) assert.equal(generations, i);
+    assert.match(reply, /서울역/);
+    if (original && i < 5) {
+      assert.match(reply, /대사\|현/);
+      assert.match(reply, /대사\|윤슬/);
+    }
   }
   let history;
   for (let i = 0; i < 60; i++) {
@@ -270,9 +424,41 @@ try {
     assert.equal(history.turnPrice, original ? 35 : 10);
     if (original) {
       assert.equal(history.progress.ended, true);
+      assert.doesNotMatch(
+        JSON.stringify(history),
+        /봉 인한-승차권|봉인한승차권|기관사와역무원|기관사전용기억/,
+      );
+      const rel =
+        await db`select relation->>'affinity' as score from chat_turns where chat_id=${chatId} order by id`;
+      assert.equal(rel[0].score, rel[4].score);
+      assert.deepEqual(history.progress.world.inventory.items, [
+        { item: "배지", count: 1, equipped: false },
+      ]);
+      assert.equal(history.progress.world.challenge.result.result, "success");
+      assert.equal(history.progress.world.growth.stats[0].value, 5);
+      assert.equal(history.progress.world.timetable.title, "탑승");
+      assert.equal(history.progress.world.minute, 487);
+      assert.equal(
+        history.progress.world.calendar.appointments[0].status,
+        "onTime",
+      );
+      assert.equal(history.progress.story.ending, "둘의 여행");
+      assert.equal(history.progress.story.quests[0].status, "complete");
+      assert.equal(history.progress.story.routes[0].actor, "윤슬");
+      assert.deepEqual(
+        history.progress.world.variables.map((v) => v.value),
+        [0],
+      );
+      const actions =
+        await db`select usage->'actionId' as picked from chat_turns where chat_id=${chatId} order by id`;
+      assert.deepEqual(
+        actions.map((a) => a.picked),
+        [1, 1, null, null, null],
+      );
       const [row] =
         await db`select count(*)::int n from ai_spend where owner_id=${id} and model='authored' and actual=0`;
-      assert.equal(row.n, 2);
+      assert.equal(row.n, 0);
+      assert.equal(history.turns.length, 5);
     }
     const wallet = await api("wallet");
     assert.equal(wallet.available, initial - (original ? 195 : 60));
@@ -280,7 +466,7 @@ try {
     const calls =
       await db`select stage,count(*)::int n from ai_spend where owner_id=${id} and success and actual>0 and token_counts is not null group by stage`;
     assert.deepEqual(Object.fromEntries(calls.map((x) => [x.stage, x.n])), {
-      chat: original ? 4 : 5,
+      chat: 5,
       relationship: 5,
       summary: 1,
     });
@@ -295,6 +481,41 @@ try {
     for (const kind of ["topup", "refund"])
       assert.equal(final.ledger.filter((x) => x.kind === kind).length, 1);
   }
+  if (original) {
+    const id2 = await api("works/play", {
+      id: play.opening.workId,
+      version: 1,
+      tier: "standard",
+    });
+    for (const probe of ["COPY_TWICE", "LEAK_SECRET", "WRONG_CAST"]) {
+      const before = generations;
+      const requestId = crypto.randomUUID();
+      const result = await fetch(root + "chat", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          chatId: id2.id,
+          expectedPrice: 35,
+          requestId,
+          text: "서울역 " + probe,
+        }),
+      })
+        .then((r) => r.text())
+        .catch(() => null);
+      assert.ok(!result?.includes("푸른 시계"));
+      const [failed] =
+        await db`select status,answer from chat_turns where request_id=${requestId}`;
+      assert.equal(generations, before + 1);
+      assert.equal(failed.status, "failed");
+      assert.equal(failed.answer, null);
+    }
+    const [calls] =
+      await db`select count(*)::int n from ai_spend where owner_id=${id} and stage='chat'`;
+    assert.equal(calls.n, 8);
+    const balance = await api("wallet");
+    assert.equal(balance.available, initial - 195);
+    assert.equal(balance.held, 0);
+  }
   const checks = (
     await db
       .unsafe(await readFile("scripts/release-check.sql", "utf8"))
@@ -305,7 +526,7 @@ try {
       assert.equal(Number(value), 0, key);
   console.log(
     original
-      ? "PASS original: two authored turns, three generated turns, one retry, five charges, 195 credits, summary and reset"
+      ? "PASS original: five single-generation turns, copy, secret and wrong cast rejected without retry, five charges, 195 credits, summary and reset"
       : paid
         ? "PASS metered fixtures: 5 streamed turns, 5 judgments, summary, 60 credits, reset and integrity"
         : "PASS local fixtures: signup, consent, +5000, 5 free turns, summary, -5000, duplicate confirm/refund, integrity",

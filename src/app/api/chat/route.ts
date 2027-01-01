@@ -1,3 +1,5 @@
+import { dialogue, permittedSpeech } from "../../../lib/minds";
+import { copies, selectSamples } from "../../../lib/references";
 import { direct, acceptable, routeModel, type Plot } from "../../../lib/plot";
 import { vertexPricing } from "../../../lib/vertex";
 import { acquire, complete, Overload } from "../../../lib/traffic";
@@ -90,12 +92,31 @@ async function handleGET(req: Request) {
     const rows = await path(tx, r);
     const model = selected.data ?? preferred(r);
     let progress;
+    let relationRows = rows;
     if (r.opening?.tier) {
       const [frozen] = await tx.execute(
         sql`select prompt::jsonb->'plot' as plan from chat_secrets where chat_id=${r.id}`,
       );
-      const scene = direct(frozen.plan as Plot, r.opening.start, rows, "");
-      progress = { ended: scene.ended };
+      const scene = direct(
+        frozen.plan as Plot,
+        r.opening.start,
+        rows,
+        "",
+        undefined,
+        r.id,
+      );
+      if (scene.scope)
+        relationRows = dialogue(rows, {
+          ...scene.scope,
+          personal: true,
+        }) as typeof rows;
+      progress = {
+        participants: scene.participants,
+        romance: scene.romance,
+        ended: scene.ended,
+        world: scene.world,
+        story: scene.story,
+      };
     }
     const pricing = quote(
       rows,
@@ -129,8 +150,8 @@ async function handleGET(req: Request) {
         room: visible(r),
         ...(r.story ? { reader: readStory(r, rows, mode.data) } : {}),
         ...(r.opening ? { play: await play(tx, r, rows) } : {}),
-        scene: scene(r.visuals, current(r, rows).mood, rows),
-        relationship: current(r, rows),
+        scene: scene(r.visuals, current(r, relationRows).mood, rows),
+        relationship: current(r, relationRows),
         activeLore: rows.at(-1)?.active_lore ?? [],
         turns,
         messages: messages(rows.slice(-12)),
@@ -190,6 +211,7 @@ async function handlePOST(req: Request) {
       ).length
     )
       return status(403);
+    const previousAction = regenerate ? rows.at(-1)?.action_id : undefined;
     const text =
       parsed.data.choice !== undefined
         ? rows.at(-1)?.choices[parsed.data.choice]
@@ -204,15 +226,51 @@ async function handlePOST(req: Request) {
           )
         : [];
     const tier = r.opening?.tier;
+    let frozenPlot: Plot | undefined;
     let scenePlan: ReturnType<typeof direct> | undefined;
     let blocked: string[] = [];
+    let samples: Plot["samples"] = [];
+    let library: string[] = [];
     if (tier && r.opening) {
       if (!secret || parsed.data.model) return status(400);
-      const { plot, ...base } = JSON.parse(secret.prompt) as { plot: Plot };
-      scenePlan = direct(plot, r.opening.start, rows, text);
+      const {
+        plot,
+        examples = [],
+        ...base
+      } = JSON.parse(secret.prompt) as { plot: Plot; examples?: string[] };
+      samples = [...plot.samples, ...examples.map((text) => ({ text }))];
+      library = [
+        ...samples.map((s) => s.text),
+        ...plot.scenes.flatMap((s) => [s.passage ?? "", s.fallback ?? ""]),
+      ];
+      frozenPlot = plot;
+      scenePlan = direct(
+        plot,
+        r.opening.start,
+        rows,
+        text,
+        previousAction,
+        r.id,
+      );
       if (scenePlan.ended)
         return Response.json({ error: "ended" }, { status: 409 });
-      secret.prompt = JSON.stringify(base);
+      if (scenePlan.scope) {
+        const actor = secret.cast_data.find(
+          (a) => a.name === scenePlan.current.speaker,
+        );
+        if (!actor) return status(422);
+        const lead = scenePlan.ensemble
+          ? {
+              name: actor.name,
+              description: scenePlan.ensemble.find(
+                (v) => v.name === actor.name,
+              )!.style,
+            }
+          : actor;
+        secret.cast_data = [lead];
+        Object.assign(base, { lead });
+      }
+      secret.prompt = JSON.stringify({ ...base, examples: [] });
       blocked = [...plot.avoid, ...scenePlan.hidden];
     }
     const selected =
@@ -302,11 +360,16 @@ async function handlePOST(req: Request) {
       selected,
       model,
       scenePlan,
+      frozenPlot,
+      previousAction,
       blocked,
+      samples,
+      library,
     };
   });
   if (job instanceof Response) return job;
-  const { r, rows, text, model, selected, scenePlan } = job;
+  const { r, rows, text, model, selected } = job;
+  let scenePlan = job.scenePlan;
 
   let choices: string[] = [];
   const abort = new AbortController();
@@ -319,78 +382,79 @@ async function handlePOST(req: Request) {
   const usage: Record<string, unknown> = {
     promptVersion: version,
     tier: r.opening?.tier,
-    authored: !!scenePlan?.passage,
+
     trial: live() && !verified(profile),
   };
   let chatStarted = false;
-  let retryId: string | undefined;
-  const retryUsage: Record<string, unknown> = {};
+
   let relationSlot: string | undefined, chatSlot: string | undefined;
   async function permit(
     stage: "chat" | "relationship",
     m: string,
     n: number,
     out: number,
-    attempt = requestId,
   ) {
     const ticket = await acquire(m, n + 1024 + out, signal);
     try {
       signal.throwIfAborted();
-      await authorize(user, attempt, stage, m, n, out);
+      await authorize(user, requestId, stage, m, n, out);
       return ticket;
     } catch (err) {
       await complete(ticket, "unused");
       throw err;
     }
   }
-  let prepared:
-    | Awaited<ReturnType<typeof context>>
-    | {
-        data: {
-          relationship: ReturnType<typeof current>;
-          lore: never[];
-          facts: never[];
-          event: null;
-        };
-        system: never[];
-        messages: never[];
-        metrics: { tokens: number };
-        used: () => Detail["lore"];
-      }
-    | undefined;
+  let prepared: Awaited<ReturnType<typeof context>> | undefined;
   let stats = values(r, rows);
   let detail: Detail | null = null;
+  const valid = (answer: string) =>
+    (!scenePlan?.scope || permittedSpeech(answer, scenePlan.scope)) &&
+    acceptable(answer, rows.at(-1)?.answer, job.blocked) &&
+    !copies(answer, job.library);
   try {
     const lead = job.secret?.cast_data[0];
     const settings = job.secret?.settings?.stats
       ? (job.secret.settings as Settings)
       : null;
-    const decision =
-      settings && lead
-        ? await judgeStats(
-            r,
-            rows,
-            text,
-            lead,
-            settings,
-            signal,
-            async (m, n) => {
-              relationSlot = await permit("relationship", m, n, 1024);
-            },
-            rules.relationship,
-          )
-        : await judge(
-            lead
-              ? { ...r, character_card: lead.name + "\n" + lead.description }
-              : r,
-            rows,
-            text,
-            signal,
-            async (m, n) => {
-              relationSlot = await permit("relationship", m, n, 512);
-            },
-            rules.relationship,
-          );
+    const personal = dialogue(rows, scenePlan?.judgeScope);
+    const privateInput = scenePlan?.judgeScope?.denied(text)
+      ? "[비공개]"
+      : text;
+    const actions = regenerate ? [] : (scenePlan?.actions ?? []);
+    const denied = scenePlan?.judgeScope?.denied;
+    const tracked =
+      settings &&
+      lead &&
+      (!scenePlan || settings.stats.length || settings.emotions.length);
+    const decision = tracked
+      ? await judgeStats(
+          r,
+          personal,
+          privateInput,
+          lead,
+          settings,
+          signal,
+          async (m, n) => {
+            relationSlot = await permit("relationship", m, n, 1024);
+          },
+          rules.relationship,
+          scenePlan && { actions, denied },
+          values(r, rows),
+        )
+      : await judge(
+          lead
+            ? { ...r, character_card: lead.name + "\n" + lead.description }
+            : r,
+          personal,
+          privateInput,
+          signal,
+          async (m, n) => {
+            relationSlot = await permit("relationship", m, n, 512);
+          },
+          rules.relationship,
+          actions,
+          denied,
+        );
     await complete(
       relationSlot,
       decision.log.source === "fallback" ? "error" : "ok",
@@ -401,31 +465,59 @@ async function handlePOST(req: Request) {
       : null;
     if ("values" in decision) stats = decision.values;
     usage.judgment = decision.log;
-    prepared = scenePlan?.passage
-      ? {
-          data: {
-            relationship: decision.relationship,
-            lore: [],
-            facts: [],
-            event: null,
-          },
-          system: [],
-          messages: [],
-          metrics: { tokens: 0 },
-          used: () => [],
-        }
-      : await context(
-          r,
-          rows,
-          text,
+    const actionId = regenerate ? job.previousAction : decision.actionId;
+    if (
+      job.frozenPlot &&
+      r.opening &&
+      (scenePlan?.story || scenePlan?.scope?.people || actionId)
+    ) {
+      scenePlan = direct(
+        job.frozenPlot,
+        r.opening.start,
+        rows,
+        text,
+        actionId,
+        r.id,
+        decision.relationship,
+      );
+      if (actionId && scenePlan.action) usage.actionId = actionId;
+      if (scenePlan.story?.free && job.secret) job.secret.events = [];
+    }
+    const visibleRows = scenePlan?.scope
+      ? dialogue(rows, scenePlan.scope)
+      : rows;
+    const visibleText = scenePlan?.scope?.denied(text) ? "[비공개]" : text;
+    if (scenePlan) job.blocked = [...job.frozenPlot.avoid, ...scenePlan.hidden];
+    const references = scenePlan
+      ? selectSamples(
+          scenePlan.scope
+            ? job.samples.filter((s) => !scenePlan.scope.denied(s.text))
+            : job.samples,
+          scenePlan.current,
           decision.relationship,
-          signal,
-          job.secret,
-          selected,
-          { values: stats, dice },
-          [rules.chat, r.story ? rules.story : ""].filter(Boolean).join("\n"),
-          scenePlan?.prompt,
-        );
+          visibleText,
+          visibleRows
+            .slice(-2)
+            .flatMap((r) => [r.question, r.answer])
+            .join(" "),
+          job.blocked,
+        )
+      : [];
+    prepared = await context(
+      r,
+      visibleRows,
+      visibleText,
+      decision.relationship,
+      signal,
+      job.secret,
+      selected,
+      [rules.chat, r.story ? rules.story : ""].filter(Boolean).join("\n"),
+      scenePlan?.prompt,
+      scenePlan?.keys,
+      references,
+      scenePlan?.scope,
+      { values: stats, dice },
+    );
     if (settings) {
       const before = values(r, rows);
       const { event, lore } = prepared.data;
@@ -441,7 +533,7 @@ async function handlePOST(req: Request) {
       };
     }
     usage.prompt = prepared.metrics;
-    if (live() && !scenePlan?.passage)
+    if (live())
       chatSlot = await permit(
         "chat",
         selected,
@@ -476,17 +568,6 @@ async function handlePOST(req: Request) {
           r.id,
           decision.usage !== undefined,
         );
-      if (retryId)
-        await recordCost(
-          tx,
-          user,
-          retryId,
-          "chat",
-          model,
-          retryUsage,
-          r.id,
-          state === "complete",
-        );
       if (chatStarted)
         await recordCost(
           tx,
@@ -517,10 +598,6 @@ async function handlePOST(req: Request) {
  stats=${state === "complete" && detail ? JSON.stringify(stats) : null}::jsonb,detail=${state === "complete" && detail ? JSON.stringify(detail) : null}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
       );
       if (!current || !done.length) state = "aborted";
-      if (live() && scenePlan?.passage && state === "complete")
-        await tx.execute(
-          sql`insert into ai_spend(owner_id,request_id,stage,model,response_model,fx,reserved,actual,success,finished_at) values(${user},${requestId},'chat','authored',${model},1,1,0,true,now())`,
-        );
       const settled = await settle(tx, user, requestId, state, usage);
       if (!settled && state === "complete") throw Error("Missing reservation");
       if (state !== "complete") return false;
@@ -539,6 +616,7 @@ async function handlePOST(req: Request) {
         relation: prepared!.data.relationship,
         stats: detail ? stats : null,
         detail,
+        action_id: usage.actionId as number | undefined,
         active_lore: r.opening ? [] : prepared!.data.lore.map((e) => e.key),
       });
       await enqueue(tx, r.id, rows);
@@ -565,43 +643,55 @@ async function handlePOST(req: Request) {
       void (async () => {
         try {
           let failed = false;
-          chatStarted = live() && !scenePlan?.passage;
-          const generate = (retry: boolean) =>
-            chatStarted
-              ? streamText({
-                  model: model.startsWith("gemini-")
-                    ? vertexModel(model)
-                    : createAnthropic({ apiKey })(model),
-                  system: model.startsWith("gemini-")
-                    ? system.map((m) => m.content).join("\n\n")
-                    : system,
-                  messages: retry
-                    ? [
-                        ...prompt,
-                        {
-                          role: "user" as const,
-                          content:
-                            "같은 장면을 반복 없이 새로운 문장으로 작성한다. 비공개 정보와 금지 표현을 사용하지 않는다.",
-                        },
-                      ]
-                    : prompt,
-                  maxOutputTokens: outputLimit(),
-                  maxRetries: 0,
-                  abortSignal: signal,
-                  onError: () => {
-                    failed = true;
-                  },
-                  onFinish: (event) => {
-                    Object.assign(retry ? retryUsage : usage, event.usage, {
-                      cacheRead:
-                        event.usage.inputTokenDetails?.cacheReadTokens ?? 0,
-                      cacheWrite:
-                        event.usage.inputTokenDetails?.cacheWriteTokens ?? 0,
-                    });
-                  },
-                }).textStream
-              : scenePlan?.passage
-                ? [scenePlan.passage]
+          chatStarted = live();
+          const generated = chatStarted
+            ? streamText({
+                model: model.startsWith("gemini-")
+                  ? vertexModel(model)
+                  : createAnthropic({ apiKey })(model),
+                system: model.startsWith("gemini-")
+                  ? system.map((m) => m.content).join("\n\n")
+                  : system,
+                messages: prompt,
+                maxOutputTokens: outputLimit(),
+                maxRetries: 0,
+                abortSignal: signal,
+                onError: () => {
+                  failed = true;
+                },
+                onFinish: (event) => {
+                  Object.assign(usage, event.usage, {
+                    cacheRead:
+                      event.usage.inputTokenDetails?.cacheReadTokens ?? 0,
+                    cacheWrite:
+                      event.usage.inputTokenDetails?.cacheWriteTokens ?? 0,
+                  });
+                },
+              }).textStream
+            : scenePlan?.ensemble
+              ? [
+                  [
+                    scenePlan.current.speaker,
+                    ...scenePlan.ensemble
+                      .map((v) => v.name)
+                      .filter((n) => n !== scenePlan.current.speaker),
+                  ]
+                    .map(
+                      (name, i) =>
+                        "[대사|" +
+                        name +
+                        "] " +
+                        (i ? "듣고 있어요." : "잠시만요.") +
+                        " (" +
+                        (rows.length + 1) +
+                        ")",
+                    )
+                    .join("\n"),
+                ]
+              : scenePlan
+                ? [
+                    `창밖의 불빛이 흔들렸다. (${rows.length + 1})\n[대사|${scenePlan.current.speaker}] 잠시만요.`,
+                  ]
                 : r.story
                   ? [
                       "바람이 창문을 흔들었다.\n[대사|" +
@@ -615,7 +705,7 @@ async function handlePOST(req: Request) {
                       ...data.facts,
                     ]);
           let answer = "";
-          for await (const chunk of generate(false)) {
+          for await (const chunk of generated) {
             signal.throwIfAborted();
             answer += chunk;
             if (!scenePlan) controller.enqueue(new TextEncoder().encode(chunk));
@@ -624,42 +714,10 @@ async function handlePOST(req: Request) {
           if (failed || !answer.trim()) throw Error();
           await complete(chatSlot, "ok");
           chatSlot = undefined;
-          if (
-            scenePlan &&
-            !acceptable(answer, rows.at(-1)?.answer, job.blocked)
-          ) {
-            const fallback = scenePlan.current.fallback;
-            if (
-              fallback &&
-              acceptable(fallback, rows.at(-1)?.answer, job.blocked)
-            )
-              answer = fallback;
-            else if (chatStarted) {
-              const attempt = crypto.randomUUID();
-              chatSlot = await permit(
-                "chat",
-                selected,
-                prepared!.metrics.tokens + 256,
-                outputLimit(),
-                attempt,
-              );
-              retryId = attempt;
-              answer = "";
-              for await (const chunk of generate(true)) {
-                signal.throwIfAborted();
-                answer += chunk;
-              }
-              signal.throwIfAborted();
-              if (failed || !answer.trim()) throw Error("retry failed");
-              await complete(chatSlot, "ok");
-              chatSlot = undefined;
-              if (!acceptable(answer, rows.at(-1)?.answer, job.blocked))
-                throw Error("quality");
-            } else throw Error("quality");
-            usage.repaired = true;
-          }
+          // A rejected generation releases the hold without a second model call.
+          if (scenePlan && !valid(answer)) throw Error("quality");
           if (r.story) ({ answer, choices } = splitStory(answer));
-          if (scenePlan?.current.ending) choices = [];
+          if (scenePlan?.finalTurn) choices = [];
 
           saved = await finish("complete", answer);
           if (!saved) throw Error();
