@@ -512,9 +512,9 @@ test("directed LUCID v1 style is fixed, output budget honors explicit limits", a
       );
     assert.match(
       (await build("장면")).system[0].content,
-      /LUCID 기본 문체 v1.0/,
+      /FEVER 기본 문체 v1.0/,
     );
-    assert.doesNotMatch((await build()).system[0].content, /LUCID 기본 문체/);
+    assert.doesNotMatch((await build()).system[0].content, /FEVER 기본 문체/);
   } finally {
     if (prior === undefined) delete process.env.CHAT_OUTPUT_TOKENS;
     else process.env.CHAT_OUTPUT_TOKENS = prior;
