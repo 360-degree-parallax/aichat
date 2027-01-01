@@ -14,22 +14,48 @@ import { toneOf } from "../../../../lib/tone";
 import { light } from "../../../mood";
 import { State } from "../../../(reader)/cards";
 import { sizeNames, sizes, usePref, type Size } from "../../../session";
-import { Icon, Select, Square, type Shape } from "../../../studio/ui";
-import { Book, Lines, read, useTalk } from "../../../talk";
+import { Icon } from "../../../studio/ui";
+import { Book, Lines, read, split, useTalk } from "../../../talk";
+import { History, Media, Menu, Models, type Page } from "./menu";
+import { Choose, Group, Pick, Sheet, Toggle } from "./options";
+
+type Flag = "on" | "off";
+type Pace = "0.5" | "1" | "1.5" | "2";
+const paces = [
+  ["0.5", "×0.5"],
+  ["1", "×1.0"],
+  ["1.5", "×1.5"],
+  ["2", "×2.0"],
+] as const;
+const fonts = [
+  ["serif", "명조"],
+  ["sans", "고딕"],
+] as const;
 
 const none: never[] = [];
 export function Talk({ id }: { id: string }) {
   const router = useRouter();
   const [model, setModel] = usePref<string>("model", "");
   const [size, setSize] = usePref<Size>("size", "normal");
-  const [menu, setMenu] = useState(false);
-  const [past, setPast] = useState(false);
+  const [auto, setAuto] = usePref<Flag>("auto", "off");
+  const [pace, setPace] = usePref<Pace>("pace", "1");
+  const [announce, setAnnounce] = usePref<Flag | "">("announce", "");
+  const [font, setFont] = usePref<"serif" | "sans">("font", "serif");
+  // The menu, or one of the pages opened from it.
+  const [page, setPage] = useState<Page | null>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => {
+    setPage(null);
+    requestAnimationFrame(() => opener.current?.focus());
+  }, []);
   const opened = useRef(false);
   const [failed, setFailed] = useState<unknown>(null);
   const talk = useTalk({
     opening: none,
     model: model || undefined,
-    onStart: () => setMenu(false),
+    onStart: () => setPage(null),
+    pace: auto === "on" && !page ? Number(pace) : 0,
+    announce: announce ? announce === "on" : undefined,
   });
   const { chat, setChat, setRoom, setAt, busy, tell } = talk;
   // Changing the model only changes prices. The place in the story stays.
@@ -59,15 +85,15 @@ export function Talk({ id }: { id: string }) {
     void load();
   }, [load]);
   useEffect(() => {
-    if (!menu && !past) return;
+    if (!page) return;
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      setMenu(false);
-      setPast(false);
+      if (page === "menu") close();
+      else setPage("menu");
     };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
-  }, [menu, past]);
+  }, [page, close]);
   if (!chat)
     return (
       <State error={failed} retry={load}>
@@ -75,6 +101,20 @@ export function Talk({ id }: { id: string }) {
       </State>
     );
   const { opening } = chat.room;
+  const leaves = split(talk.frames, !busy);
+  const leaf = Math.max(
+    0,
+    leaves.findLastIndex((l) => l.from <= talk.pos),
+  );
+  // Only pictures the reader has reached, each once.
+  const media = [
+    ...new Map(
+      talk.frames
+        .slice(0, chat.reader.turns.length ? undefined : talk.pos + 1)
+        .flatMap((f, at) => (f.media ? [[f.media, at] as const] : []))
+        .reverse(),
+    ),
+  ].reverse();
   const turns = chat.reader.turns.length;
   const time = chat.play.stats.find((m) => m.type === "time")?.value;
   const shared = {
@@ -124,24 +164,17 @@ export function Talk({ id }: { id: string }) {
       <>
         <button
           type="button"
-          aria-label="더 보기"
-          aria-expanded={menu}
-          onClick={() => setMenu(!menu)}
-          className={"flex h-10 w-10 items-center justify-center rounded-full"}
+          ref={opener}
+          aria-label="메뉴 열기"
+          aria-haspopup="dialog"
+          onClick={() => setPage("menu")}
+          className="mood-glass flex h-11 w-11 items-center justify-center rounded-full"
         >
-          <Icon name="more" size={18} />
+          <Icon name="menu" size={21} />
         </button>
       </>
     ),
   };
-  const item =
-    "flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left font-semibold hover:bg-[#F8F8FA] disabled:opacity-50";
-  const link = (href: string, icon: Shape, text: string) => (
-    <Link href={href} className={item}>
-      <Icon name={icon} size={18} />
-      {text}
-    </Link>
-  );
   const change = async (job: () => Promise<unknown>) => {
     try {
       await job();
@@ -157,10 +190,18 @@ export function Talk({ id }: { id: string }) {
         {
           ...light(toneOf(opening.workId, opening.tone)),
           "--say": sizes[size] ?? 1,
+          ...(font === "sans"
+            ? {
+                "--font-serif":
+                  '"Noto Sans KR Variable", "Noto Sans KR", sans-serif',
+              }
+            : {}),
         } as CSSProperties
       }
     >
-      <Book {...shared} />
+      <div className="contents" inert={!!page}>
+        <Book {...shared} />
+      </div>
       {!!(talk.error || failed) && (
         <div
           role="alert"
@@ -184,125 +225,101 @@ export function Talk({ id }: { id: string }) {
           </button>
         </div>
       )}
-      {menu && (
-        <>
-          <button
-            type="button"
-            aria-label="메뉴 닫기"
-            className="absolute inset-0 z-20 cursor-default!"
-            onClick={() => setMenu(false)}
+      {page === "menu" && (
+        <Menu
+          id={id}
+          chat={chat}
+          leaves={leaves}
+          at={leaf}
+          go={(n) => setAt(leaves[n].from)}
+          open={setPage}
+          onClose={close}
+          media={media.length}
+          busy={busy}
+          onAgain={() => void talk.send({ regenerate: true })}
+          onBack={talk.back}
+        />
+      )}
+      {page === "past" && (
+        <Sheet title="지난 대화" onClose={() => setPage("menu")}>
+          <Lines frames={talk.frames.slice(0, talk.pos + 1)} />
+        </Sheet>
+      )}
+      {page === "media" && (
+        <Sheet title="미디어" onClose={() => setPage("menu")}>
+          <Media
+            list={media}
+            go={(n) => {
+              setAt(n);
+              close();
+            }}
           />
-          <section
-            aria-label="더 보기"
-            className="st-fade st-scroll absolute right-4 top-[62px] z-30 flex max-h-[calc(100%-80px-var(--dock))] w-[280px] flex-col overflow-y-auto rounded-2xl bg-white p-2 text-[#18181B] shadow-[0_8px_30px_rgba(0,0,0,.3)] @3xl:right-6"
-          >
-            <div className="flex flex-col gap-2 px-3 pb-3 pt-2">
-              <b className="truncate">{chat.room.title}</b>
-            </div>
-            <button
-              type="button"
-              className={item}
-              onClick={() => {
-                setMenu(false);
-                setPast(true);
-              }}
-            >
-              <Icon name="text" size={18} />
-              지난 대화
-            </button>
-            <button
-              type="button"
-              aria-pressed={talk.auto}
-              className={item}
-              onClick={() => {
-                talk.setAuto(!talk.auto);
-                setMenu(false);
-              }}
-            >
-              <Icon name={talk.auto ? "pause" : "play"} size={18} />
-              {talk.auto ? "자동 넘김 멈추기" : "자동으로 넘기기"}
-            </button>
-            {link("/book/" + id, "book", "수첩")}
-            {link("/news/" + id, "flag", "소식")}
-            {link("/works/" + opening.workId, "info", "작품 소개")}
-            <div className="my-2 border-t border-[#E4E4E7]" />
-            <button
-              type="button"
-              className={item}
-              disabled={!turns || busy || chat.regeneratePrice === null}
-              onClick={() => void talk.send({ regenerate: true })}
-            >
-              <Icon name="pen" size={18} />
-              <span className="flex-1">대답 다시 쓰기</span>
-              {!!chat.regeneratePrice && (
-                <span className="text-[12px] font-normal text-[#71717A]">
-                  {chat.regeneratePrice}크레딧
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              className={item}
-              disabled={!turns || busy}
-              onClick={talk.back}
-            >
-              <Icon name="undo" size={18} />
-              마지막 말 되돌리기
-            </button>
-            <div className="my-2 border-t border-[#E4E4E7]" />
-            <div className="flex flex-col gap-3 px-3 pb-3 pt-1">
-              {!chat.tier && (
-                <Select
-                  label="AI 모델"
-                  value={chat.model}
-                  onChange={setModel}
-                  options={chat.prices
-                    .filter((p) => !chat.trial || p.id === chat.model)
-                    .map((p) => [
-                      p.id,
-                      p.name + (p.price ? " · " + p.price + "크레딧" : ""),
-                    ])}
+        </Sheet>
+      )}
+      {page === "history" && (
+        <Sheet title="상태 히스토리" onClose={() => setPage("menu")}>
+          <History play={chat.play} />
+        </Sheet>
+      )}
+      {page === "model" && (
+        <Sheet title="AI 모델 선택" onClose={() => setPage("menu")}>
+          <Models chat={chat} pick={setModel} />
+        </Sheet>
+      )}
+      {page === "settings" && (
+        <Sheet title="플레이 설정" onClose={() => setPage("menu")}>
+          <Group name="플레이 내용">
+            <Choose
+              text="기억 정리"
+              value={chat.room.summary_every}
+              onChange={(v) =>
+                void change(() =>
+                  call("chats", "PATCH", {
+                    chatId: id,
+                    summaryEvery: Number(v),
+                  }),
+                )
+              }
+              options={intervals.map((n) => [n, "대화 " + n + "번마다"])}
+            />
+          </Group>
+          <Group name="플레이 환경">
+            <div>
+              <Toggle
+                text="자동 진행"
+                on={auto === "on"}
+                onChange={(on) => setAuto(on ? "on" : "off")}
+              />
+              {auto === "on" && (
+                <Pick
+                  wide
+                  text="자동 진행 속도"
+                  value={pace}
+                  onChange={setPace}
+                  options={paces}
                 />
               )}
-              <Select
-                label="기억 정리"
-                value={chat.room.summary_every}
-                onChange={(v) =>
-                  void change(() =>
-                    call("chats", "PATCH", {
-                      chatId: id,
-                      summaryEvery: Number(v),
-                    }),
-                  )
-                }
-                options={intervals.map((n) => [n, "대화 " + n + "번마다"])}
-              />
-              <Select
-                label="글자 크기"
-                value={size}
-                onChange={(v) => setSize(v as Size)}
-                options={sizeNames}
-              />
             </div>
-          </section>
-        </>
-      )}
-      {past && (
-        <div className="st-scroll absolute inset-0 z-20 overflow-y-auto bg-white">
-          <div className="sticky top-0 flex h-14 items-center justify-between bg-white pl-4 pr-3">
-            <b>지난 대화</b>
-            <Square
-              icon="x"
-              label="닫기"
-              bare
-              size={40}
-              onClick={() => setPast(false)}
+            <Toggle
+              text="상태값 변화 표시"
+              on={announce ? announce === "on" : chat.play.announce}
+              onChange={(on) => setAnnounce(on ? "on" : "off")}
             />
-          </div>
-          <div className="mx-auto max-w-[640px] px-4 pb-[calc(var(--dock)+32px)]">
-            <Lines frames={talk.frames.slice(0, talk.pos + 1)} />
-          </div>
-        </div>
+            <Pick text="글꼴" value={font} onChange={setFont} options={fonts} />
+            <Pick
+              text="글자 크기"
+              value={size}
+              onChange={setSize}
+              options={sizeNames}
+            />
+          </Group>
+          <p
+            className="px-1 font-serif leading-[1.85] text-[#DDD4E2]"
+            style={{ fontSize: "calc(17px * var(--say))" }}
+          >
+            글은 이렇게 보여요.
+          </p>
+        </Sheet>
       )}
     </main>
   );

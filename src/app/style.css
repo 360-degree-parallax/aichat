@@ -292,13 +292,11 @@ textarea {
   background-blend-mode: soft-light, normal, normal;
 }
 .mood-cut {
-  mask-image: linear-gradient(
-    to bottom,
-    rgb(0 0 0 / 0.25),
-    #000 24%,
-    #000 62%,
-    transparent
-  );
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+.mood-plain {
+  isolation: isolate;
+  background: radial-gradient(80% 70% at 50% 34%, #f4f2f1, #b5b1b1);
 }
 /* A choice: a dark plate with a hairline and a stud on either side. */
 .mood-choice {
@@ -531,5 +529,46 @@ textarea {
   }
   .phone [popover] {
     inset-inline: calc(50% - 199px);
+  }
+}
+/* The play menu slides in from the right, over the story. */
+.mood-drawer {
+  color: #fff;
+  background: rgb(20 16 26 / 0.9);
+  backdrop-filter: blur(24px) saturate(1.4);
+}
+.mood-ruler {
+  appearance: none;
+  cursor: pointer;
+  background: repeating-linear-gradient(
+      to right,
+      rgb(255 255 255 / 0.38) 0 1px,
+      transparent 1px 9px
+    )
+    center / 100% 10px no-repeat;
+}
+.mood-ruler::-webkit-slider-thumb {
+  appearance: none;
+  width: 4px;
+  height: 22px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 10px var(--high);
+}
+.mood-ruler::-moz-range-thumb {
+  width: 4px;
+  height: 22px;
+  border: 0;
+  border-radius: 2px;
+  background: #fff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mood-drawer {
+    animation: mood-drawer 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@keyframes mood-drawer {
+  from {
+    transform: translateX(100%);
   }
 }

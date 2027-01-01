@@ -36,6 +36,13 @@ export async function play(tx: Tx, r: Room, rows: Step[]) {
     changes: (detail?.changes ?? []).filter((c) =>
       list.some((s) => s.id === c.id && s.visible),
     ),
+    // How each visible value has moved, turn by turn.
+    history: rows.flatMap((row, i) => {
+      const moves = (row.detail?.changes ?? []).filter((c) =>
+        list.some((s) => s.id === c.id && s.visible),
+      );
+      return moves.length ? [{ turn: i + 1, moves }] : [];
+    }),
     ...(preview ? { used: detail } : {}),
   };
 }

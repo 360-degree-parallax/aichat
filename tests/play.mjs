@@ -178,6 +178,10 @@ test("author-defined stats gate events once, stay editable in tests and hide rul
     chat.play.changes.map((c) => c.id),
     ["trust:j"],
   );
+  assert.deepEqual(
+    chat.play.history.map((h) => [h.turn, h.moves.map((m) => m.id)]),
+    [[1, ["trust:j"]]],
+  );
   const first = chat.room.head;
   await send({ text: "전화" });
   chat = await read();

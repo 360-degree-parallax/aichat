@@ -70,6 +70,10 @@ export type Chat = {
     announce: boolean;
     stats: Meter[];
     changes: { id: string; from: Value; to: Value }[];
+    history: {
+      turn: number;
+      moves: { id: string; from: Value; to: Value }[];
+    }[];
     used?: Detail | null;
   };
 };
@@ -132,6 +136,8 @@ export function useTalk<S = undefined>({
   tell: describe = explain,
   onStart,
   onSaved,
+  pace,
+  announce,
 }: {
   look?: Look;
   opening: Frame[];
@@ -144,6 +150,10 @@ export function useTalk<S = undefined>({
   tell?: (e: unknown) => string;
   onStart?: () => void;
   onSaved?: () => void;
+  // How fast pages turn by themselves. 0 holds still.
+  pace?: number;
+  // The reader's own wish about value changes, over the work's.
+  announce?: boolean;
 }) {
   const [room, setRoom] = useState<{ id: string; source?: S } | null>(null);
   const [chat, setChat] = useState<Chat | null>(null);
@@ -200,17 +210,18 @@ export function useTalk<S = undefined>({
   const pos = Math.min(spot, last);
   const frame = frames[pos];
   const ended = pos >= last;
+  const speed = pace ?? (auto ? 1 : 0);
   // Leave the player's own line as soon as the answer has something to show.
   if (live && frame?.kind === "player" && pos < last && spot !== pos + 1)
     setAt(pos + 1);
   useEffect(() => {
-    if (!auto || ended) return;
+    if (!speed || ended) return;
     const t = setTimeout(
       () => setAt(pos + 1),
-      1200 + (frame?.text.length ?? 0) * 60,
+      (1200 + (frame?.text.length ?? 0) * 60) / speed,
     );
     return () => clearTimeout(t);
-  }, [auto, ended, pos, frame]);
+  }, [speed, ended, pos, frame]);
   useEffect(() => {
     if (!gains.length) return;
     const t = setTimeout(() => setGains([]), 4800);
@@ -304,7 +315,7 @@ export function useTalk<S = undefined>({
       const next = await read(id, model);
       setChat(next);
       setLive(null);
-      if (next.play.announce && next.play.changes.length)
+      if ((announce ?? next.play.announce) && next.play.changes.length)
         setGains(
           next.play.changes.flatMap((c) => {
             const meter = next.play.stats.find((s) => s.id === c.id);
@@ -452,7 +463,7 @@ function Composer({
     </div>
   );
 }
-const show = (m: Meter, value = m.value) =>
+export const show = (m: Meter, value = m.value) =>
   value === null
     ? "–"
     : m.type === "number"
@@ -590,7 +601,7 @@ function Gauges({
     );
   };
   return (
-    <div className="absolute inset-x-[60px] top-2.5 flex flex-col items-center">
+    <div className="absolute inset-x-[62px] top-2.5 flex flex-col items-center">
       <button
         type="button"
         aria-expanded={open}
@@ -646,10 +657,15 @@ function Gauges({
 }
 function Top({ title, sub, onExit, exitLabel = "편집으로", tools }: Common) {
   return (
-    <div className="flex h-9 items-center justify-between drop-shadow-[0_0_5px_#000]">
+    <div className="flex h-11 items-center justify-between">
       {onExit && (
-        <button type="button" aria-label={exitLabel} onClick={onExit}>
-          <Icon name="left" size={24} />
+        <button
+          type="button"
+          aria-label={exitLabel}
+          className="mood-glass flex h-11 w-11 items-center justify-center rounded-full"
+          onClick={onExit}
+        >
+          <Icon name="left" size={22} />
         </button>
       )}
       <h1 className="sr-only">
@@ -723,7 +739,7 @@ type Leaf = {
 };
 const weigh = (l: Leaf) => l.lines.reduce((n, f) => n + f.text.length + 26, 0);
 // A few lines to a page, and a new page whenever the picture changes.
-function split(frames: Shown[], answer: boolean) {
+export function split(frames: Shown[], answer: boolean) {
   const list: Leaf[] = [];
   let scene: Scene = { cg: null, back: null, face: null };
   for (const [i, f] of frames.entries()) {
@@ -763,7 +779,7 @@ function split(frames: Shown[], answer: boolean) {
   }
   return list;
 }
-// One picture: the moment itself, or else the speaker in the work's own light.
+// One picture: the moment itself, or else the speaker, in its own colours.
 function Scenery({ scene, gains }: { scene: Scene; gains: Gain[] }) {
   const face = scene.cg ? null : scene.face;
   const id = scene.cg ?? face ?? scene.back;
@@ -775,7 +791,7 @@ function Scenery({ scene, gains }: { scene: Scene; gains: Gain[] }) {
           aria-hidden
           className={
             "mood-cut absolute inset-0 overflow-hidden" +
-            (face ? " mood-graded" : "")
+            (face ? " mood-plain" : "")
           }
         >
           <Image
@@ -784,7 +800,7 @@ function Scenery({ scene, gains }: { scene: Scene; gains: Gain[] }) {
             alt=""
             className={
               "absolute inset-0 w-full object-cover " +
-              // The light falls through white and through nothing alike.
+              // White paper and a cut-out both end up on the same plain wall.
               (face
                 ? "top-[50px]! h-full object-[50%_6%] mix-blend-multiply"
                 : "st-fade h-full object-[50%_12%]")
@@ -831,7 +847,7 @@ export function Book(p: Common) {
   const say = "font-serif text-[calc(17px*var(--say,1))] ";
   return (
     <div className="mood-paper absolute inset-0 mx-auto flex max-w-[430px] flex-col pb-[var(--dock)]">
-      <div className="relative z-10 px-4 pt-3.5">
+      <div className="relative z-10 px-3 pt-2.5">
         <Top {...p} />
         <Gauges
           meters={p.meters}
@@ -845,7 +861,7 @@ export function Book(p: Common) {
         role="group"
         aria-label="본문. 왼쪽과 오른쪽 화살표로 넘겨요"
         tabIndex={0}
-        className="st-strip -mt-[50px] flex min-h-0 flex-1 touch-pan-y flex-col overflow-y-auto pt-[64px] outline-offset-[-3px]"
+        className="st-strip -mt-[54px] flex min-h-0 flex-1 touch-pan-y flex-col overflow-y-auto pt-[64px] outline-offset-[-3px]"
         onKeyDown={(e) => {
           if (e.target !== e.currentTarget) return;
           if (e.key === "ArrowRight") to(now + 1);

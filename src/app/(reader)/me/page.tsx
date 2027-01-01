@@ -107,9 +107,7 @@ export default function Me() {
     </>
   );
   const reading = (
-    <>
-      {option("글자 크기", size, (v) => setSize(v as Size), sizeNames)}
-    </>
+    <>{option("글자 크기", size, (v) => setSize(v as Size), sizeNames)}</>
   );
   const settings = (
     <>
