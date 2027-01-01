@@ -253,6 +253,20 @@ test("live access, trial upgrade, budget holds and emergency pause", async (t) =
       assert.ok(
         Math.abs((await totals(tx)).daily - before.daily - 0.028) < 0.000001,
       );
+      const fixture = crypto.randomUUID();
+      await tx.execute(sql`insert into ai_spend(request_id,model,stage,fx,reserved,created_at)
+        values(${fixture},'fixture','chat',1400,1000,'1999-01-31 14:59:59+00')`);
+      const amounts = async () =>
+        (
+          await tx.execute(sql`select amount::int as value from ai_budget_daily
+          where day between '1999-01-31' and '1999-02-01' order by day`)
+        ).map((row) => row.value);
+      assert.deepEqual(await amounts(), [1400000]);
+      await tx.execute(sql`update ai_spend set actual=500,created_at='1999-01-31 15:00:00+00'
+        where request_id=${fixture}`);
+      assert.deepEqual(await amounts(), [0, 700000]);
+      await tx.execute(sql`delete from ai_spend where request_id=${fixture}`);
+      assert.deepEqual(await amounts(), [0, 0]);
       throw rollback;
     }),
     (e) => e === rollback,

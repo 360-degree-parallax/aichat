@@ -207,7 +207,7 @@ PATCH /api/works에 id와 조회한 version을 포함한다. 아래는 초안 �
 
 ### 화면 구성
 
-20260128000000_studio_settings.sql까지 적용한다. 로그인하지 않은 사람은 게스트로 시작한다.
+20260130000000_studio_settings.sql까지 적용한다. 로그인하지 않은 사람은 게스트로 시작한다.
 
 | 주소 | 화면 |
 |---|---|
@@ -382,3 +382,11 @@ returning end_id;
 ### 27차 백업과 복구
 
 [복구 절차와 설정](RECOVERY.md)에 따라 전용 환경에서 `npm run integrity:check`와 `npm run backup:once`를 먼저 실행한다. `npm run backup:worker`는 기본 6시간마다 암호화 백업을 생성하고 격리 복구와 원본 대조까지 실행한다. `npm run backup:health`로 최신 검증 상태를 점검한다. 운영 배포와 외부 저장소 설정은 별도다.
+
+## 28차 부하 테스트
+
+[측정 결과와 재현 절차](PERFORMANCE.md)를 참고한다. 28차 DB 마이그레이션을 앱보다 먼저 적용한다. 기본 DB 연결 상한은 프로세스당 3개다.
+
+## 29차 트래픽 보호
+
+[운영 설정과 복구 절차](TRAFFIC.md)를 확인하고 29차 마이그레이션 적용 후 앱, 워커 및 `npm run monitor`를 함께 운영한다. 매출이 없는 달의 기본 AI 예산은 5만원이다.

@@ -1,6 +1,6 @@
 # LUCID 프론트엔드 연동 명세
 
-기준 마이그레이션은 [20260128000000_studio_settings.sql](supabase/migrations/20260128000000_studio_settings.sql)이다. 기존 로컬 DB에는 누락된 마이그레이션을 순서대로 적용한다. 예시 데이터와 모델 설정은 [README](README.md)에 있다.
+기준 마이그레이션은 [20260130000000_studio_settings.sql](supabase/migrations/20260130000000_studio_settings.sql)이다. 기존 로컬 DB에는 누락된 마이그레이션을 순서대로 적용한다. 예시 데이터와 모델 설정은 [README](README.md)에 있다.
 
 ## 공통 규약
 

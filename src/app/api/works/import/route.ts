@@ -10,6 +10,7 @@ import { authorize, gate, network } from "../../../../lib/guard";
 import { database, identity, verified } from "../../../../lib/history";
 import { lock } from "../../../../lib/rooms";
 import { status } from "../../../../lib/studio";
+import { acquire, complete, Overload } from "../../../../lib/traffic";
 import { recordCost, settle } from "../../../../lib/wallet";
 export const runtime = "nodejs";
 const input = z.strictObject({
@@ -58,16 +59,15 @@ async function handlePOST(req: Request) {
   if (denied) return denied;
   let usage: unknown;
   let ok = false;
+  let slot: string | undefined;
+  let asked = false;
+  const signal = AbortSignal.any([req.signal, AbortSignal.timeout(60000)]);
   try {
     const prompt = lines.map((line, i) => i + "|" + line).join("\n");
-    await authorize(
-      user,
-      id,
-      "import",
-      model,
-      Buffer.byteLength(prompt) + 2048,
-      4096,
-    );
+    const size = Buffer.byteLength(prompt) + 2048;
+    slot = await acquire(model, size + 1024 + 4096, signal);
+    await authorize(user, id, "import", model, size, 4096);
+    asked = true;
     const result = await generateObject({
       model: createAnthropic({ apiKey })(model),
       schema: z.object({ sections: z.array(section).max(120) }),
@@ -76,7 +76,7 @@ async function handlePOST(req: Request) {
       prompt,
       maxOutputTokens: 4096,
       maxRetries: 0,
-      abortSignal: AbortSignal.any([req.signal, AbortSignal.timeout(45000)]),
+      abortSignal: AbortSignal.any([signal, AbortSignal.timeout(45000)]),
     });
     usage = result.usage;
     ok = true;
@@ -84,9 +84,16 @@ async function handlePOST(req: Request) {
       source: "ai",
       ...assemble(lines, result.object.sections),
     });
-  } catch {
-    return status(503);
+  } catch (err) {
+    return new Response(null, {
+      status: 503,
+      headers: err instanceof Overload ? { "Retry-After": "30" } : {},
+    });
   } finally {
+    await complete(
+      slot,
+      ok ? "ok" : !asked ? "unused" : req.signal.aborted ? "cancel" : "error",
+    );
     await database().transaction(async (tx) => {
       await lock(tx, user);
       await recordCost(tx, user, id, "import", model, usage, null, ok);

@@ -93,4 +93,9 @@ select count(*) paid_charge_mismatch from ai_spend s
  left join generation_logs g using(owner_id,request_id)
  where s.paid_krw is not null and (s.stage<>'chat' or s.charged is null or
  (s.owner_id is not null and (g.status is distinct from 'complete' or g.credits is distinct from s.charged)));
+with expected as (
+ select (created_at at time zone 'Asia/Seoul')::date as day,sum(coalesce(actual,reserved)*fx::numeric) amount from ai_spend group by 1
+)
+select count(*) budget_drift from expected e full join ai_budget_daily d using(day)
+ where coalesce(e.amount,0)<>coalesce(d.amount,0);
 rollback;

@@ -176,7 +176,24 @@ async function toss(o: Order, refund: boolean) {
   }
   return receipt.parse(data);
 }
+// Share only identical in-flight submissions. The DB and PG idempotency keys
+// remain authoritative across processes, crashes and later retries.
+const pending = new Map<string, Promise<Response>>();
 export async function pay(user: string, input: Input) {
+  if (input.action !== "confirm" && input.action !== "refund")
+    return submit(user, input);
+  const key = JSON.stringify([mode(), user, input]);
+  const existing = pending.get(key);
+  if (existing) return (await existing).clone();
+  const task = submit(user, input);
+  pending.set(key, task);
+  try {
+    return (await task).clone();
+  } finally {
+    pending.delete(key);
+  }
+}
+async function submit(user: string, input: Input) {
   const env = mode();
   if (!env) return reject(503);
   const db = database();

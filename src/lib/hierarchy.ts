@@ -1,3 +1,4 @@
+import { admit, release, complete } from "./traffic";
 import { activePrompts } from "./admin";
 import { indexFacts } from "./recall";
 import { reserve } from "./guard";
@@ -185,6 +186,9 @@ async function claim(tx: Tx, chat?: string) {
             .slice(block.start, block.end + 1)
             .map((t) => [t.question, t.answer])
         : block.children.map((end) => rows[end].levels[level - 1]);
+    const size = Buffer.byteLength(JSON.stringify(source) + extra) + 2048;
+    if ((await admit(tx, lease, model, size + 1024 + 2200, false)) !== "run")
+      return defer(15);
     if (
       !(await reserve(
         tx,
@@ -192,12 +196,14 @@ async function claim(tx: Tx, chat?: string) {
         lease,
         "summary",
         model,
-        Buffer.byteLength(JSON.stringify(source) + extra) + 2048,
+        size,
         2200,
         end_id,
       ))
-    )
+    ) {
+      await release(tx, lease, "unused");
       return defer(60);
+    }
   }
   await tx.execute(
     sql`update memory_segments set lease=${lease},expires_at=now()+interval '2 minutes',attempts=attempts+1 where ${key}`,
@@ -229,6 +235,7 @@ export async function runJob(chat?: string, generate = summarize) {
   } catch {
     // Persist only a fixed category, never provider errors or conversation content.
   }
+  if (live()) await complete(lease, output ? "ok" : "error");
   const saved = await db.transaction(async (tx) => {
     if (live())
       await recordCost(

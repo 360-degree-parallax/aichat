@@ -75,6 +75,30 @@ type Report = {
     ai: number | null;
     margin: number | null;
   };
+  protection: {
+    online: boolean;
+    providers: { provider: string; state: string; failures: number }[];
+    models: {
+      model: string;
+      running: number;
+      waiting: number;
+      rpm: number;
+      tpm: number;
+      cap: { concurrent: number; queue: number; rpm: number; tpm: number };
+    }[];
+    budget: {
+      effective: number;
+      revenue: number;
+      base: number;
+      percent: number;
+    };
+    alerts: {
+      issue: string;
+      active: boolean;
+      delivered: boolean;
+      changed: string;
+    }[];
+  };
   paused: boolean;
   traffic: { users: number; turns: number; trials: number };
   scenario: { credits: number; estimatedMarginKrw: number };
@@ -305,7 +329,7 @@ function Monitor({
       {data && !worker && (
         <>
           <section className="line">
-            <b>Claude 생성 · {data.paused ? "중지됨" : "허용"}</b>
+            <b>AI 생성 · {data.paused ? "중지됨" : "허용"}</b>
             {roles.control && (
               <button
                 onClick={async () => {
@@ -333,6 +357,43 @@ function Monitor({
           </section>
           {roles.analytics && (
             <>
+              <section>
+                <h2>실시간 AI 보호 · 15초 갱신</h2>
+                <p>
+                  장애 감시 ·{" "}
+                  {data.protection.online ? "정상" : "최근 신호 없음"}
+                </p>
+                <p>
+                  이번 달 AI 비용(예약 포함) {fmt(data.spend.monthly)} /{" "}
+                  {fmt(data.protection.budget.effective)}원 · 실매출{" "}
+                  {fmt(data.protection.budget.revenue)}원 ×{" "}
+                  {data.protection.budget.percent}% + 기본{" "}
+                  {fmt(data.protection.budget.base)}원 · 월 상한{" "}
+                  {fmt(data.limits.month)}원
+                </p>
+                {data.protection.providers.map((p) => (
+                  <p key={p.provider}>
+                    {p.provider} · {p.state} · 연속 실패 {p.failures}
+                  </p>
+                ))}
+                {data.protection.models.length === 0 && (
+                  <p>최근 모델 요청 없음</p>
+                )}
+                {data.protection.models.map((m) => (
+                  <p key={m.model}>
+                    {m.model} · 실행 {m.running}/{m.cap.concurrent} · 대기{" "}
+                    {m.waiting}/{m.cap.queue} · RPM {m.rpm}/{m.cap.rpm} · 예상
+                    TPM {fmt(m.tpm)}/{fmt(m.cap.tpm)}
+                  </p>
+                ))}
+                {data.protection.alerts.map((a) => (
+                  <p key={a.issue}>
+                    {a.active ? "경고" : "복구"} · {a.issue} ·{" "}
+                    {new Date(a.changed).toLocaleString("ko-KR")} ·{" "}
+                    {a.delivered ? "발송 완료" : "발송 대기"}
+                  </p>
+                ))}
+              </section>
               <Stats
                 items={{
                   승인액: fmt(data.cash.gross) + "원",
