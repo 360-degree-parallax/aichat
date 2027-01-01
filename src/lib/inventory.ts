@@ -174,6 +174,25 @@ export function validateStock(
     })
   );
 }
+// One short line on what a used item does.
+export const outcome = (i: {
+  hp?: number;
+  mp?: number;
+  power?: number;
+  element?: string;
+  status?: string;
+  cures?: string[];
+}) =>
+  [
+    i.hp && "체력 +" + i.hp,
+    i.mp && "마력 +" + i.mp,
+    i.power && (i.element ? i.element + " " : "") + "피해 " + i.power,
+    i.status && (i.status === "stun" ? "기절" : "중독"),
+    i.cures?.length &&
+      i.cures.map((c) => (c === "stun" ? "기절" : "중독")).join("·") + " 치료",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 export function possessions(c: Config, locations: Map<string, string>) {
   const player = "player";
   const counts = new Map(c.stock.map((x) => [pair(x.owner, x.item), x.count]));

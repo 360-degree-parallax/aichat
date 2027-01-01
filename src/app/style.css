@@ -368,6 +368,46 @@ dialog.sheet-up::backdrop {
     height: 24%;
   }
 }
+/* Health and moves take the place of plain choices. */
+.mood-stage[data-fight="true"] {
+  height: 38%;
+}
+@media (max-height: 720px) {
+  .mood-stage[data-fight="true"] {
+    height: 22%;
+  }
+}
+.fight-move {
+  color: #f3ecf4;
+  background: linear-gradient(
+    160deg,
+    rgb(255 255 255 / 0.1),
+    rgb(255 255 255 / 0.045)
+  );
+  border: 1px solid rgb(255 255 255 / 0.13);
+}
+.fight-move svg {
+  flex-shrink: 0;
+  color: var(--high);
+}
+.fight-move:not(:disabled):is(:hover, :active) {
+  background: linear-gradient(
+    100deg,
+    rgb(220 57 125 / 0.42),
+    rgb(155 59 214 / 0.42)
+  );
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fight-hit {
+    animation: fight-hit 0.5s ease-out;
+  }
+  @keyframes fight-hit {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(1.5);
+    }
+  }
+}
 .mood-next {
   width: 9px;
   height: 9px;

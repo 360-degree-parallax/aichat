@@ -14,6 +14,7 @@ import {
   transaction,
   validateStock,
   possessions,
+  outcome,
 } from "./inventory";
 import { calendar, schedule, validCalendar } from "./calendar";
 import { allowed } from "./bonds";
@@ -513,12 +514,12 @@ export function createWorld(
     w.autonomy?.some((x) => x.feature === "전투" && x.mode !== "작가 지정")
   ) {
     const rules = [...w.rules];
-    for (const [kind, label] of Object.entries({
-      attack: "공격",
-      guard: "방어",
-      flee: "도주",
-      surrender: "항복",
-    })) {
+    for (const [kind, label, intent] of [
+      ["attack", "공격", "적을 공격하기"],
+      ["guard", "방어", "공격을 막거나 피하기"],
+      ["flee", "도주", "싸움에서 도망치기"],
+      ["surrender", "항복", "싸움을 포기하고 항복하기"],
+    ]) {
       if (
         rules.some(
           (r) =>
@@ -545,7 +546,7 @@ export function createWorld(
         n = 0;
       while (rules.some((r) => r.command === command || r.alias === command))
         command = label + " " + ++n;
-      rules.push(rule.parse({ command, challenge: { kind } }));
+      rules.push(rule.parse({ command, intent, challenge: { kind } }));
     }
     w = { ...w, rules };
   }
@@ -857,7 +858,14 @@ export function createWorld(
         ? [
             {
               command: r.command,
+              kind: r.challenge!.kind,
               mana: r.challenge?.kind === "attack" ? r.challenge.mana : 0,
+              ...(r.challenge?.kind === "use"
+                ? {
+                    note: outcome(bag!.spec(r.challenge.item)!),
+                    left: bag!.amount("player", r.challenge.item),
+                  }
+                : {}),
             },
           ]
         : [],
@@ -1206,6 +1214,7 @@ export function createWorld(
       return mail.stop() || mail.approaching(clock, clock + duration);
     },
     fighting: () => !!judge?.active(),
+    foe: () => judge?.about(),
     giftAffinity: (actor?: string) => bag?.affinity(actor) ?? 0,
     init: () => advance(0),
     score: (values: Values) => void (scores = values),

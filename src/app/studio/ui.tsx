@@ -62,6 +62,9 @@ const shapes = {
   text: "M4 7h16M4 12h16M4 17h10",
   share: "M14 5l6 5-6 5v-3c-5 0-8 1-10 5 0-6 4-9 10-9z",
   lock: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3",
+  sword: "M20 4l-1 5-9 9-3-3 9-9zM5 13l6 6M8 16l-4 4",
+  shield: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z",
+  run: "M13 4h6v16h-6M4 12h11M8 8l-4 4 4 4",
   star: "M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.2 6.4 20.3l1.2-6.3L3 9.6l6.3-.8z",
 };
 export type Shape = keyof typeof shapes;

@@ -512,7 +512,9 @@ export function referee(
       target.hp = Math.max(0, target.hp - damage);
       if (skill?.status === "poison") target.poison = 3;
       if (skill?.status === "stun") target.stun = true;
-      log.push([u.id, target.id, damage].join("→"));
+      log.push(
+        [u.id, target.id, damage, ...(factor > 1 ? ["약점"] : [])].join("→"),
+      );
       if (!live(true).length || !player.hp) break;
     }
     if (!player.hp) return finish("defeat");
@@ -532,14 +534,17 @@ export function referee(
     bag!.spend(item);
     if (i.kind === "공격 도구") {
       const target = live(true)[0];
+      const factor = times(i.element, target);
       const damage = Math.max(
         1,
-        Math.floor((i.power ?? 0) * times(i.element, target) - target.defense),
+        Math.floor((i.power ?? 0) * factor - target.defense),
       );
       target.hp = Math.max(0, target.hp - damage);
       if (i.status === "poison") target.poison = 3;
       if (i.status === "stun") target.stun = true;
-      log.push([item, target.id, damage].join("→"));
+      log.push(
+        [item, target.id, damage, ...(factor > 1 ? ["약점"] : [])].join("→"),
+      );
       return;
     }
     const hp = Math.min(player.hpMax - player.hp, i.hp ?? 0);
@@ -635,8 +640,12 @@ export function referee(
         : {}),
       party: c?.formation ? companions() : [...party],
       active: fight?.id,
-      // What the writer said about the foe being fought.
-      foe: fight && foes.get(fight.id)?.about,
+      ...(fight
+        ? {
+            escape: fight.escape,
+            ...(foes.get(fight.id)?.boss ? { boss: true } : {}),
+          }
+        : {}),
       round: fight || result?.encounter ? round : undefined,
       result,
       units:
@@ -745,6 +754,8 @@ export function referee(
     run,
     view,
     active: () => !!fight,
+    // What the writer said about the foe being fought, for the model alone.
+    about: () => fight && foes.get(fight.id)?.about,
     begin: () => {
       result = undefined;
       log = [];
