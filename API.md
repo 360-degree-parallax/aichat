@@ -1,6 +1,6 @@
 # LUCID 프론트엔드 연동 명세
 
-기준 마이그레이션은 [20260114000000_cadence.sql](supabase/migrations/20260114000000_cadence.sql)이다. 기존 로컬 DB에는 누락된 마이그레이션을 순서대로 적용한다. 예시 데이터와 모델 설정은 [README](README.md)에 있다.
+기준 마이그레이션은 [20260116000000_private_settings.sql](supabase/migrations/20260116000000_private_settings.sql)이다. 기존 로컬 DB에는 누락된 마이그레이션을 순서대로 적용한다. 예시 데이터와 모델 설정은 [README](README.md)에 있다.
 
 ## 공통 규약
 
@@ -76,7 +76,7 @@ async function sendTurn(token: string, chatId: string, head: string | null,
 | POST /works/play | id, version, preview?, start?, personaId?, summaryEvery? | 201 방 id, opening |
 | GET /library | 없음 | sessions, following. sessions의 id는 chatId |
 
-save는 draft 전체, publish는 summary와 rightsConfirmed=true, rollback은 edition을 보낸다. withdraw에는 추가 필드가 없다. preview=true는 작가의 초안 version, 일반 입장은 공개 카드의 version을 쓴다. start는 0부터 시작한다. secretPrompt는 모델에 전송되며 생성문에 반영될 수 있다. world와 cast는 독자에게 보인다.
+save는 draft 전체, publish는 summary와 rightsConfirmed=true, rollback은 edition을 보낸다. withdraw에는 추가 필드가 없다. preview=true는 작가의 초안 version, 일반 입장은 공개 카드의 version을 쓴다. start는 0부터 시작한다. secretPrompt는 모델에 전송되며 생성문에 반영될 수 있다. world와 인물 설명은 공개 카드와 GET /chat 응답에 포함되지 않는다. 작품으로 연 방의 room.character_card는 주인공 이름만 담고, room에 lorebook과 relation_rules가 없다. 작가의 미리보기 방도 같다. prologue와 선택한 시작 장면은 독자에게 보인다. world도 모델에 전송되므로 생성문에 내용이 반영될 수 있다. chats 테이블은 Supabase 클라이언트로 직접 읽을 수 없다.
 
 sort는 latest, popular, trending 중 하나다. shelf는 liked, bookmarked, following 중 하나다. 공개 목록과 댓글은 offset을 30씩 늘린다.
 

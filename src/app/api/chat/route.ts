@@ -4,7 +4,14 @@ import { indexFacts } from "../../../lib/recall";
 import { wallet, turnPrice, settle, recordCost } from "../../../lib/wallet";
 import { after } from "next/server";
 import { owner, database } from "../../../lib/history";
-import { current, path, room, lock, messages } from "../../../lib/rooms";
+import {
+  current,
+  path,
+  room,
+  lock,
+  messages,
+  visible,
+} from "../../../lib/rooms";
 import { cover, extract, enqueue } from "../../../lib/hierarchy";
 import { judge } from "../../../lib/judge";
 import {
@@ -61,7 +68,7 @@ export async function GET(req: Request) {
     return Response.json(
       {
         turnPrice: turnPrice(),
-        room: r,
+        room: visible(r),
         ...(r.story ? { reader: readStory(r, rows, mode.data) } : {}),
         scene: scene(r.visuals, current(r, rows).mood, rows),
         relationship: current(r, rows),

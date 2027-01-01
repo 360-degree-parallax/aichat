@@ -96,8 +96,22 @@ test("studio isolates previews, preserves reader copies and supports rollback", 
     reader,
   );
   assert.equal(chat.reader.opening.prologue, "아침");
-  assert.match(chat.room.character_card, /선장/);
+  assert.equal(chat.room.character_card, "윤");
+  assert.ok(!("lorebook" in chat.room) && !("relation_rules" in chat.room));
+  assert.doesNotMatch(JSON.stringify(chat), /섬섬|안내인|선장/);
   assert.doesNotMatch(JSON.stringify(chat), /숨겨진|잠금/);
+  // The table must not offer a way around the API.
+  const config = JSON.parse(
+    execFileSync("supabase", ["status", "-o", "json"], {
+      encoding: "utf8",
+      shell: process.platform === "win32",
+    }),
+  );
+  const direct = await fetch(
+    config.API_URL + "/rest/v1/chats?select=character_card&id=eq." + room.id,
+    { headers: { apikey: config.ANON_KEY, authorization: "Bearer " + reader } },
+  );
+  assert.equal(direct.status, 403);
   const reply = await fetch("http://127.0.0.1:3000/api/chat", {
     method: "POST",
     headers: {

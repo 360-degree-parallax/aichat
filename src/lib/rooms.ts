@@ -30,6 +30,13 @@ export type Room = {
   head: string | null;
   is_default: boolean;
 };
+// What a room's owner may see. In a room opened from a work the settings belong
+// to the author: only the lead's name leaves. Applies to older rooms as well.
+export function visible(r: Room) {
+  if (!r.opening) return r;
+  const { lorebook, relation_rules, ...rest } = r;
+  return { ...rest, character_card: r.character_card.split("\n")[0].trim() };
+}
 export type Turn = {
   request_id: string;
   parent_id: string | null;
