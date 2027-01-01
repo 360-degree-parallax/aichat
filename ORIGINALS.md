@@ -131,3 +131,42 @@ node scripts/long-play.mjs > long-play.csv 로 재생성한다. 100·500·1000�
 - 거절한 행동은 장면 턴과 세계 상태를 진행하지 않는다. 답변이 정상 생성되면 일반 대화처럼 관계 판정과 과금이 적용된다. 선택 없음, 후보 외 번호, 판정 실패는 일반 대화로 처리한다. 기존 after와 keywords는 일반 대화에도 적용되므로 성공이 필수라면 next 항목에 "requiresAction":"함께 훈련"을 지정한다. 다른 전환 조건과 함께 검사한다.
 - CHAT_MODE=claude이고 RELATION_MODE가 rules가 아닐 때 자연어 판정이 동작한다. 기존 판정 요청에 후보를 추가한다. 관계 규칙이 일치해 판정을 생략하던 턴도 후보가 있으면 한 번 호출하고 작성된 관계 규칙을 우선한다. 재생성은 원래 판정을 재사용한다. 정확한 명령은 모의 모드에서도 동작한다.
 - POST /api/admin/simulate에서 자연어 text를 주고 actions를 확인한 뒤 actionId(규칙 배열의 1부터 시작하는 번호)를 넣어 action과 world를 미리 볼 수 있다. 이전 턴은 rows[].action_id로 재현한다. 이 API는 하이쿠를 호출하지 않는다. 독자용 채팅에는 행동 번호를 입력받지 않는다.
+
+### 36차 사건과 결말
+
+아래 예시는 plot 전체다. 시작 장면 한 개와 조건부 엔딩만으로 자유 진행할 수 있다. 작품의 starts와 cast는 별도로 등록한다.
+
+```json
+{
+ "starts":["camp"],"bible":"짧은 관찰과 대사",
+ "scenes":[{"id":"camp","chapter":"1","speaker":"진","goal":"야영지에서 다음 행동을 기다린다"}],
+ "world":{
+  "places":["야영지"],"start":"야영지","actors":[{"id":"진","place":"야영지"}],
+  "variables":[{"id":"명성","initial":0}],
+  "rules":[
+   {"command":"쉬기","intent":"둘만의 자유 시간 시작","pace":"free"},
+   {"command":"재개","intent":"자유 시간을 끝내고 사건 진행","pace":"story"},
+   {"command":"점검","intent":"화로의 불씨를 제거한다"},
+   {"command":"다음 날","minutes":1440},
+   {"command":"귀환","intent":"여행을 마치고 돌아간다"}
+  ],
+  "beats":[
+   {"id":"q","kind":"quest","title":"야영지 안전","cue":"화로를 점검해 달라는 부탁을 받는다."},
+   {"id":"safe","kind":"event","group":"화로","action":"점검","title":"사전 예방","cue":"꺼지지 않은 불씨를 발견해 끈다."},
+   {"id":"fire","kind":"event","group":"화로","day":2,"title":"화재","cue":"화로에서 불길이 번진다."},
+   {"id":"done","kind":"complete","quest":"q","requires":["safe"],"title":"안전 확보","cue":"감사의 인사를 받는다.","changes":[{"id":"명성","add":5}]},
+   {"id":"lost","kind":"fail","quest":"q","requires":["fire"],"title":"실패","cue":"야영지를 떠난다."},
+   {"id":"jin","kind":"route","actor":"진","trust":60,"requires":["done"],"title":"동료","cue":"진이 다음 여행을 제안한다."},
+   {"id":"rare","kind":"event","chance":10,"at":"야영지","title":"희귀 조우","cue":"숲에서 은빛 새가 다가온다."},
+   {"id":"pair","kind":"ending","action":"귀환","requires":["jin"],"title":"동행","cue":"다음 여행을 함께 준비하며 마무리한다."},
+   {"id":"alone","kind":"ending","action":"귀환","title":"귀향","cue":"집으로 돌아오며 마무리한다."}
+  ]
+ }
+}
+```
+
+- 최대 120개다. id는 고유하며 title은 공개 명칭, cue는 발동한 턴의 서술 지침이다. 명령 적용 후 배열 순으로 한 번씩 판정한다. 각 항목은 분기당 한 번만 발동하고 changes는 기존 변수의 set 또는 add를 사용한다. 후속 항목은 같은 턴의 선행 결과를 본다. 한 턴에 event는 최대 한 개이며 ending은 첫 일치 항목에서 멈춘다.
+- scene, at, action(성공한 명령), day와 minute(최초 가능 일시), affinity와 trust(방의 관계 하한), when(변수 일치), requires(선행 항목 ID 전체)를 함께 검사한다. 개인별 수치는 별도 변수로 설정한다. group을 공유하면 먼저 발생한 결과가 다른 결과를 막는다. 이미 발생한 사건을 바꾸려면 해당 ID를 requires에 넣은 후속 사건과 changes를 사용한다.
+- quest는 active로 시작하며 complete 또는 fail의 quest에 앞서 정의한 퀘스트 ID를 넣는다. route에는 공개 인물 actor를 지정한다. 전용 장면은 next의 requiresBeat에 해금 ID를 넣는다. chance는 조건이 맞을 때의 1~100 정수 확률이다. 방 ID, 항목 ID, 해당 항목의 판정 횟수로 재현하며 금전 추첨용이 아니다.
+- world.free 기본값은 false다. pace가 free인 행동부터 자동 사건, 자동 퀘스트, 엔딩, 장면 전환과 별도 events 지침을 멈춘다. 사용자가 직접 실행한 action 연결 항목과 명시적 시간 변경은 허용한다. story로 돌아오면 현재 조건으로 다시 판정한다. 일시적인 조건을 대기열에 쌓지 않는다. 보류 중 종료 명령은 재개 뒤 다시 실행한다.
+- GET /api/chat의 progress.story는 공개 사건·퀘스트·루트·결말을 반환한다. POST /api/admin/simulate의 seed에 방 ID를 넣고 동일한 rows와 관계를 제공하면 같은 판정을 확인할 수 있다. finalTurn은 해당 응답이 결말임을, ended는 이미 종료됐음을 나타낸다. 종료 조건의 실제 도달 가능성은 발행 전 시뮬레이션으로 확인한다.

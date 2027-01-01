@@ -420,3 +420,127 @@ test("free action authoring rejects unreachable or oversized menus", () => {
     );
   }
 });
+
+const beat = (id, kind, props = {}) => ({
+  id,
+  kind,
+  title: id,
+  cue: id + " 연출",
+  ...props,
+});
+const saga = {
+  starts: ["camp"],
+  bible: "제한적 시점",
+  scenes: [{ id: "camp", chapter: "1", goal: "강제 이동", speaker: "진" }],
+  world: {
+    places: ["야영지"],
+    start: "야영지",
+    actors: [{ id: "진", place: "야영지" }],
+    variables: [
+      { id: "보상", initial: 0 },
+      { id: "내부", initial: true, hidden: true },
+    ],
+    rules: [
+      { command: "쉬기", pace: "free" },
+      { command: "출발", pace: "story" },
+      { command: "구조" },
+      { command: "대기", minutes: 1440 },
+      { command: "마침" },
+    ],
+    beats: [
+      beat("구조요청", "quest"),
+      beat("예방", "event", {
+        action: "구조",
+        group: "재난",
+        when: [{ id: "내부", equals: true }],
+      }),
+      beat("화재", "event", { day: 2, group: "재난" }),
+      beat("성공", "complete", {
+        quest: "구조요청",
+        requires: ["예방"],
+        changes: [{ id: "보상", add: 5 }],
+      }),
+      beat("실패", "fail", { quest: "구조요청", requires: ["화재"] }),
+      beat("동료", "route", { actor: "진", trust: 60, requires: ["성공"] }),
+      beat("동행", "ending", { action: "마침", requires: ["동료"] }),
+      beat("작별", "ending", { action: "마침" }),
+    ],
+  },
+};
+const row36 = (question, trust = 60) => ({
+  question,
+  relation: { trust, affinity: 0 },
+});
+test("intervention, quest rewards, trust route, competing endings and rewind", () => {
+  const p = plot.parse(saga);
+  const history = [row36("구조"), row36("대기"), row36("구조")];
+  const success = direct(p, 0, history, "마침");
+  assert.deepEqual(success.story.events, ["예방"]);
+  assert.equal(success.world.variables[0].value, 5);
+  assert.equal(success.story.quests[0].status, "complete");
+  assert.equal(success.story.ending, "동행");
+  assert.equal(success.finalTurn, true);
+  assert.equal(success.ended, false);
+  assert.doesNotMatch(success.prompt, /내부|화재|실패|작별/);
+  assert.equal(direct(p, 0, [...history, row36("마침")], "").ended, true);
+  const low = direct(p, 0, [row36("구조", 59)], "마침");
+  assert.equal(low.story.ending, "작별");
+  const failed = direct(p, 0, [row36("대기"), row36("구조")], "마침");
+  assert.deepEqual(failed.story.events, ["화재"]);
+  assert.equal(failed.story.quests[0].status, "fail");
+  assert.equal(failed.world.variables[0].value, 0);
+  assert.equal(failed.story.routes.length, 0);
+  assert.equal(failed.story.ending, "작별");
+});
+test("free mode defers automatic incidents, transitions and endings until exit", () => {
+  const p = plot.parse({
+    ...saga,
+    scenes: [
+      { ...saga.scenes[0], next: [{ to: "out" }] },
+      { ...saga.scenes[0], id: "out", ending: true },
+    ],
+  });
+  const rows = [row36("쉬기"), row36("대기"), row36("마침")];
+  const paused = direct(p, 0, rows, "안녕");
+  assert.equal(paused.story.free, true);
+  assert.equal(paused.turn, 0);
+  assert.equal(paused.story.ending, undefined);
+  assert.deepEqual(paused.story.events, []);
+  assert.doesNotMatch(paused.prompt, /강제 이동|화재/);
+  const resume = direct(p, 0, rows, "출발");
+  assert.deepEqual(resume.story.events, ["화재"]);
+  assert.equal(direct(p, 0, [...rows, row36("출발")], "").current.id, "out");
+});
+test("room-seeded encounters replay deterministically and reject invalid dependencies", () => {
+  const p = plot.parse({
+    ...saga,
+    world: {
+      ...saga.world,
+      beats: [
+        beat("조우", "event", { chance: 50 }),
+        beat("끝", "ending", { action: "마침" }),
+      ],
+    },
+  });
+  const outcomes = new Set();
+  for (let i = 0; i < 30; i++) {
+    const a = direct(p, 0, [], "탐험", undefined, String(i));
+    const b = direct(p, 0, [row36("탐험")], "", undefined, String(i));
+    assert.deepEqual(a.story, b.story);
+    outcomes.add(a.story.events.length);
+  }
+  assert.equal(outcomes.size, 2);
+  for (const bad of [
+    beat("미등록", "route", { actor: "없는 인물" }),
+    beat("누락", "complete"),
+    beat("의존", "event", { requires: ["없음"] }),
+    beat("오류", "event", { chance: 101 }),
+  ])
+    assert.equal(
+      plot.safeParse({
+        ...saga,
+        world: { ...saga.world, beats: [bad, ...saga.world.beats] },
+      }).success,
+      false,
+    );
+});

@@ -81,8 +81,15 @@ async function handleGET(req: Request) {
       const [frozen] = await tx.execute(
         sql`select prompt::jsonb->'plot' as plan from chat_secrets where chat_id=${r.id}`,
       );
-      const scene = direct(frozen.plan as Plot, r.opening.start, rows, "");
-      progress = { ended: scene.ended, world: scene.world };
+      const scene = direct(
+        frozen.plan as Plot,
+        r.opening.start,
+        rows,
+        "",
+        undefined,
+        r.id,
+      );
+      progress = { ended: scene.ended, world: scene.world, story: scene.story };
     }
     const pricing = quote(
       rows,
@@ -207,7 +214,14 @@ async function handlePOST(req: Request) {
         ...plot.scenes.flatMap((s) => [s.passage ?? "", s.fallback ?? ""]),
       ];
       frozenPlot = plot;
-      scenePlan = direct(plot, r.opening.start, rows, text, previousAction);
+      scenePlan = direct(
+        plot,
+        r.opening.start,
+        rows,
+        text,
+        previousAction,
+        r.id,
+      );
       if (scenePlan.ended)
         return Response.json({ error: "ended" }, { status: 409 });
       secret.prompt = JSON.stringify({ ...base, examples: [] });
@@ -370,16 +384,18 @@ async function handlePOST(req: Request) {
     relationSlot = undefined;
     usage.judgment = decision.log;
     const actionId = regenerate ? job.previousAction : decision.actionId;
-    if (actionId && job.frozenPlot && r.opening) {
-      if (!regenerate)
-        scenePlan = direct(
-          job.frozenPlot,
-          r.opening.start,
-          rows,
-          text,
-          actionId,
-        );
-      if (scenePlan.action) usage.actionId = actionId;
+    if (job.frozenPlot && r.opening && (scenePlan?.story || actionId)) {
+      scenePlan = direct(
+        job.frozenPlot,
+        r.opening.start,
+        rows,
+        text,
+        actionId,
+        r.id,
+        decision.relationship,
+      );
+      if (actionId && scenePlan.action) usage.actionId = actionId;
+      if (scenePlan.story?.free && job.secret) job.secret.events = [];
     }
     const references = scenePlan
       ? selectSamples(
@@ -622,7 +638,7 @@ async function handlePOST(req: Request) {
             usage.repaired = true;
           }
           if (r.story) ({ answer, choices } = splitStory(answer));
-          if (scenePlan?.current.ending) choices = [];
+          if (scenePlan?.finalTurn) choices = [];
 
           saved = await finish("complete", answer);
           if (!saved) throw Error();

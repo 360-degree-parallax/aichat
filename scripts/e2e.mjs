@@ -211,6 +211,39 @@ try {
         bible: "간결하게",
         world: {
           places: ["역"],
+          actors: [{ id: "윤슬", place: "역" }],
+          beats: [
+            {
+              id: "q",
+              kind: "quest",
+              title: "기차 여행",
+              cue: "여행을 시작한다",
+              action: "입장",
+            },
+            {
+              id: "r",
+              kind: "route",
+              actor: "윤슬",
+              title: "동행",
+              cue: "나란히 걷는다",
+              requires: ["q"],
+            },
+            {
+              id: "done",
+              kind: "complete",
+              quest: "q",
+              title: "도착",
+              cue: "승강장에 내린다",
+              scene: "b",
+            },
+            {
+              id: "end",
+              kind: "ending",
+              title: "둘의 여행",
+              cue: "여행을 마친다",
+              requires: ["r", "done"],
+            },
+          ],
           start: "역",
           variables: [
             { id: "표", initial: 1, min: 0 },
@@ -236,7 +269,7 @@ try {
             speaker: "윤슬",
             goal: "탑승",
             passage: "서울역의 밤",
-            next: [{ after: 3, to: "b" }],
+            next: [{ after: 3, to: "b", requiresBeat: "r" }],
           },
           {
             id: "b",
@@ -244,7 +277,7 @@ try {
             speaker: "윤슬",
             goal: "도착",
             passage: "서울역의 새벽",
-            ending: true,
+            ending: false,
           },
         ],
       },
@@ -297,6 +330,9 @@ try {
     if (original) {
       assert.equal(history.progress.ended, true);
       assert.equal(history.progress.world.minute, 487);
+      assert.equal(history.progress.story.ending, "둘의 여행");
+      assert.equal(history.progress.story.quests[0].status, "complete");
+      assert.equal(history.progress.story.routes[0].actor, "윤슬");
       assert.deepEqual(
         history.progress.world.variables.map((v) => v.value),
         [0],

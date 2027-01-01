@@ -1,3 +1,4 @@
+import { narrative } from "./narrative";
 import { world, validWorld, createWorld } from "./world";
 import { sample } from "./references";
 import { z } from "zod";
@@ -21,6 +22,7 @@ export const modes = {
 const link = z.strictObject({
   to: key,
   requiresAction: key.optional(),
+  requiresBeat: key.optional(),
   after: z.int().min(1).max(200).default(1),
   keywords: keys,
   affinity: z.int().min(0).max(100).default(0),
@@ -72,6 +74,7 @@ export const plot = z
   })
   .refine((p) => {
     const ids = new Set(p.scenes.map((s) => s.id));
+    const dynamic = p.world?.beats?.some((b) => b.kind === "ending");
     const reachable = new Set(p.starts);
     const finish = new Set(p.scenes.filter((s) => s.ending).map((s) => s.id));
     for (let i = 0; i < p.scenes.length; i++)
@@ -87,11 +90,15 @@ export const plot = z
       p.scenes.every(
         (s) =>
           reachable.has(s.id) &&
-          finish.has(s.id) &&
-          s.ending === (s.next.length === 0) &&
+          (dynamic || finish.has(s.id)) &&
+          (s.ending ? s.next.length === 0 : dynamic || s.next.length > 0) &&
           s.next.every(
             (e) =>
               ids.has(e.to) &&
+              (!e.requiresBeat ||
+                p.world?.beats?.some(
+                  (b) => b.id === e.requiresBeat && b.kind !== "ending",
+                )) &&
               (!e.requiresAction ||
                 p.world?.rules.some(
                   (r) =>
@@ -114,6 +121,8 @@ export function direct(
   rows: History[],
   text: string,
   actionId?: number,
+  seed = "preview",
+  relation: History["relation"] = rows.at(-1)?.relation ?? null,
 ) {
   const scenes = new Map(p.scenes.map((s) => [s.id, s]));
   let current = scenes.get(p.starts[start])!,
@@ -124,6 +133,13 @@ export function direct(
     shared = new Set<string>();
   const bonds = new Map<string, (typeof current.bonds)[number]>();
   const state = p.world ? createWorld(p.world) : undefined;
+  const arc =
+    state &&
+    (p.world.beats ||
+      p.world.free !== undefined ||
+      p.world.rules.some((r) => r.pace))
+      ? narrative(p.world.beats ?? [], state, seed)
+      : undefined;
   const enter = () => {
     state?.apply(current.id);
     for (const bond of current.bonds) bonds.set(bond.who, bond);
@@ -140,7 +156,9 @@ export function direct(
   for (const row of rows) {
     const result = state?.act(current.id, row.question, row.action_id);
     if (result?.status === "blocked") continue;
-    if (current.ending) {
+    arc?.step(current.id, result?.command, row.relation);
+    if (state?.paused()) continue;
+    if (current.ending || arc?.finished()) {
       ended = true;
       break;
     }
@@ -148,6 +166,7 @@ export function direct(
     const next = current.next.find(
       (e) =>
         turn >= e.after &&
+        (!e.requiresBeat || arc?.has(e.requiresBeat)) &&
         (!e.requiresAction || result?.command === e.requiresAction) &&
         (row.relation?.affinity ?? 0) >= e.affinity &&
         (row.relation?.trust ?? 0) >= e.trust &&
@@ -165,10 +184,27 @@ export function direct(
     state && !ended && text ? state.candidates(current.id, text) : [];
   const action =
     text && !ended ? state?.act(current.id, text, actionId) : undefined;
+  const cues =
+    text && !ended && action?.status !== "blocked"
+      ? arc?.step(current.id, action?.command, relation)
+      : undefined;
+  const progress = arc?.view();
+  const finalTurn =
+    !state?.paused() &&
+    action?.status !== "blocked" &&
+    (current.ending || !!progress?.ending);
   const visible = state?.view();
   const facts = new Set([...shared, ...(known.get(current.speaker) ?? [])]);
   const prompt = JSON.stringify({
     세계상태: visible,
+    자유진행: progress?.free
+      ? "유저가 고른 행동만 반영한다. 사건·인물 개입, 시간 점프, 장면 전환, 결말을 강제하지 않는다."
+      : undefined,
+    이번턴연출: cues,
+    진행중: progress?.quests.filter((q) => q.status === "active").slice(-6),
+    개인루트: progress?.routes.slice(-5),
+    최근사건: progress?.events.slice(-4),
+    확정엔딩: progress?.ending,
     행동판정:
       action?.status === "blocked"
         ? "실행 불가. 성공이나 부수 효과, 숨은 이유를 지어내지 않는다."
@@ -185,16 +221,18 @@ export function direct(
 
     화자: current.speaker,
     화자관계: bonds.get(current.speaker),
-    목표: current.goal,
+    목표: progress?.free || progress?.ending ? undefined : current.goal,
     미회수복선: [...clues].slice(-10),
     회수: current.resolve,
     화자기억: [...facts].slice(-12),
-    결말: current.ending && action?.status !== "blocked",
+    결말: finalTurn,
   });
   const hidden = [...known.values()]
     .flatMap((v) => [...v])
     .filter((x) => !shared.has(x));
   return {
+    story: progress,
+    finalTurn,
     actions,
     action,
     world: visible,

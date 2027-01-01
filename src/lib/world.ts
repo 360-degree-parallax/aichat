@@ -24,6 +24,7 @@ const change = z.union([
 const rule = z.strictObject({
   scene: name.optional(),
   command: name.optional(),
+  pace: z.enum(["free", "story"]).optional(),
   intent: name.optional(),
   present: z.array(name).max(8).optional(),
   at: name.optional(),
@@ -35,9 +36,36 @@ const rule = z.strictObject({
   moves: z.array(move).max(16).default([]),
   changes: z.array(change).max(16).default([]),
 });
+const beat = z.strictObject({
+  id: name,
+  kind: z.enum(["event", "quest", "complete", "fail", "route", "ending"]),
+  title: name,
+  cue: z
+    .string()
+    .trim()
+    .min(1)
+    .max(400)
+    .refine((x) => !x.includes("\0")),
+  scene: name.optional(),
+  at: name.optional(),
+  action: name.optional(),
+  actor: name.optional(),
+  quest: name.optional(),
+  group: name.optional(),
+  requires: z.array(name).max(12).default([]),
+  day: z.int().min(1).max(100000).default(1),
+  minute: z.int().min(0).max(1439).default(0),
+  affinity: z.int().min(0).max(100).default(0),
+  trust: z.int().min(0).max(100).default(0),
+  chance: z.int().min(1).max(100).default(100),
+  when: rule.shape.when,
+  changes: rule.shape.changes,
+});
 export const world = z.strictObject({
   day: z.int().min(1).max(100000).default(1),
   minute: z.int().min(0).max(1439).default(480),
+  free: z.boolean().optional(),
+  beats: z.array(beat).max(120).optional(),
   places: z.array(name).min(1).max(100),
   start: name,
   actors: z
@@ -68,6 +96,41 @@ export function validWorld(w: World, scenes: Set<string>) {
   const places = new Set(w.places);
   const actors = new Set(w.actors.map((a) => a.id));
   const vars = new Map(w.variables.map((v) => [v.id, v]));
+  const beats = w.beats ?? [];
+  const seen = new Map<string, (typeof beats)[number]>();
+  for (const b of beats) {
+    if (
+      seen.has(b.id) ||
+      b.requires.some(
+        (id) => !seen.has(id) || seen.get(id).kind === "ending",
+      ) ||
+      !!b.quest !== (b.kind === "complete" || b.kind === "fail") ||
+      (b.quest && seen.get(b.quest)?.kind !== "quest") ||
+      (b.kind === "route" && !b.actor) ||
+      (b.actor && !w.actors.some((a) => a.id === b.actor && !a.hidden)) ||
+      (b.scene && !scenes.has(b.scene)) ||
+      (b.at && !places.has(b.at)) ||
+      (b.action &&
+        !w.rules.some(
+          (r) =>
+            r.command === b.action &&
+            (!b.scene || !r.scene || r.scene === b.scene),
+        )) ||
+      b.when.some(
+        (c) => !vars.has(c.id) || !valid(vars.get(c.id)!, c.equals),
+      ) ||
+      new Set(b.changes.map((c) => c.id)).size !== b.changes.length ||
+      b.changes.some(
+        (c) =>
+          !vars.has(c.id) ||
+          ("add" in c
+            ? typeof vars.get(c.id)!.initial !== "number"
+            : !valid(vars.get(c.id)!, c.set)),
+      )
+    )
+      return false;
+    seen.set(b.id, b);
+  }
   const mobile = (id: string) => id === "player" || actors.has(id);
   return (
     places.size === w.places.length &&
@@ -88,7 +151,7 @@ export function validWorld(w: World, scenes: Set<string>) {
     w.rules.every(
       (r) =>
         (r.command !== undefined || r.scene !== undefined) &&
-        (!r.intent || !!r.command) &&
+        (!(r.intent || r.pace) || !!r.command) &&
         (!r.present || r.present.every((id) => actors.has(id))) &&
         (!r.scene || scenes.has(r.scene)) &&
         (!r.at || places.has(r.at)) &&
@@ -111,6 +174,7 @@ export function validWorld(w: World, scenes: Set<string>) {
 
 // One fresh projection per selected branch. Never mutate the frozen work.
 export function createWorld(w: World) {
+  let free = w.free ?? false;
   let clock = (w.day - 1) * 1440 + w.minute;
   const locations = new Map(w.actors.map((a) => [a.id, a.place]));
   locations.set("player", w.start);
@@ -170,7 +234,17 @@ export function createWorld(w: World) {
         : undefined;
     clock += r.minutes;
     for (const m of r.moves) locations.set(m.who, m.to);
-    for (const c of r.changes) {
+    if (r.pace) free = r.pace === "free";
+    update(r.changes);
+    return {
+      status: "applied" as const,
+      command: r.command,
+      intent: r.intent,
+      minutes: r.minutes,
+    };
+  }
+  function update(changes: World["rules"][number]["changes"]) {
+    for (const c of changes) {
       const v = defs.get(c.id)!;
       values.set(
         c.id,
@@ -182,12 +256,13 @@ export function createWorld(w: World) {
             ),
       );
     }
-    return {
-      status: "applied" as const,
-      command: r.command,
-      intent: r.intent,
-      minutes: r.minutes,
-    };
+  }
+  function matches(b: NonNullable<World["beats"]>[number]) {
+    return (
+      clock >= (b.day - 1) * 1440 + b.minute &&
+      (!b.at || locations.get("player") === b.at) &&
+      b.when.every((c) => values.get(c.id) === c.equals)
+    );
   }
   function view(privateView = false) {
     const place = locations.get("player")!;
@@ -208,5 +283,5 @@ export function createWorld(w: World) {
       variables,
     };
   }
-  return { apply, act, candidates, view };
+  return { apply, act, candidates, view, matches, update, paused: () => free };
 }
