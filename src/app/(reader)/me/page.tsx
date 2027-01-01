@@ -157,6 +157,8 @@ export default function Me() {
         {link("작가 통계", "/creator")}
         {guest && open("크레딧 내역", "credit")}
         {open("차단한 사람", "blocks", account.blocks.length || undefined)}
+        {link("충전과 환불", "/credits")}
+        {link("이용 안내와 신고 결과", "/safety")}
         {link("로그인 계정", "/login", guest ? "게스트" : undefined)}
         {open("탈퇴하기", "leave")}
       </div>
@@ -175,8 +177,7 @@ export default function Me() {
             <>
               <p>
                 지금 쓸 수 있는 크레딧은{" "}
-                <b>{w.available.toLocaleString()}크레딧</b>이에요. 충전은 아직
-                열리지 않았어요.
+                <b>{w.available.toLocaleString()}크레딧</b>이에요.
               </p>
               <ul>
                 {w.ledger.map((l, i) => (

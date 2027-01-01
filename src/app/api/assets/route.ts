@@ -1,3 +1,5 @@
+import { protectedRoute } from "../../../lib/security";
+import { gatePolicy } from "../../../lib/safety";
 import sharp from "sharp";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -19,9 +21,12 @@ const upload = labels.extend({
   kind: z.enum(["portrait", "expression", "background", "cover", "media"]),
 });
 const identity = z.strictObject({ id: z.uuid().toLowerCase() });
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const id = new URL(req.url).searchParams.get("id");
   if (id === null)
     return Response.json({
@@ -84,9 +89,12 @@ async function convert(req: Request) {
     transparent: meta.hasAlpha && !(await sharp(data).stats()).isOpaque,
   };
 }
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const input = upload.safeParse(
     Object.fromEntries(new URL(req.url).searchParams),
   );
@@ -100,9 +108,12 @@ export async function POST(req: Request) {
  values(${user},${kind},${name},${alt},${info.width},${info.height},${transparent},decode(${data.toString("base64")},'base64')) returning ${fields}`);
   return Response.json(item, { status: 201 });
 }
-export async function PATCH(req: Request) {
+async function handlePATCH(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const input = identity
     .extend(labels.shape)
     .safeParse(await req.json().catch(() => null));
@@ -113,9 +124,12 @@ export async function PATCH(req: Request) {
   );
   return item ? Response.json(item) : status(404);
 }
-export async function DELETE(req: Request) {
+async function handleDELETE(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const input = identity.safeParse(await req.json().catch(() => null));
   if (!input.success) return status(400);
   const { id } = input.data;
@@ -137,3 +151,8 @@ export async function DELETE(req: Request) {
     return status(removed ? 204 : 404);
   });
 }
+
+export const GET = protectedRoute(handleGET);
+export const POST = protectedRoute(handlePOST);
+export const PATCH = protectedRoute(handlePATCH);
+export const DELETE = protectedRoute(handleDELETE);

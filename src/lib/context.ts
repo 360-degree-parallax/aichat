@@ -26,7 +26,7 @@ async function count(
   signal: AbortSignal,
   model = process.env.ANTHROPIC_MODEL,
 ) {
-  if (live()) {
+  if (live() && !model?.startsWith("gemini-")) {
     try {
       const response = await fetch(
         "https://api.anthropic.com/v1/messages/count_tokens",
@@ -111,9 +111,13 @@ export async function context(
   privateData?: string | PrivateContext,
   model = process.env.ANTHROPIC_MODEL,
   state: { values: Values; dice: number | null } = { values: {}, dice: null },
+  extra = "",
 ) {
   const budget = limit(process.env.CHAT_INPUT_TOKENS, 40000, 100000);
-  const caching = live() && process.env.CLAUDE_CACHE !== "off";
+  const caching =
+    live() &&
+    !model?.startsWith("gemini-") &&
+    process.env.CLAUDE_CACHE !== "off";
   const blocks = cover(rows);
   const story = blocks.map((b) => b.value.summary).slice(-12);
   const recent = rows
@@ -156,6 +160,7 @@ export async function context(
       ? { prologue: room.opening.prologue, scene: room.opening.scenario.scene }
       : undefined;
   const fixed =
+    (extra ? extra + "\n" : "") +
     instruction +
     (room.story ? (settings ? " " + script(settings) : direction) : "") +
     (secret
@@ -229,7 +234,9 @@ export async function context(
   const system = body.system.map((b, i) => ({
     role: "system" as const,
     content: b.text,
-    providerOptions: caching && i < 2 ? cache : undefined,
+    // Reuse the summary prefix even when the recent history window slides.
+    // Fixed instructions, profile, optional summaries, final complete pair (max 4).
+    providerOptions: caching && i < 3 ? cache : undefined,
   }));
   const prompt = body.messages.map((m, i) => ({
     ...m,
@@ -262,6 +269,7 @@ export async function context(
       checks,
       budget,
       caching,
+      cacheBreakpoints: caching ? system.length + Number(recent.length > 0) : 0,
       retrieval: retrieval.mode,
       recentTurns: recent.length,
       storyBlocks: story.length,

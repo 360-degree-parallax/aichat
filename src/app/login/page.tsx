@@ -138,6 +138,16 @@ export default function Login() {
           {note.text}
         </p>
       )}
+      <p className="text-[13px] text-[#71717A]">
+        만 19세부터 쓸 수 있어요 ·{" "}
+        <Link className="underline" href="/terms">
+          이용약관
+        </Link>{" "}
+        ·{" "}
+        <Link className="underline" href="/privacy">
+          개인정보 처리방침
+        </Link>
+      </p>
     </main>
   );
 }

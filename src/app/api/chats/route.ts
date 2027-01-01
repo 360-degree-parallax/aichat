@@ -1,3 +1,5 @@
+import { protectedRoute } from "../../../lib/security";
+import { gatePolicy } from "../../../lib/safety";
 import { personaText } from "../../../lib/persona";
 import { database, owner } from "../../../lib/history";
 import { defaultInterval } from "../../../lib/cadence";
@@ -35,9 +37,12 @@ const edit = z
   })
   .strict();
 const status = (code: number) => new Response(null, { status: code });
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const chats = await database().execute<Pick<Room, "opening">>(
     sql`select id,summary_every,opening,story,title,head,is_default from chats where owner_id=${user} order by created_at desc`,
   );
@@ -45,9 +50,12 @@ export async function GET(req: Request) {
     chats: chats.map((c) => ({ ...c, opening: shown(c.opening) })),
   });
 }
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const data = create.safeParse(await req.json().catch(() => null));
   if (!data.success) return status(400);
   const { story, title, character, characterId, personaId, pinned } = data.data;
@@ -77,7 +85,10 @@ export async function POST(req: Request) {
 }
 async function modify(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const data = edit.safeParse(await req.json().catch(() => null));
   if (!data.success) return status(400);
   const { chatId, head, pinned } = data.data;
@@ -120,4 +131,8 @@ async function modify(req: Request) {
     return status(204);
   });
 }
-export { modify as PATCH, modify as DELETE };
+
+export const GET = protectedRoute(handleGET);
+export const POST = protectedRoute(handlePOST);
+export const PATCH = protectedRoute(modify);
+export const DELETE = protectedRoute(modify);

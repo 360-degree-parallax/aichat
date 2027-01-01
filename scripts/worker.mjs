@@ -22,6 +22,8 @@ if (process.env.CHAT_MODE === "claude" && !process.env.ANTHROPIC_API_KEY)
   throw Error("Missing Claude key");
 const { runJob } = await import("../src/lib/hierarchy.ts");
 const { database } = await import("../src/lib/history.ts");
+const { sql } = await import("drizzle-orm");
+let lastPulse = 0;
 const once = process.argv.includes("--once");
 let stop = false,
   delay = 0;
@@ -31,6 +33,12 @@ for (const sig of ["SIGTERM", "SIGINT"])
   });
 do {
   try {
+    if (!once && Date.now() - lastPulse > 15000) {
+      await database().execute(
+        sql`insert into worker_pulse(mode,seen) values(${process.env.CHAT_MODE === "claude" ? "claude" : "mock"},now()) on conflict(mode) do update set seen=excluded.seen`,
+      );
+      lastPulse = Date.now();
+    }
     const state = await runJob();
     if (once && state === "failed") process.exitCode = 1;
     if (once || state !== "idle") console.log("memory", state);

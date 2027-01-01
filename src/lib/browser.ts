@@ -17,6 +17,10 @@ export class Failure extends Error {
     super("HTTP " + status);
   }
 }
+export function confirmPolicy() {
+  const next = location.pathname + location.search;
+  location.replace("/safety?next=" + encodeURIComponent(next));
+}
 export async function request(
   path: string,
   method = "GET",
@@ -39,6 +43,8 @@ export async function request(
   }).catch((e) => {
     throw signal?.aborted ? e : new Failure(0);
   });
+  // New terms need a confirmation first. Leaving the service does not.
+  if (response.status === 428 && location.pathname !== "/me") confirmPolicy();
   if (!response.ok)
     throw new Failure(
       response.status,
@@ -100,6 +106,7 @@ const reasons: Record<string, string> = {
   opus_wait: "Opus는 가입하고 하루 뒤부터 쓸 수 있어요.",
   trial_limit: "게스트 체험 3회를 모두 썼어요. 로그인하면 이어서 할 수 있어요.",
   daily_rate: "오늘 쓸 수 있는 횟수를 모두 썼어요.",
+  suspended: "이용이 제한된 계정이에요. 마이의 이용 안내에서 확인해 주세요.",
   paused: "AI 대화를 잠시 멈췄어요. 나중에 다시 시도해 주세요.",
 };
 export function explain(e: unknown) {
@@ -113,6 +120,7 @@ export function explain(e: unknown) {
       409: "다른 곳에서 먼저 바뀌었어요. 새로고침해 주세요.",
       413: "내용이 너무 커요. 15MB 이하 이미지나 짧은 글로 줄여 주세요.",
       415: "PNG, JPG, WebP 이미지만 올릴 수 있어요.",
+      428: "이용 확인을 먼저 해 주세요.",
       429: "요청이 많아요. 잠시 뒤에 다시 시도해 주세요.",
     }[e.status] ?? "문제가 생겼어요. 다시 시도해 주세요."
   );

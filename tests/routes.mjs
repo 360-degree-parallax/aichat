@@ -2,8 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 const routes = {
   account: "GET PATCH DELETE",
+  safety: "GET POST",
   admin: "GET PATCH",
   "admin/operations": "GET PATCH",
+  "admin/settings": "GET POST",
+  featured: "GET",
   assets: "GET POST PATCH DELETE",
   "assets/cutout": "POST",
   characters: "GET POST PATCH DELETE",
@@ -16,6 +19,7 @@ const routes = {
   relationships: "GET PATCH",
   social: "GET POST DELETE",
   wallet: "GET",
+  payments: "GET POST",
   works: "GET POST PATCH DELETE",
   "works/play": "POST",
   "works/import": "POST",

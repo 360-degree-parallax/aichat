@@ -172,6 +172,15 @@ function Banner({ works, genres }: { works: Work[]; genres: string[] }) {
 }
 export function Home() {
   const top = useLoad<List>("works?scope=public&sort=trending");
+  const featured = useLoad<{ works: { id: string; slot: string }[] }>(
+    "featured",
+  );
+  const ids = featured.data?.works
+    .filter((w) => w.slot === "banner")
+    .map((w) => w.id);
+  const picked = useLoad<List>(
+    ids?.length ? "works?scope=public&ids=" + ids.join(",") : null,
+  );
   const played = useLoad<List>("works?scope=public&sort=played");
   const only = useLoad<List>("works?scope=public&sort=new&exclusive=1");
   const loved = useLoad<List>("works?scope=public&sort=popular");
@@ -180,7 +189,10 @@ export function Home() {
   const waiting = byWork(library?.sessions ?? []).filter(
     (s) => s.last?.portrait,
   );
-  if (!top.data) return <State error={top.error} retry={top.reload} />;
+  const ready =
+    featured.error || picked.error || (ids && (!ids.length || picked.data));
+  if (!top.data || !ready)
+    return <State error={top.error} retry={top.reload} />;
   const works = top.data.works;
   if (!works.length)
     return (
@@ -196,10 +208,18 @@ export function Home() {
         </Link>
       </State>
     );
+  // Works chosen by the operators come first, in their order.
+  const chosen = (ids ?? []).flatMap(
+    (id) => picked.data?.works.find((w) => w.id === id) ?? [],
+  );
+  const banner = [
+    ...chosen,
+    ...works.filter((w) => !chosen.some((c) => c.id === w.id)),
+  ].slice(0, 8);
   return (
     <div className="flex flex-col gap-8 pb-10 lg:gap-9">
       <Banner
-        works={works.slice(0, 8)}
+        works={banner}
         genres={topics.data?.genres.map((g) => g.name) ?? []}
       />
       {!!played.data?.works.length && (

@@ -1,3 +1,5 @@
+import { protectedRoute } from "../../../lib/security";
+import { gatePolicy } from "../../../lib/safety";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
 import { owner, database } from "../../../lib/history";
@@ -27,9 +29,12 @@ const preview = z
     state: relation.optional(),
   })
   .refine((v) => !!v.characterId !== !!v.workId);
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return new Response(null, { status: 401 });
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const parsed = preview.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return new Response(null, { status: 400 });
   const { characterId, workId, text, history, state } = parsed.data;
@@ -68,3 +73,5 @@ export async function POST(req: Request) {
         : null,
   });
 }
+
+export const POST = protectedRoute(handlePOST);

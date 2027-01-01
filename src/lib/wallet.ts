@@ -48,15 +48,38 @@ export async function settle(
  where owner_id=${user} and request_id=${id} and status='pending' returning credits`);
   if (!reservation) return false;
   const amount = reservation.credits;
+  let paid = 0;
   if (amount) {
     const charge = state === "complete" ? amount : 0;
     const [row] = await tx.execute<{ balance: number }>(
       sql`update wallets set held=held-${amount},balance=balance-${charge} where owner_id=${user} returning balance`,
     );
-    if (charge)
+    if (charge) {
+      // Paid lots are consumed first. A pending cancellation has its own hold.
+      let due = charge;
+      const lots = await tx.execute<{
+        id: string;
+        remaining: number;
+        mode: string;
+      }>(
+        sql`select id,remaining,mode from payment_orders where owner_id=${user} and state='paid' and remaining>0 order by approved_at,id for update`,
+      );
+      for (const lot of lots) {
+        const used = Math.min(due, lot.remaining);
+        await tx.execute(
+          sql`update payment_orders set remaining=remaining-${used} where id=${lot.id}`,
+        );
+        if (lot.mode === "live") paid += used;
+        due -= used;
+        if (!due) break;
+      }
       await tx.execute(sql`insert into ledger(owner_id,request_id,external_key,kind,delta,balance_after)
  values(${user},${id},${"charge:" + id},'charge',${-charge},${row.balance})`);
+    }
   }
+  if (state === "complete")
+    await tx.execute(sql`update ai_spend set charged=${amount},paid_krw=${paid}
+ where owner_id=${user} and request_id=${id} and stage='chat'`);
   return true;
 }
 
@@ -72,7 +95,7 @@ export async function recordCost(
 ) {
   const { tokens, rates, cost } = estimate(model, raw);
   await tx.execute(
-    sql`update ai_spend set actual=${cost},finished_at=clock_timestamp(),success=${success} where owner_id=${user} and request_id=${id} and stage=${stage} and finished_at is null`,
+    sql`update ai_spend set actual=${cost},token_counts=${tokens ? JSON.stringify(tokens) : null}::jsonb,finished_at=clock_timestamp(),success=${success} where owner_id=${user} and request_id=${id} and stage=${stage} and finished_at is null`,
   );
   await tx.execute(sql`insert into model_attempts(owner_id,request_id,stage,model,tokens,rates,cost_nusd,work_id)
  values(${user},${id},${stage},${model},${tokens ? JSON.stringify(tokens) : null}::jsonb,${rates ? JSON.stringify(rates) : null}::jsonb,${cost},

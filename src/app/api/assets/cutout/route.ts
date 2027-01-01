@@ -1,3 +1,5 @@
+import { protectedRoute } from "../../../../lib/security";
+import { gatePolicy } from "../../../../lib/safety";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { cutout } from "../../../../lib/cutout";
@@ -5,9 +7,12 @@ import { database, owner } from "../../../../lib/history";
 import { status } from "../../../../lib/studio";
 export const runtime = "nodejs";
 // The original stays: a new transparent image is added next to it.
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const input = z
     .strictObject({ id: z.uuid().toLowerCase() })
     .safeParse(await req.json().catch(() => null));
@@ -26,3 +31,5 @@ export async function POST(req: Request) {
  returning id,kind,name,alt,width,height,transparent,octet_length(content) as bytes`);
   return item ? Response.json(item, { status: 201 }) : status(404);
 }
+
+export const POST = protectedRoute(handlePOST);

@@ -7,9 +7,9 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { auth, call } from "../lib/browser";
+import { auth, call, confirmPolicy } from "../lib/browser";
 
-// Readers start as guests, so the catalog opens without signing in.
+// Readers start as guests once they have confirmed their age and the terms.
 export function Session({ children }: { children: ReactNode }) {
   const [state, set] = useState<"loading" | "ready" | "failed">("loading");
   const [attempt, setAttempt] = useState(0);
@@ -18,8 +18,9 @@ export function Session({ children }: { children: ReactNode }) {
     (async () => {
       const { data } = await auth().getSession();
       if (!data.session) {
-        const { error } = await auth().signInAnonymously();
-        if (error) throw error;
+        // The guest account is made there, after the age and terms check.
+        confirmPolicy();
+        return;
       }
       if (on) set("ready");
     })().catch(() => on && set("failed"));

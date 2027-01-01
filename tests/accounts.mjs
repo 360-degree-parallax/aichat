@@ -1,9 +1,10 @@
+import { accept } from "./helpers/consent.mjs";
 import test from "node:test";
 import { upload } from "./fixtures/image.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
-async function login() {
+async function login(accepted = true) {
   const config = JSON.parse(
     execFileSync("supabase", ["status", "-o", "json"], {
       encoding: "utf8",
@@ -14,6 +15,7 @@ async function login() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data, error } = await client.auth.signInAnonymously();
+  if (accepted && data.session) await accept(data.session.access_token);
   assert.ifError(error);
   return data.session.access_token;
 }
@@ -48,6 +50,23 @@ test("private personas, inbox, blocking, report decisions and deletion", async (
     assert.equal(res.status, code, path + " " + res.status);
     if (res.ok && code !== 204) return res.json();
   }
+  const fresh = await login(false);
+  await api(fresh, "chat", "GET", undefined, 428);
+  await api(fresh, "works", "POST", { title: "draft" }, 428);
+  const { version } = await api(fresh, "safety");
+  const consent = { terms: true, privacy: true, birth: "1990-01-01", version };
+  await api(fresh, "safety", "POST", { ...consent, version: "stale" }, 400);
+  await api(fresh, "safety", "POST", { ...consent, terms: false }, 400);
+  await api(
+    fresh,
+    "safety",
+    "POST",
+    { ...consent, birth: new Date().toISOString().slice(0, 10) },
+    403,
+  );
+  assert.equal((await api(fresh, "safety")).accepted, false);
+  assert.equal((await api(fresh, "safety", "POST", consent)).accepted, true);
+  await api(fresh, "chat");
   const patch = (token, data, code = 204) =>
     api(token, "account", "PATCH", data, code);
   const author = (await api(a)).id,
@@ -107,6 +126,12 @@ test("private personas, inbox, blocking, report decisions and deletion", async (
   const notice = (await api(a)).notifications.find((n) => n.actor === reader);
   await patch(b, { kind: "read", id: notice.id }, 404);
   await patch(a, { kind: "read", id: notice.id });
+  await patch(b, { kind: "hideWork", id });
+  assert.deepEqual((await api(b, "works?scope=public&id=" + id)).works, []);
+  assert.ok(!(await api(b, "featured")).works.some((w) => w.id === id));
+  await api(b, "works/play", "POST", { id, version: 1 }, 404);
+  await patch(b, { kind: "showWork", id });
+  assert.equal((await api(b, "works?scope=public&id=" + id)).works.length, 1);
   await patch(a, { kind: "block", id: reader });
   await api(b, "social", "POST", follow, 404);
   await api(b, "works/play", "POST", { id, version: 1 }, 404);
@@ -143,6 +168,41 @@ test("private personas, inbox, blocking, report decisions and deletion", async (
       "social",
       "POST",
       { kind: "report", workId: id, reason: "새 사유" },
+      204,
+    );
+    const target = (await api(m, "admin")).reports.find(
+      (r) => r.work_id === id,
+    );
+    const sanction = {
+      id: target.id,
+      decision: "suspend",
+      days: 7,
+      reason: "test",
+    };
+    await api(b, "admin", "PATCH", sanction, 403);
+    await api(m, "admin", "PATCH", sanction, 204);
+    await api(m, "admin", "PATCH", sanction, 409);
+    await api(a, "chat", "GET", undefined, 403);
+    await api(a, "works", "POST", { title: "new" }, 403);
+    assert.equal((await api(a, "safety")).suspension.reason, "test");
+    assert.deepEqual((await api(b, "works?scope=public&id=" + id)).works, []);
+    const suspension = (await api(m, "admin")).suspensions.find(
+      (x) => x.target === author,
+    );
+    await api(
+      m,
+      "admin",
+      "PATCH",
+      { id: suspension.id, decision: "lift", reason: "reviewed" },
+      204,
+    );
+    assert.equal((await api(a, "safety")).suspension, null);
+    await api(a, "chat");
+    await api(
+      b,
+      "social",
+      "POST",
+      { kind: "report", workId: id, reason: "재검토" },
       204,
     );
     const report = (await api(m, "admin")).reports.find(

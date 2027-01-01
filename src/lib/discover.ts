@@ -5,6 +5,11 @@ import { status, field, openings, type Draft } from "./studio";
 const filters = z.strictObject({
   scope: z.literal("public"),
   id: z.uuid().optional(),
+  ids: z
+    .string()
+    .transform((s) => s.split(","))
+    .pipe(z.array(z.uuid()).max(12))
+    .optional(),
   author: z.uuid().optional(),
   q: field(100).optional(),
   genre: field(30).optional(),
@@ -28,8 +33,9 @@ const orders = {
 export async function discover(user: string, params: URLSearchParams) {
   const parsed = filters.safeParse(Object.fromEntries(params));
   if (!parsed.success) return status(400);
-  const { id, author, q, genre, tag, place, exclusive, sort, shelf, offset } =
-    parsed.data;
+  const d = parsed.data;
+  const { id, ids, author, q, genre, tag, place, exclusive, sort } = d;
+  const { shelf, offset } = d;
   const works = await database().execute(sql`with cards as (
  select w.id,(select nickname from profiles where id=w.owner_id) as nickname,w.owner_id as author,w.owner_id=${user} as mine,e.version,e.summary,e.created_at,e.content->>'title' as title,e.content->>'intro' as intro,
  e.content->>'cover' as cover,coalesce(e.content->'direction'->>'view','vn') as view,e.assets as images,e.places,
@@ -50,9 +56,17 @@ export async function discover(user: string, params: URLSearchParams) {
  count(*) filter(where t.created_at>=now()-interval '7 days')::int as playing
  from chats c join chat_turns t on t.chat_id=c.id and t.status='complete'
  where lower(c.opening->>'workId')=w.id::text and c.opening->>'preview'='false') p
- where not blocked(w.owner_id,${user})
+ where not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id)
  ) select * from cards where true
  ${id ? sql`and id=${id}` : sql``}
+ ${
+   ids
+     ? sql`and id in (${sql.join(
+         ids.map((i) => sql`${i}::uuid`),
+         sql`,`,
+       )})`
+     : sql``
+ }
  ${author ? sql`and author=${author}` : sql``}
  ${q ? sql`and strpos(lower(concat_ws(' ',title,intro,genre,tags::text,nickname)),lower(${q}::text))>0` : sql``}
  ${genre ? sql`and genre=${genre}` : sql``}
@@ -66,7 +80,7 @@ export async function discover(user: string, params: URLSearchParams) {
 // What a work's page shows before anyone plays. Settings for the AI stay out.
 export async function introduce(user: string, id: string) {
   const [row] = await database().execute<{ version: number; content: Draft }>(
-    sql`select e.version,e.content from works w join editions e on e.work_id=w.id and e.version=w.published where w.id=${id} and not blocked(w.owner_id,${user})`,
+    sql`select e.version,e.content from works w join editions e on e.work_id=w.id and e.version=w.published where w.id=${id} and not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id)`,
   );
   if (!row) return status(404);
   const { cast, media, cover } = row.content;
@@ -90,7 +104,7 @@ export async function introduce(user: string, id: string) {
 // Ways into the catalog, counted over what is published right now.
 export async function topics(user: string) {
   const live = sql`from works w join editions e on e.work_id=w.id and e.version=w.published`;
-  const open = sql`not blocked(w.owner_id,${user})`;
+  const open = sql`not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id)`;
   const db = database();
   const places = await db.execute(
     sql`select p->>'name' as name,min(p->>'asset') as asset,count(distinct w.id)::int as n ${live} cross join lateral jsonb_array_elements(e.places) p where ${open} group by 1 order by n desc,name limit 8`,

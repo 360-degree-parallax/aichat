@@ -1,3 +1,5 @@
+import { protectedRoute } from "../../../lib/security";
+import { gatePolicy } from "../../../lib/safety";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
 import { owner, database } from "../../../lib/history";
@@ -6,9 +8,12 @@ import type { Settings } from "../../../lib/context";
 import { coerce } from "../../../lib/stats";
 import { room, path, current, values, lock } from "../../../lib/rooms";
 const status = (n: number) => new Response(null, { status: n });
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const chatId = new URL(req.url).searchParams.get("chatId");
   if (!z.uuid().safeParse(chatId).success) return status(400);
   return database().transaction(async (tx) => {
@@ -67,9 +72,12 @@ async function setStats(user: string, data: z.infer<typeof probe>) {
     return Response.json({ head: r.head, stats: next });
   });
 }
-export async function PATCH(req: Request) {
+async function handlePATCH(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const body = await req.json().catch(() => null);
   const test = probe.safeParse(body);
   if (test.success) return setStats(user, test.data);
@@ -99,3 +107,6 @@ export async function PATCH(req: Request) {
     return Response.json({ head: r.head, relationship: next });
   });
 }
+
+export const GET = protectedRoute(handleGET);
+export const PATCH = protectedRoute(handlePATCH);

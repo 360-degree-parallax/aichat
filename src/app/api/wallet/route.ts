@@ -1,3 +1,4 @@
+import { protectedRoute } from "../../../lib/security";
 import { sql } from "drizzle-orm";
 import { identity, verified, database } from "../../../lib/history";
 import { z } from "zod";
@@ -5,8 +6,9 @@ import { models, quote, defaultModel } from "../../../lib/pricing";
 import { lock, room, path } from "../../../lib/rooms";
 import { wallet } from "../../../lib/wallet";
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const account = await identity(req);
+  if (account instanceof Response) return account;
   const user = account?.id;
   if (!user || !account) return new Response(null, { status: 401 });
   const params = new URL(req.url).searchParams;
@@ -45,3 +47,5 @@ export async function GET(req: Request) {
     );
   });
 }
+
+export const GET = protectedRoute(handleGET);

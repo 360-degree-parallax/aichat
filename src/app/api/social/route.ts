@@ -1,3 +1,5 @@
+import { protectedRoute } from "../../../lib/security";
+import { gatePolicy } from "../../../lib/safety";
 import { lockPair } from "../../../lib/rooms";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
@@ -28,9 +30,12 @@ const remove = z.union([
   z.strictObject({ kind: z.literal("feedback"), id: z.uuid() }),
 ]);
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const data = work
     .extend({ offset: z.coerce.number().int().min(0).max(100000).default(0) })
     .safeParse(Object.fromEntries(new URL(req.url).searchParams));
@@ -38,14 +43,17 @@ export async function GET(req: Request) {
   const { workId, offset } = data.data;
   const feedback = await database()
     .execute(sql`select f.id,f.reader as author,(select nickname from profiles where id=f.reader) as nickname,f.body,f.rating,f.created_at,f.reader=${user} as mine
- from feedback f join works w on w.id=f.work_id where not blocked(f.reader,${user}) and not blocked(w.owner_id,${user}) and w.published is not null and w.id=${workId}
+ from feedback f join works w on w.id=f.work_id where not blocked(f.reader,${user}) and not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id) and w.published is not null and w.id=${workId}
  order by f.created_at desc,f.id limit 30 offset ${offset}`);
   return Response.json({ feedback });
 }
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const input = create.safeParse(await req.json().catch(() => null));
   if (!input.success) return status(400);
   const d = input.data;
@@ -54,7 +62,7 @@ export async function POST(req: Request) {
       if (d.author.toLowerCase() === user) return status(400);
       await lockPair(tx, user, d.author);
       const [author] = await tx.execute(
-        sql`select id from works where owner_id=${d.author} and not blocked(owner_id,${user}) and published is not null limit 1 for share`,
+        sql`select id from works where owner_id=${d.author} and not blocked(owner_id,${user}) and not work_hidden(${user},id) and published is not null limit 1 for share`,
       );
       if (!author) return status(404);
       await tx.execute(
@@ -64,7 +72,7 @@ export async function POST(req: Request) {
     }
     const id = d.workId;
     const [item] = await tx.execute(
-      sql`select owner_id,published from works where not blocked(owner_id,${user}) and id=${id} and published is not null for share`,
+      sql`select owner_id,published from works where not blocked(owner_id,${user}) and not work_hidden(${user},id) and id=${id} and published is not null for share`,
     );
     if (!item) return status(404);
     if (item.owner_id === user && (d.kind === "like" || d.kind === "review"))
@@ -77,10 +85,20 @@ export async function POST(req: Request) {
         );
         return status(204);
       case "report": {
+        if (!d.feedbackId && item.owner_id === user) return status(403);
+        await lockPair(tx, user, user);
+        if (
+          (
+            await tx.execute(
+              sql`select 1 from reports where reader=${user} and created_at>now()-interval '24 hours' offset 19 limit 1`,
+            )
+          ).length
+        )
+          return status(429);
         let evidence = null;
         if (d.feedbackId) {
           const [post] = await tx.execute(
-            sql`select body from feedback where not blocked(reader,${user}) and work_id=${id} and id=${d.feedbackId}`,
+            sql`select body from feedback where reader<>${user} and not blocked(reader,${user}) and work_id=${id} and id=${d.feedbackId}`,
           );
           if (!post) return status(404);
           evidence = post.body;
@@ -100,9 +118,12 @@ export async function POST(req: Request) {
   });
 }
 
-export async function DELETE(req: Request) {
+async function handleDELETE(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const input = remove.safeParse(await req.json().catch(() => null));
   if (!input.success) return status(400);
   const d = input.data;
@@ -123,3 +144,7 @@ export async function DELETE(req: Request) {
     );
   return status(204);
 }
+
+export const GET = protectedRoute(handleGET);
+export const POST = protectedRoute(handlePOST);
+export const DELETE = protectedRoute(handleDELETE);

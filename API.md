@@ -1,6 +1,6 @@
 # LUCID 프론트엔드 연동 명세
 
-기준 마이그레이션은 [20260119000000_studio_settings.sql](supabase/migrations/20260119000000_studio_settings.sql)이다. 기존 로컬 DB에는 누락된 마이그레이션을 순서대로 적용한다. 예시 데이터와 모델 설정은 [README](README.md)에 있다.
+기준 마이그레이션은 [20260128000000_studio_settings.sql](supabase/migrations/20260128000000_studio_settings.sql)이다. 기존 로컬 DB에는 누락된 마이그레이션을 순서대로 적용한다. 예시 데이터와 모델 설정은 [README](README.md)에 있다.
 
 ## 공통 규약
 
@@ -149,9 +149,60 @@ available은 balance에서 held를 제외한 값이다. 비용 집계의 known_n
 
 ## 운영 제어
 
-- moderators에 등록된 계정만 GET /api/admin/operations와 PATCH /api/admin/operations를 사용한다. 요청 예시는 `{"paused":true}`이며 false로 재개한다. 이미 승인되어 실행 중인 호출은 취소하지 않는다. 조회·변경 권한은 각각 401과 403으로 미인증·권한 없음을 구분하고 변경 성공은 204다.
+- GET /api/admin/operations는 통계 권한이 필요하다. 통제만 가능한 계정은 paused만 조회한다. PATCH는 control 권한과 사유가 필요하다. 요청 예시는 `{"paused":true,"reason":"비용 점검"}`이며 false로 재개한다. 이미 승인되어 실행 중인 호출은 취소하지 않는다. 조회·변경 권한은 각각 401과 403으로 미인증·권한 없음을 구분하고 변경 성공은 204다.
 - GET은 paused, limits, spend(오늘·이번 달 예약 포함 추정 원가), models(24시간 모델·단계별 호출 수, 성공 수, 비용 미상 수, 사용량 기반 추정 원가, 미확정 예약액, 평균 처리 시간, 차감 크레딧과 캐시 토큰), events(24시간 제한·경보·중지·재개 건수 및 최근 시각), reservations(최근 24시간 요청의 예약·해제)를 제공한다. scenario는 모든 차감 크레딧이 1원씩 판매되었다고 가정해 부가세와 결제액 3%, 전체 AI 추정 원가를 뺀 모의 마진이다. 무료분도 포함하므로 실제 매출·정산에 쓰면 안 된다.
 - Claude 모드에서는 이메일 또는 전화 확인이 없는 계정과 익명 계정에 trial=true를 반환한다(GET /chat). 기본 모델은 Haiku이며 다른 모델 요청은 403이다. 계정당 총 3회, 네트워크당 최근 24시간 3회까지 체험 접수한다. 실패해도 접수 횟수에는 포함하며 차감은 성공한 응답만 한다. 가입 24시간 이내 Opus도 기본 403이다.
 - Claude 모드는 계정당 동시에 하나의 답변만 생성한다(409). 분당 계정·네트워크 한도, 최근 1분 내 3회 실패·중단, 체험 한도, 계정당 24시간 100회 제한은 429다. 비용 상한·단가 누락·중지로 생성할 수 없으면 503이다. 요약 예산만 부족하면 시도 횟수를 소진하지 않고 워커가 1분 뒤부터 다시 시도한다.
 
 관리자 GET /api/admin/operations의 memoryQueue는 전체 미완료 요약의 상태별 건수를 반환한다. ready는 조회 시점에 인계 가능한 후보, waiting은 다음 확인 대기, running은 임대 중, exhausted는 5회 소진 후 임대가 끝난 작업이다. 모의 작업도 포함한다.
+
+### 18차 운영 콘솔
+
+- GET /api/admin/settings는 로그인한 운영자의 roles와 env를 반환한다. section=prompts 또는 featured는 권한 확인 후 active, history, works를 반환한다. 작품 검색은 q로 제목·닉네임·ID를 조회한다.
+- POST /api/admin/settings?section=prompts 또는 featured의 본문은 `{base,published,reason,config}`다. base는 최신 저장 ID(없으면 0)이며 충돌은 409, 미공개 작품은 422다. published=false는 초안이다. prompts 설정은 chat, story, relationship, leaf, parent 문자열 객체다. featured 설정은 id, slot(banner 또는 pick), start와 end(UTC ISO 문자열 또는 null) 객체 배열이다.
+- GET /api/featured는 사용자 차단을 반영한 공개 카드만 반환한다. 작품 시작은 기존 POST /api/works/play를 사용한다.
+- GET /api/admin/operations는 from과 to를 YYYY-MM-DD로 함께 전달하면 양 끝 날짜를 포함한 한국 시간 최대 366일을 조회한다. 생략 시 최근 24시간이다. traffic, daily, works는 해당 기간 집계다. pulse, memoryQueue, spend, paused는 현재 상태다.
+
+### 19차 결제
+
+인증된 이메일 또는 전화번호가 있는 비익명 회원만 접근할 수 있다. GET /api/payments는 mode, packages, 본인 최근 주문 100건을 반환한다. POST /api/payments 본문은 아래 세 종류다.
+
+```json
+{"action":"create","requestId":"발급한 UUID","amount":5000}
+{"action":"confirm","orderId":"서버가 반환한 UUID","amount":5000,"paymentKey":"토스 결제 성공 키"}
+{"action":"refund","orderId":"서버가 반환한 UUID"}
+```
+
+- create는 5000·10000·30000·50000원 중 하나를 선택한다. 동일 requestId와 금액으로 재요청하면 기존 주문을 반환한다. orderId, orderName, amount를 결제창에 사용한다.
+- confirm은 PG 응답의 키·주문·통화·금액·상태를 대조한다. state=paid일 때만 충전 완료다. refund는 본인의 미사용 주문 전체를 취소하며 state=refunded에서 완료된다. 지갑 원장에 topup과 refund가 기록된다. 남은 유료 크레딧이나 미확정 거래가 있으면 계정 삭제는 409다.
+- 미로그인 401, 미인증 회원 403, 입력 오류 400, 다른 계정 주문 404, 금액·상태·잔액 충돌 409, 확정 승인 거절 422, 미확정 또는 처리 오류 502, 결제 비활성 503이다. 응답 유실 시 새 주문을 만들지 말고 같은 요청을 재전송한다.
+- GET /api/admin/operations의 cash는 실결제 기준 gross, refunds, net, vat, fee, ai, margin과 미마감 일수 pending을 반환한다. 날짜 생략 시 cash는 한국 시간 오늘이다. 선택한 기간의 일부라도 미마감이면 fee, ai, margin은 null이다.
+
+### 20차 결제창과 상태 알림
+
+- GET /api/payments의 clientKey는 모드와 일치하는 공개 키이며 customerKey는 로그인 계정 UUID다. orders의 review_at이 있으면 운영자 대조가 필요하다. POST에 `{"action":"abandon","orderId":"주문 UUID"}`를 보내면 본인의 미제출 주문만 failed로 종료한다. 이미 승인 처리 중인 주문은 409다.
+- POST /api/payments/webhook은 회원 세션을 사용하지 않는 PG 알림 전용 경로다. PAYMENT_STATUS_CHANGED의 data.orderId, data.paymentKey로 기존 주문을 찾는다. 알림 본문의 결제 상태와 금액을 신뢰하지 않는다. 저장된 키로 토스에 직접 조회해 주문 ID, 결제 키, 통화, 금액과 최종 상태를 대조한다.
+- DONE은 승인 처리 중인 주문만 충전한다. EXPIRED와 ABORTED는 미확정 승인을 실패 처리한다. CANCELED는 원장의 미사용 전액을 확인하고 기존 보류액이 있다면 함께 해제한다. 중복·미등록·처리 완료·검토 전환은 204, 입력 오류는 400, 모드 비활성은 503, 일시 조회 실패나 응답 불일치는 502다.
+
+### 21차 동의·연령·제재
+
+- GET /api/safety는 현재 version, accepted, suspension을 반환한다. POST는 `{"terms":true,"privacy":true,"version":"24.1","birth":"1990-01-01"}`처럼 보낸다. 버전은 GET 응답을 사용한다. 한국 날짜 기준으로 생년월일을 검사한 뒤 계정·버전·확인 시각만 남긴다. 재전송해도 첫 시각을 유지한다. 잘못된 버전·체크 누락·날짜 형식은 400, 연령 미달은 403이다.
+- 콘텐츠·운영 API와 신규 결제 주문은 미확인 시 428, 정지 시 403을 반환한다. 지갑과 본인 계정 관리, 기존 주문의 승인·환불, 웹훅은 별도 인증 규칙을 따른다. 결제 미정리 계정의 탈퇴 제한은 유지한다.
+- PATCH /api/account에 kind=hideWork 또는 showWork와 작품 id를 보내면 204다. GET /api/account의 hiddenWorks는 차단한 작품 ID 목록이다. 작품 차단과 block은 별개다. 기존 방의 기록은 보존하고 새 답변 생성을 제한한다.
+- POST /api/social에서 kind=report, workId, reason 및 선택적 feedbackId를 받는다. 동일 판본에 진행 중인 같은 신고는 중복 생성하지 않는다. 계정당 최근 24시간 20건을 초과하면 429다.
+- GET /api/admin은 reports와 suspensions를 반환한다. PATCH의 기존 dismiss, remove 외에 `{"id":"신고 UUID","decision":"suspend","days":7,"reason":"제재 사유"}`와 `{"id":"정지 UUID","decision":"lift","reason":"해제 사유"}`를 지원한다. 기간은 1·7·30일이다. 대상 변경·이미 처리된 신고·이미 해제된 정지는 409다.
+
+## 23차 결제 검토
+
+- DELETE /api/account는 잔액이 없어도 검토 중인 주문이 있으면 409를 반환한다. 검토 해제 후 다시 요청한다.
+- GET /api/admin/operations의 cash.recoveryOnline은 결제 워커의 최근 신호 여부, cash.recoveryDue는 처리 기한이 된 주문 수다. 검토 또는 미확정 거래로 마감이 보류되면 해당 기간 확정 마진은 null이다. 화면에서 0원으로 변환하지 않는다.
+
+## 24차 공통 응답
+
+- 관리자 API는 추가 인증이 필요하면 403과 mfa_required를 반환한다. /admin에서 TOTP 인증 후 갱신된 토큰으로 요청한다.
+- 일반 요청 한도 초과는 429와 Retry-After 60, 제한 저장소 장애는 503이다. 결제 재요청에는 기존 주문 ID를 유지한다.
+- 채팅과 지갑의 prices에는 설정이 완료된 Vertex 모델도 포함된다. model과 expectedPrice는 기존 견적을 사용한다. 게스트는 Haiku 제한을 유지한다.
+
+## 26차 관리자 집계
+
+GET /api/admin/operations의 analytics 권한 응답에 sampledAt과 economics를 추가했다. economics는 response_model별 turns, paid, legacy, running, unknown(진행 포함), turn_cost, turn_margin, margin_pct를 제공한다. models는 호출 모델·단계별 measured, hits, input_total, output_total, cache_read, cache_write, call_hit_pct, token_hit_pct를 포함한다. PostgreSQL numeric과 bigint는 문자열로 반환될 수 있다. null은 미상 또는 분모 없음이다. ADMIN.md에 집계 기준을 정리했다.

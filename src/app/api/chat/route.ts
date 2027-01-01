@@ -1,3 +1,6 @@
+import { vertexModel } from "../../../lib/vertex";
+import { protectedRoute } from "../../../lib/security";
+import { gatePolicy } from "../../../lib/safety";
 import { splitStory, readStory } from "../../../lib/story";
 import { scene } from "../../../lib/character";
 import { indexFacts } from "../../../lib/recall";
@@ -17,6 +20,7 @@ import {
   visible,
 } from "../../../lib/rooms";
 import { cover, runJob, enqueue } from "../../../lib/hierarchy";
+import { activePrompts } from "../../../lib/admin";
 import { judge, judgeStats } from "../../../lib/judge";
 import { affect, diff } from "../../../lib/stats";
 import { play } from "../../../lib/play";
@@ -58,10 +62,13 @@ const input = z
         1 &&
       (v.choice === undefined || !!v.expectedHead),
   );
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const profile = await identity(req);
+  if (profile instanceof Response) return profile;
   if (!profile) return status(401);
   const user = profile.id;
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const trial = live() && !verified(profile);
   const params = new URL(req.url).searchParams;
   const selected = models
@@ -126,10 +133,13 @@ async function* mock(text: string, facts: string[]) {
     ? "기억해요. " + facts[0]
     : "막차가 오기 전까지 조금 더 이야기할까요?";
 }
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const profile = await identity(req);
+  if (profile instanceof Response) return profile;
   if (!profile) return status(401);
   const user = profile.id;
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const parsed = input.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
   const { requestId, chatId, expectedHead, regenerate } = parsed.data;
@@ -149,6 +159,15 @@ export async function POST(req: Request) {
     const selected = requested ?? preferred(r);
     const model = live() ? selected : "mock";
     const rows = await path(tx, r);
+    if (
+      r.opening &&
+      (
+        await tx.execute(
+          sql`select 1 from works where id=${r.opening.workId} and (suspended or blocked(owner_id,${user}) or work_hidden(${user},id))`,
+        )
+      ).length
+    )
+      return status(403);
     const text =
       parsed.data.choice !== undefined
         ? rows.at(-1)?.choices[parsed.data.choice]
@@ -176,6 +195,15 @@ export async function POST(req: Request) {
     )
       return status(409);
     if (live()) {
+      // A development wallet must never fund paid model calls after a mode switch.
+      if (
+        (
+          await tx.execute(
+            sql`select 1 from payment_orders where owner_id=${user} and (review_at is not null or (mode='test' and (remaining>0 or state='confirming'))) limit 1`,
+          )
+        ).length
+      )
+        return status(409);
       if (
         (
           await tx.execute(
@@ -227,7 +255,11 @@ export async function POST(req: Request) {
     abort.signal,
     AbortSignal.timeout(90000),
   ]);
-  const usage: Record<string, unknown> = {};
+  const { version, rules } = await activePrompts();
+  const usage: Record<string, unknown> = {
+    promptVersion: version,
+    trial: live() && !verified(profile),
+  };
   let chatStarted = false;
   let prepared: Awaited<ReturnType<typeof context>> | undefined;
   let stats = values(r, rows);
@@ -239,8 +271,15 @@ export async function POST(req: Request) {
       : null;
     const decision =
       settings && lead
-        ? await judgeStats(r, rows, text, lead, settings, signal, (m, n) =>
-            authorize(user, requestId, "relationship", m, n, 1024),
+        ? await judgeStats(
+            r,
+            rows,
+            text,
+            lead,
+            settings,
+            signal,
+            (m, n) => authorize(user, requestId, "relationship", m, n, 1024),
+            rules.relationship,
           )
         : await judge(
             lead
@@ -250,6 +289,7 @@ export async function POST(req: Request) {
             text,
             signal,
             (m, n) => authorize(user, requestId, "relationship", m, n, 512),
+            rules.relationship,
           );
     const dice = settings?.dice
       ? randomInt(settings.dice.min, settings.dice.max + 1)
@@ -265,6 +305,7 @@ export async function POST(req: Request) {
       job.secret,
       selected,
       { values: stats, dice },
+      [rules.chat, r.story ? rules.story : ""].filter(Boolean).join("\n"),
     );
     if (settings) {
       const before = values(r, rows);
@@ -388,8 +429,12 @@ export async function POST(req: Request) {
           chatStarted = live();
           const chunks = chatStarted
             ? streamText({
-                model: createAnthropic({ apiKey })(model),
-                system,
+                model: model.startsWith("gemini-")
+                  ? vertexModel(model)
+                  : createAnthropic({ apiKey })(model),
+                system: model.startsWith("gemini-")
+                  ? system.map((m) => m.content).join("\n\n")
+                  : system,
                 messages: prompt,
                 maxOutputTokens: outputLimit(),
                 maxRetries: 0,
@@ -449,3 +494,6 @@ export async function POST(req: Request) {
     },
   });
 }
+
+export const GET = protectedRoute(handleGET);
+export const POST = protectedRoute(handlePOST);

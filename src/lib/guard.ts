@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
-import { createHmac } from "node:crypto";
-import { isIP } from "node:net";
+export { network } from "./security";
 import { estimate } from "./cost";
 import { database } from "./history";
 import type { Tx } from "./rooms";
@@ -17,17 +16,6 @@ export function limits() {
     month: setting("AI_MONTHLY_KRW", 500000),
     fx: setting("AI_USD_KRW", 1400),
   };
-}
-export function network(req: Request) {
-  // Only a single address overwritten by the trusted ingress is usable.
-  const header = process.env.TRUSTED_IP_HEADER;
-  const ip = header ? req.headers.get(header)?.trim() : null;
-  if (!ip || !isIP(ip) || !process.env.IP_HASH_SECRET) return "shared";
-  const normalized =
-    isIP(ip) === 6 ? new URL("http://[" + ip + "]").hostname : ip;
-  return createHmac("sha256", process.env.IP_HASH_SECRET)
-    .update(normalized)
-    .digest("hex");
 }
 export async function event(
   tx: Tx,
@@ -105,6 +93,7 @@ export async function reserve(
   model: string,
   input: number,
   output: number,
+  turnId: string = id,
 ) {
   const [control] = await tx.execute(
     sql`select paused from ai_control for update`,
@@ -127,7 +116,7 @@ export async function reserve(
   const { daily, monthly } = await totals(tx);
   if (daily + cost > day || monthly + cost > month) return deny("budget");
   const added = await tx.execute(
-    sql`insert into ai_spend(owner_id,request_id,stage,model,fx,reserved) values(${user},${id},${stage},${model},${fx},${reserved}) on conflict do nothing returning id`,
+    sql`insert into ai_spend(owner_id,request_id,stage,model,fx,reserved,response_model) values(${user},${id},${stage},${model},${fx},${reserved},coalesce((select model from generation_logs where owner_id=${user} and request_id=${turnId}),case when ${stage}::text='chat' then ${model}::text end)) on conflict do nothing returning id`,
   );
   if (!added.length) return false;
   for (const [period, total, limit] of [

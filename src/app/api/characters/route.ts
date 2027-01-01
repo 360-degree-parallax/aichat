@@ -1,3 +1,5 @@
+import { protectedRoute } from "../../../lib/security";
+import { gatePolicy } from "../../../lib/safety";
 import { lock, type Tx } from "../../../lib/rooms";
 import type { Visuals } from "../../../lib/character";
 async function valid(tx: Tx, user: string, v?: Visuals) {
@@ -29,9 +31,12 @@ import {
   type Character,
 } from "../../../lib/character";
 const status = (n: number) => new Response(null, { status: n });
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const id = new URL(req.url).searchParams.get("id");
   if (id !== null) {
     if (!z.uuid().safeParse(id).success) return status(400);
@@ -45,9 +50,12 @@ export async function GET(req: Request) {
   );
   return Response.json({ characters });
 }
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const parsed = profile.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
   return database().transaction(async (tx) => {
@@ -71,7 +79,10 @@ const update = identity.extend({
 });
 async function modify(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
   const remove = req.method === "DELETE";
   const body = await req.json().catch(() => null);
   const data = remove ? identity.safeParse(body) : update.safeParse(body);
@@ -101,4 +112,8 @@ async function modify(req: Request) {
     return Response.json({ ...saved, budget: cardBudget(merged.data) });
   });
 }
-export { modify as PATCH, modify as DELETE };
+
+export const GET = protectedRoute(handleGET);
+export const POST = protectedRoute(handlePOST);
+export const PATCH = protectedRoute(modify);
+export const DELETE = protectedRoute(modify);

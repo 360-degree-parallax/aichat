@@ -1,3 +1,5 @@
+import { protectedRoute } from "../../../lib/security";
+import { gatePolicy } from "../../../lib/safety";
 import { lockPair } from "../../../lib/rooms";
 import { lock } from "../../../lib/rooms";
 import { sql } from "drizzle-orm";
@@ -22,16 +24,20 @@ const action = z.discriminatedUnion("kind", [
     description: field(2000).default(""),
   }),
   z.strictObject({ kind: z.literal("removePersona"), id }),
+  z.strictObject({ kind: z.enum(["hideWork", "showWork"]), id }),
   z.strictObject({ kind: z.literal("block"), id }),
   z.strictObject({ kind: z.literal("unblock"), id }),
   z.strictObject({ kind: z.literal("read"), id }),
 ]);
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const db = database();
   const target = new URL(req.url).searchParams.get("id");
   if (target !== null) {
+    const deniedByPolicy = await gatePolicy(user);
+    if (deniedByPolicy) return deniedByPolicy;
     if (!id.safeParse(target).success) return status(400);
     const [profile] = await db.execute(
       sql`select id,nickname,bio from profiles where id=${target} and not blocked(id,${user})`,
@@ -55,19 +61,38 @@ export async function GET(req: Request) {
     profile: profile ?? null,
     personas,
     blocks,
+    hiddenWorks: await db.execute(
+      sql`select work_id from hidden_works where owner_id=${user}`,
+    ),
     notifications,
   });
 }
 
-export async function PATCH(req: Request) {
+async function handlePATCH(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const parsed = action.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
   const d = parsed.data;
   const db = database();
   switch (d.kind) {
+    case "hideWork": {
+      const denied = await gatePolicy(user);
+      if (denied) return denied;
+      const [row] = await db.execute(
+        sql`insert into hidden_works(owner_id,work_id) select ${user},id from works where id=${d.id} and published is not null and owner_id<>${user} and not blocked(owner_id,${user}) on conflict(owner_id,work_id) do update set work_id=excluded.work_id returning work_id`,
+      );
+      return status(row ? 204 : 404);
+    }
+    case "showWork":
+      await db.execute(
+        sql`delete from hidden_works where owner_id=${user} and work_id=${d.id}`,
+      );
+      return status(204);
     case "profile": {
+      const deniedByPolicy = await gatePolicy(user);
+      if (deniedByPolicy) return deniedByPolicy;
       const name = d.nickname.normalize("NFC");
       try {
         await db.execute(
@@ -135,11 +160,20 @@ export async function PATCH(req: Request) {
       });
   }
 }
-export async function DELETE(req: Request) {
+async function handleDELETE(req: Request) {
   const user = await owner(req);
+  if (user instanceof Response) return user;
   if (!user) return status(401);
   const body = await req.json().catch(() => null);
   if (body?.confirm !== user) return status(400);
+  if (
+    (
+      await database().execute(
+        sql`select 1 from payment_orders where owner_id=${user} and (review_at is not null or remaining>0 or state in ('confirming','refunding')) limit 1`,
+      )
+    ).length
+  )
+    return status(409);
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!key) return status(503);
   const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, {
@@ -148,3 +182,7 @@ export async function DELETE(req: Request) {
   const { error } = await admin.auth.admin.deleteUser(user);
   return status(error ? 502 : 204);
 }
+
+export const GET = protectedRoute(handleGET);
+export const PATCH = protectedRoute(handlePATCH);
+export const DELETE = protectedRoute(handleDELETE);

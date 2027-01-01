@@ -1,7 +1,15 @@
+import { protectedRoute } from "../../../../lib/security";
+import { gatePolicy } from "../../../../lib/safety";
 import { topics } from "../../../../lib/discover";
 import { owner } from "../../../../lib/history";
 import { status } from "../../../../lib/studio";
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const user = await owner(req);
-  return user ? topics(user) : status(401);
+  if (user instanceof Response) return user;
+  if (!user) return status(401);
+  const deniedByPolicy = await gatePolicy(user);
+  if (deniedByPolicy) return deniedByPolicy;
+  return topics(user);
 }
+
+export const GET = protectedRoute(handleGET);

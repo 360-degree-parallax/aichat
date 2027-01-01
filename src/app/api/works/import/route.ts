@@ -1,3 +1,5 @@
+import { protectedRoute } from "../../../../lib/security";
+import { gatePolicy } from "../../../../lib/safety";
 import { generateObject } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { sql } from "drizzle-orm";
@@ -19,9 +21,12 @@ const input = z.strictObject({
     .refine((t) => !t.includes("\0")),
 });
 // Nothing is saved here. The author checks the result before it joins a draft.
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const profile = await identity(req);
+  if (profile instanceof Response) return profile;
   if (!profile) return status(401);
+  const deniedByPolicy = await gatePolicy(profile.id);
+  if (deniedByPolicy) return deniedByPolicy;
   const parsed = input.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return status(400);
   const lines = parsed.data.text.split(/\r?\n/);
@@ -89,3 +94,5 @@ export async function POST(req: Request) {
     });
   }
 }
+
+export const POST = protectedRoute(handlePOST);

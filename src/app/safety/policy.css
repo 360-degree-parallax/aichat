@@ -1,0 +1,92 @@
+.policy21 {
+  min-height: 100dvh;
+  background: #fff;
+  color: #272333;
+  padding: 0 20px 70px;
+  font:
+    15px/1.75 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.policy21 > div {
+  max-width: 720px;
+  margin: auto;
+}
+.policy21 header,
+.policy21 .tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.policy21 header {
+  border-bottom: 1px solid #eee;
+  min-height: 70px;
+  margin-top: 0;
+}
+.policy21 header a:first-child {
+  color: #dc397d;
+  font-weight: bold;
+  margin-right: auto;
+  font-size: 19px;
+}
+.policy21 nav a {
+  text-decoration: underline;
+}
+.policy21 h1 {
+  font: 700 28px system-ui;
+  margin: 28px 0 16px;
+}
+.policy21 h2 {
+  font-size: 18px;
+  font-weight: bold;
+  margin: 18px 0 10px;
+}
+.policy21 p {
+  margin: 12px 0;
+  color: #57505d;
+  white-space: pre-wrap;
+}
+.policy21 section {
+  border-radius: 16px;
+  border: 1px solid #eee6ec;
+  margin: 22px 0;
+  padding: 18px;
+}
+.policy21 section h2:first-child {
+  margin-top: 0;
+}
+.policy21 .entry {
+  padding: 15px 0;
+  border-top: 1px solid #eee;
+}
+.policy21 :is(input, button) {
+  accent-color: #dc397d;
+  border: 1px solid #dad4dd;
+  padding: 9px 13px;
+  border-radius: 10px;
+  max-width: 100%;
+}
+.policy21 label {
+  display: block;
+  margin: 16px 0;
+}
+.policy21 button {
+  font-weight: 600;
+  cursor: pointer;
+}
+.policy21 .primary {
+  width: 100%;
+  background: #dc397d;
+  color: white;
+  border: none;
+  padding: 14px;
+}
+.policy21 [role="status"] {
+  position: sticky;
+  top: 0;
+  padding: 14px;
+  background: #fff3f8;
+  color: #962454;
+}

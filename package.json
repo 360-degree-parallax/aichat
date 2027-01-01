@@ -6,13 +6,20 @@
     "build": "next build --webpack",
     "start": "next start --hostname 127.0.0.1",
     "local": "node scripts/local.mjs",
-    "worker": "node --env-file-if-exists=.env.local scripts/worker.mjs",
+    "worker": "node --env-file-if-exists=.env.local scripts/secure-cli.mjs memory",
+    "payments:retry": "node --env-file-if-exists=.env.local scripts/secure-cli.mjs payments",
+    "payments:worker": "node --env-file-if-exists=.env.local scripts/secure-cli.mjs payments --watch",
+    "finance:close": "node --env-file-if-exists=.env.local scripts/secure-cli.mjs close",
     "test": "node --test tests/*.mjs",
-    "db:stop": "supabase stop"
+    "db:stop": "supabase stop",
+    "privacy:preview": "node --env-file-if-exists=.env.local scripts/privacy.mjs",
+    "privacy:worker": "node --env-file-if-exists=.env.local scripts/privacy.mjs --apply --watch",
+    "security:check": "node --env-file-if-exists=.env.local scripts/check-security.mjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.150",
     "@fontsource-variable/noto-sans-kr": "^6.0.2",
+    "@ai-sdk/google-vertex": "^4.0.250",
     "@supabase/supabase-js": "^2.121.0",
     "@tailwindcss/postcss": "^4.3.5",
     "ai": "^6.0.356",

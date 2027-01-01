@@ -1,3 +1,4 @@
+import { accept } from "./helpers/consent.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -16,6 +17,7 @@ async function login() {
   });
   const { data, error } = await client.auth.signInAnonymously();
   assert.ifError(error);
+  await accept(data.session.access_token);
   return data.session.access_token;
 }
 async function setup() {

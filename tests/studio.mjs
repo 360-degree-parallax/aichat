@@ -1,3 +1,4 @@
+import { accept } from "./helpers/consent.mjs";
 import test from "node:test";
 import { upload } from "./fixtures/image.mjs";
 import assert from "node:assert/strict";
@@ -14,6 +15,7 @@ async function login() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data, error } = await client.auth.signInAnonymously();
+  if (data.session) await accept(data.session.access_token);
   assert.ifError(error);
   return data.session.access_token;
 }
