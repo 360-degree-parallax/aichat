@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { explain, Failure, uploadAudio } from "../../../lib/browser";
+import { rewrite } from "../../../lib/script";
 import type { Full } from "../../../lib/upgrade";
 import { music, play } from "../../sound";
 import {
@@ -22,14 +23,13 @@ const kinds = { music: "배경 음악", effect: "효과음" };
 // Every line of every prologue that names this sound.
 function rename(d: Full, from: string, to: string | null) {
   for (const s of d.starts)
-    s.prologue = (s.prologue ?? "")
-      .split("\n")
-      .flatMap((line) => {
-        const cue = /^\[(음악|효과음)\|(.+)\]$/.exec(line.trim());
-        if (cue?.[2] !== from) return [line];
-        return to ? ["[" + cue[1] + "|" + to + "]"] : [];
-      })
-      .join("\n");
+    s.prologue = rewrite(s.prologue ?? "", (b) =>
+      ["music", "media", "sound"].includes(b.kind) && b.text === from
+        ? to
+          ? { ...b, text: to }
+          : null
+        : b,
+    );
 }
 export function Sounds() {
   const { d, change } = useEditor();

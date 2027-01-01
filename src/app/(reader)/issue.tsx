@@ -1,4 +1,5 @@
 "use client";
+import { FeverBrand } from "../fever";
 import { toneOf } from "../../lib/tone";
 import { Flip, Step, useFlip } from "../flip";
 import { Cover, PlateLink } from "../mood";
@@ -41,7 +42,9 @@ export function Issue({ works }: { works: Work[] }) {
         })}
       </Flip>
       <div className="pointer-events-none absolute inset-x-0 top-0 flex h-14 items-center justify-between pl-5 pr-1">
-        <h1 className="text-[20px] font-extrabold tracking-[.5px]">LUCID</h1>
+        <h1 className="text-[20px] font-extrabold tracking-[.5px]">
+          <FeverBrand />
+        </h1>
         <Step flip={flip} count={works.length} />
       </div>
     </div>

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { slots } from "../../../lib/stats";
-import type { Full } from "../../../lib/upgrade";
+import { newLore as blank, type Full } from "../../../lib/upgrade";
 import {
   Area,
   Button,
@@ -24,19 +24,6 @@ import {
   Main,
 } from "./parts";
 type Lore = Full["lorebook"][number];
-const blank = (key: string): Lore => ({
-  key,
-  keywords: [],
-  content: "",
-  hold: 0,
-  exclude: [],
-  require: [],
-  enabled: true,
-  priority: 50,
-  minAffinity: 0,
-  minTrust: 0,
-  conditions: [],
-});
 const next = (name: string, taken: string[]) =>
   taken.includes(name) ? another(name, taken, 60) : name;
 const note = (d: Full, e: Lore) =>

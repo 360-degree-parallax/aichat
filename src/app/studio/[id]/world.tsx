@@ -44,13 +44,13 @@ export function World() {
       />
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#FCE7F0] px-4 py-3">
         <div>
-          <div className="font-bold">써 둔 설정이 있나요?</div>
+          <div className="font-bold">써 둔 기획서가 있나요?</div>
           <div className="text-[13px] text-[#52525B]">
-            붙여 넣으면 세계관, 캐릭터, 상태값, 프롤로그로 나눠 드려요.
+            붙여 넣으면 세계관부터 사건과 결말까지 알맞은 곳에 나눠 담아요.
           </div>
         </div>
         <Button icon="plus" onClick={() => setOpen(true)}>
-          프롬프트 불러오기
+          기획서 불러오기
         </Button>
       </div>
       <Budget />
@@ -81,10 +81,11 @@ export function World() {
       />
       {open && (
         <ImportDialog
+          d={d}
           action="이대로 담기"
           onClose={() => setOpen(false)}
           onApply={(r) => {
-            change((d) => place(d, r), "설정을 나눠 담았어요.");
+            change((d) => void place(d, r), "기획서를 나눠 담았어요.");
             setOpen(false);
           }}
         />

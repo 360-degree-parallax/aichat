@@ -138,6 +138,8 @@ export function readStory(room: Room, rows: Step[], mode: "vn" | "novel") {
     openingFrames: opening.map((b, i) => ({ id: "opening." + i, ...b })),
     mode,
     turns,
-    choices: rows.at(-1)?.choices ?? [],
+    choices: rows.length
+      ? rows.at(-1)!.choices
+      : (room.opening?.scenario.choices ?? []),
   };
 }

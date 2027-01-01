@@ -39,6 +39,7 @@ export default function Page() {
     </Shell>
   );
 }
+const empty = upgrade(fresh(), () => "");
 const filters = [
   ["all", "전체"],
   ["draft", "나만 보기"],
@@ -91,21 +92,8 @@ function List() {
   );
   return (
     <main className="st-scroll min-w-0 flex-1 overflow-auto">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-3 pt-5 md:px-7">
-        <h1 className="text-[20px] font-bold">에피소드</h1>
-        <div className="flex gap-2">
-          <Button onClick={() => setOpen("import")}>프롬프트 불러오기</Button>
-          <Button
-            look="main"
-            icon="plus"
-            disabled={busy}
-            onClick={() => act(() => create())}
-          >
-            새 에피소드
-          </Button>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 md:px-7">
+      <h1 className="px-4 pb-4 pt-6 text-[22px] font-bold md:px-8">에피소드</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-5 md:px-8">
         <div className="flex gap-2">
           {filters.map(([f, name]) => (
             <button
@@ -143,72 +131,102 @@ function List() {
         <p className="px-4 py-10 text-center text-[#71717A] md:px-7">
           불러오는 중이에요
         </p>
-      ) : !shown.length ? (
-        <div className="flex flex-col items-center gap-3 px-4 py-20 text-center">
-          <p className="text-[16px] font-bold">
-            {works.length
-              ? "찾는 에피소드가 없어요"
-              : "첫 에피소드를 만들어 보세요"}
-          </p>
-          {!works.length && (
-            <Button
-              look="main"
-              icon="plus"
-              disabled={busy}
-              onClick={() => act(() => create())}
-            >
-              새 에피소드
-            </Button>
-          )}
-        </div>
       ) : (
-        <ul className="border-t border-[#E4E4E7]">
-          {shown.map((w) => (
-            <li
-              key={w.id}
-              className="relative flex items-center gap-4 border-b border-[#E4E4E7] px-4 py-3 hover:bg-[#F8F8FA] md:px-7"
-            >
-              <Pic id={w.cover} alt="" className="h-20 w-[60px] rounded-xl" />
-              <div className="min-w-0 flex-1">
-                <Link
-                  href={"/studio/" + w.id}
-                  className="text-[15px] font-bold after:absolute after:inset-0"
-                >
-                  {w.title || "제목 없음"}
-                </Link>
-                <p className="truncate text-[13px] text-[#71717A]">
-                  {w.intro || w.cast.map((c) => c.name).join(", ")}
-                </p>
-                <p className="text-[12px] text-[#71717A] md:hidden">
-                  {w.published ? "v" + w.edition + " 전체 공개" : "나만 보기"} ·{" "}
-                  {day(w.updated_at)}
-                </p>
-              </div>
-              <div className="w-32 text-[13px] max-md:hidden">
-                {w.published ? (
-                  <span className="font-semibold text-[#9D1F54]">
-                    v{w.edition} 전체 공개
+        <>
+          <ul className="grid gap-x-4 gap-y-7 px-4 pb-12 [grid-template-columns:repeat(auto-fill,minmax(168px,1fr))] md:px-8 xl:[grid-template-columns:repeat(auto-fill,minmax(204px,1fr))]">
+            <li className="flex flex-col gap-3">
+              <button
+                type="button"
+                onClick={() => setOpen("import")}
+                className="flex min-h-[128px] flex-1 flex-col items-start justify-between rounded-2xl bg-[#C42C6B] p-4 text-left text-white hover:bg-[#A92259]"
+              >
+                <Icon name="text" size={22} />
+                <span>
+                  <span className="block text-[16px] font-bold">
+                    기획서로 만들기
                   </span>
-                ) : (
-                  <span className="text-[#71717A]">나만 보기</span>
-                )}
-              </div>
-              <div className="w-28 text-[13px] text-[#71717A] max-md:hidden">
-                {day(w.updated_at)}
-              </div>
-              <Square
-                icon="trash"
-                label={(w.title || "제목 없음") + " 삭제"}
-                bare
-                className="relative"
-                onClick={() => setOpen(w)}
-              />
+                  <span className="text-[13px] text-white/85">
+                    글을 넣으면 나눠 담아요
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => act(() => create())}
+                className="flex min-h-[112px] flex-1 flex-col items-start justify-between rounded-2xl bg-[#FCE7F0] p-4 text-left text-[#9D1F54] hover:bg-[#F9D7E5]"
+              >
+                <Icon name="plus" size={22} />
+                <span className="text-[16px] font-bold">빈 에피소드</span>
+              </button>
             </li>
-          ))}
-        </ul>
+            {shown.map((w) => (
+              <li key={w.id} className="group relative flex flex-col">
+                <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-[#18181B] group-has-[a:focus-visible]:outline-3 group-has-[a:focus-visible]:outline-offset-2 group-has-[a:focus-visible]:outline-[#C42C6B]">
+                  <Pic
+                    id={w.cover}
+                    alt=""
+                    className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/55 to-transparent px-3.5 pb-3.5 pt-14 text-white">
+                    <span
+                      className={
+                        "mb-1.5 inline-block rounded-md px-1.5 py-0.5 text-[11px] font-bold " +
+                        (w.published ? "bg-[#C42C6B]" : "bg-white/25")
+                      }
+                    >
+                      {w.published ? "v" + w.edition + " 공개 중" : "나만 보기"}
+                    </span>
+                    <Link
+                      href={"/studio/" + w.id}
+                      className="line-clamp-2 break-keep text-[16px] font-bold leading-[1.35] outline-none! after:absolute after:inset-0"
+                    >
+                      {w.title || "제목 없음"}
+                    </Link>
+                  </div>
+                  <Square
+                    icon="trash"
+                    label={(w.title || "제목 없음") + " 삭제"}
+                    bare
+                    size={32}
+                    className="absolute right-2 top-2 bg-white/90 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                    onClick={() => setOpen(w)}
+                  />
+                </div>
+                <div className="mt-2.5 flex items-center gap-2">
+                  <span className="flex -space-x-2">
+                    {w.cast.slice(0, 4).map((c, i) => (
+                      <Pic
+                        key={i}
+                        id={c.portrait}
+                        alt={c.name}
+                        position="50% 4%"
+                        className="h-7 w-7 rounded-full border-2 border-white"
+                      />
+                    ))}
+                  </span>
+                  {w.cast.length > 4 && (
+                    <span className="text-[12px] text-[#71717A]">
+                      +{w.cast.length - 4}
+                    </span>
+                  )}
+                  <span className="ml-auto text-[12px] text-[#71717A]">
+                    {day(w.updated_at)}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {!shown.length && works.length > 0 && (
+            <p className="px-4 text-[#71717A] md:px-8">
+              찾는 에피소드가 없어요.
+            </p>
+          )}
+        </>
       )}
       {open === "import" && (
         <ImportDialog
+          d={empty}
           action="에피소드 만들기"
           onClose={() => setOpen(null)}
           onApply={create}

@@ -175,7 +175,7 @@ export function Publish() {
           onChange={(v) => change((d) => void (d.tags = v))}
         />
         <Switch
-          label="LUCID에서만 공개해요"
+          label="FEVER에서만 공개해요"
           note="켜면 표지에 독점 표시가 붙어요. 다른 곳에도 올린 작품이면 꺼 주세요."
           on={!!d.exclusive}
           onChange={(on) => change((d) => void (d.exclusive = on))}

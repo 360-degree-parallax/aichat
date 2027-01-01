@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { kinds, type Part } from "./plan";
 // Pasted notes are never rewritten: only line ranges are labelled, then the
 // original text is placed into the draft.
 export const section = z.object({
@@ -12,12 +13,23 @@ export const section = z.object({
     "stat",
     "prologue",
     "guide",
+    "bond",
+    "lore",
+    ...kinds,
     "skip",
   ]),
   name: z.string().max(60),
 });
 export type Section = z.infer<typeof section>;
+const planned = (kind: string): kind is Part["kind"] =>
+  (kinds as readonly string[]).includes(kind);
 const heads: [RegExp, Section["kind"]][] = [
+  [/^(캐릭터 상태값|인물 상태값|관계 상태값)/, "bond"],
+  [/^(로어북|키워드북|키워드)/, "lore"],
+  [/^(하루 일과|일과|하루|시간표)/, "slot"],
+  [/^(스토리 설계|스토리|줄거리|전개|챕터)/, "chapter"],
+  [/^(이벤트|사건|일정)/, "event"],
+  [/^(멀티 ?엔딩|엔딩|결말)/, "ending"],
   [/^(비공개 지침|비공개|비밀 설정|비밀)/, "secret"],
   [/^(문체|말투 지침)/, "style"],
   [/^(등장인물|등장 인물|캐릭터|인물)/, "character"],
@@ -32,6 +44,7 @@ const clean = (s: string) =>
 export function outline(lines: string[]): Section[] {
   const out: Section[] = [];
   let kind: Section["kind"] = "world";
+  let deep = false;
   const open = (from: number, name = "") =>
     out.push({ from, to: from, kind, name });
   lines.forEach((line, i) => {
@@ -43,13 +56,22 @@ export function outline(lines: string[]): Section[] {
         : undefined;
     // "배경이 되는 마을은" is prose, "배경:" is a heading.
     const exact =
-      head && title.replace(head[0], "").replace(/^\s*\d*/, "").length <= 4;
+      head &&
+      // These words are common in prose. Only a real heading opens them.
+      (!(planned(head[1]) || head[1] === "lore") || mark) &&
+      title.replace(head[0], "").replace(/^\s*\d*/, "").length <= 4;
     if (head && exact) {
       kind = head[1];
+      deep = false;
       const value = rest.join(":").trim();
-      if (kind === "character" || kind === "stat" || kind === "prologue") {
+      if (
+        kind !== "world" &&
+        kind !== "secret" &&
+        kind !== "style" &&
+        kind !== "guide"
+      ) {
         out.push({ from: i, to: i, kind: "skip", name: "" });
-        if (value && kind !== "stat")
+        if (value && (kind === "character" || kind === "prologue"))
           out.push({ from: i, to: i, kind, name: value.slice(0, 60) });
       } else if (value) open(i);
       else out.push({ from: i, to: i, kind: "skip", name: "" });
@@ -62,8 +84,34 @@ export function outline(lines: string[]): Section[] {
         return;
       }
     }
-    if (kind === "stat") {
-      if (rest.length && title.length <= 10) {
+    if (planned(kind) || kind === "lore") {
+      const hash = /^\s*(#+|\[|【)/.test(line);
+      const item =
+        /^\s*([-*•]|\d+[.)])\s/.test(line) ||
+        (kind === "slot" && /^\s*\d{1,2}:\d{2}/.test(line));
+      const title = clean(line).replace(/^\d+[.)]\s+/, "");
+      // A colon inside 09:00 does not end the title.
+      const cut = title
+        .replace(/(\d):(\d{2})/g, "$1\0$2")
+        .split(/[:：]/)[0]
+        .replaceAll("\0", ":");
+      // Under "## 제목" a list belongs to the text of that entry.
+      if (
+        title &&
+        !/^(조건|시기|날짜|트리거|호출 트리거)$/.test(cut.trim()) &&
+        (hash ||
+          (item &&
+            !deep &&
+            cut.length <= 40 &&
+            (cut !== title || kind === "slot")))
+      ) {
+        deep ||= hash;
+        open(i, (hash ? title : cut).trim().slice(0, 60));
+        return;
+      }
+    }
+    if (kind === "stat" || kind === "bond") {
+      if (rest.length && title.length <= 10 && title.trim() !== "시작값") {
         open(i, title.trim());
         return;
       }
@@ -72,12 +120,15 @@ export function outline(lines: string[]): Section[] {
     if (last?.kind === kind) last.to = i;
     else open(i);
   });
-  return out.filter((s) => s.kind !== "skip");
+  return out;
 }
 export function assemble(lines: string[], sections: Section[]) {
   const text: Record<string, string[]> = { world: [], secret: [], style: [] };
   const cast: { name: string; description: string }[] = [];
   const stats: { name: string; rule: string }[] = [];
+  const bonds: typeof stats = [];
+  const lore: { key: string; keywords: string[]; content: string }[] = [];
+  const plan: Part[] = [];
   const starts: { title: string; prologue: string; scene: string }[] = [];
   const used = new Set<number>();
   for (const s of [...sections].sort((a, b) => a.from - b.from)) {
@@ -98,7 +149,12 @@ export function assemble(lines: string[], sections: Section[]) {
       const bare = clean(first);
       if (bare === name || bare.replace(/^[^:：]{1,12}[:：]\s*/, "") === name)
         body = others.join("\n").trim();
-      else if (s.kind === "stat")
+      else if (planned(s.kind))
+        body = body
+          .replace(/^[\s\-*•#]*(?:\d+[.)]\s+)?/, "")
+          .replace(name, "")
+          .replace(/^[\s:：*\]】]+/, "");
+      else if (s.kind === "stat" || s.kind === "bond")
         body = body.replace(/^[^:：]{1,16}[:：]\s*/, "");
     }
     if (s.kind === "character") {
@@ -109,11 +165,32 @@ export function assemble(lines: string[], sections: Section[]) {
           name: (name || "이름 없음").replace(/[\r\n|\[\]]/g, "").slice(0, 40),
           description: body,
         });
-    } else if (s.kind === "stat") {
-      if (stats.length < 8)
-        stats.push({
+    } else if (planned(s.kind)) {
+      if (name || body)
+        plan.push({ kind: s.kind, title: name || body.split("\n")[0], body });
+    } else if (s.kind === "lore") {
+      const line = /^[\s\-*•]*(?:호출\s*)?트리거\s*[:：](.*)$/m.exec(body);
+      const content = body.replace(line?.[0] ?? "", "").trim();
+      if (name && lore.length < 50)
+        lore.push({
+          key: name,
+          keywords: [
+            ...new Set(
+              (line?.[1] ?? name)
+                .split(/[,、/]/)
+                .map((w) => w.trim().slice(0, 50))
+                .filter(Boolean),
+            ),
+          ].slice(0, 10),
+          content,
+        });
+      else text.world.push(body);
+    } else if (s.kind === "stat" || s.kind === "bond") {
+      const list = s.kind === "bond" ? bonds : stats;
+      if (list.length < 8)
+        list.push({
           name: (name || "새 상태값").slice(0, 10),
-          rule: body.slice(0, 300),
+          rule: body,
         });
     } else if (s.kind === "prologue" || s.kind === "guide") {
       const key = s.kind === "guide" ? "scene" : "prologue";
@@ -146,6 +223,9 @@ export function assemble(lines: string[], sections: Section[]) {
     style: text.style.join("\n\n"),
     cast,
     stats,
+    bonds,
+    lore,
+    plan,
     starts,
     unplaced: lost.join("\n"),
   };

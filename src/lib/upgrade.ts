@@ -1,5 +1,6 @@
 import type { Draft } from "./studio";
 import type { Stat } from "./stats";
+import { rewrite } from "./script";
 // Every optional part filled in, as the editor works on it.
 type Member = Draft["cast"][number] & { id: string };
 export type Full = Omit<Draft, "cast"> &
@@ -24,6 +25,19 @@ export const newStat = (key: string, rest: Partial<Stat> = {}): Stat => ({
   members: [],
   visible: true,
   ...rest,
+});
+export const newLore = (key = ""): Full["lorebook"][number] => ({
+  key,
+  keywords: [],
+  content: "",
+  hold: 0,
+  exclude: [],
+  require: [],
+  enabled: true,
+  priority: 50,
+  minAffinity: 0,
+  minTrust: 0,
+  conditions: [],
 });
 export const fresh = (view: "vn" | "novel" = "vn", title = ""): Draft => ({
   title,
@@ -104,6 +118,9 @@ export function upgrade(source: Draft, id: () => string): Full {
       ? { ...s, id: s.id ?? id(), prologue: text, scene: "" }
       : { ...s, id: s.id ?? id(), prologue: d.prologue };
   });
+  // Openings written before the present spelling are shown in it.
+  for (const s of starts)
+    if (s.prologue) s.prologue = rewrite(s.prologue, (b) => ({ ...b }));
   return {
     ...d,
     cast,

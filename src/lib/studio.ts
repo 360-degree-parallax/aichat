@@ -6,7 +6,7 @@ import { entry } from "./character";
 import { models } from "./models";
 import { blocks, lookOf, named, stage } from "./script";
 import { motion } from "./cue";
-import { stats, condition, effect } from "./stats";
+import { slots, stats, condition, effect } from "./stats";
 import { z } from "zod";
 export const field = (limit: number) =>
   z
@@ -46,6 +46,8 @@ const start = z.strictObject({
   scene: field(3000).default(""),
   // Older works share one prologue and show the scene to the reader.
   prologue: field(5000).optional(),
+  // Shown once the opening has been read.
+  choices: z.array(field(200)).max(3).optional(),
 });
 // Work in progress may be incomplete. problems() stops it at publication.
 const item = entry.extend({
@@ -177,9 +179,19 @@ const repeated = (names: string[]) =>
 export function problems(d: Draft) {
   const errors: string[] = [];
   const names = new Set(d.cast.map((c) => c.name));
+  const numbers = new Set(
+    slots(d.stats, d.cast)
+      .filter((s) => s.type === "number")
+      .map((s) => s.id),
+  );
   if (
     d.plot &&
     (d.plot.starts.length !== d.starts.length ||
+      [
+        ...d.plot.scenes.flatMap((s) => s.next),
+        ...(d.plot.world?.rules ?? []),
+        ...(d.plot.world?.beats ?? []).flatMap((b) => [b, { stats: b.gains }]),
+      ].some((x) => x.stats?.some((c) => !numbers.has(c.stat))) ||
       (d.plot.minds &&
         !validMinds(
           d.plot.minds,

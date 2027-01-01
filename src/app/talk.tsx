@@ -47,7 +47,15 @@ export type Chat = {
   trial: boolean;
   // Rooms with a written plot choose the model by themselves.
   tier?: string;
-  progress?: { ended: boolean };
+  progress?: {
+    ended: boolean;
+    story?: { ending?: string };
+    world?: {
+      day: number;
+      timetable?: { title: string; choices: { command: string }[] };
+      calendar?: { weekday: number };
+    };
+  };
   prices: { id: string; name: string; price: number }[];
   room: {
     id: string;
@@ -405,6 +413,23 @@ export function useTalk<S = undefined>({
     back,
   };
 }
+// "DAY 3 (수) · 아침 점검", and what the reader can do to move on.
+export function today(chat: Chat | null) {
+  const now = chat?.progress?.world;
+  if (!now?.timetable) return {};
+  const weekday = now.calendar && "월화수목금토일"[now.calendar.weekday - 1];
+  return {
+    day:
+      "DAY " +
+      now.day +
+      (weekday ? " (" + weekday + ")" : "") +
+      " · " +
+      now.timetable.title,
+    passing: chat!.reader.turns.length
+      ? now.timetable.choices.map((c) => c.command)
+      : [],
+  };
+}
 export type Common = {
   frames: Shown[];
   pos: number;
@@ -412,8 +437,13 @@ export type Common = {
   busy: boolean;
   title: string;
   sub?: string;
+  // Where the story stands, shown in place of the page number.
+  day?: string;
   meters: Meter[];
   choices: string[];
+  // Ways to let time pass in a story that runs by the day.
+  passing?: string[];
+  onPass?: (command: string) => void;
   gains: Gain[];
   // The studio preview stays silent until it is really played.
   quiet?: boolean;
@@ -476,7 +506,7 @@ function Composer({
         title={busy ? "멈추기" : price ? price + "크레딧" : "보내기"}
         disabled={!busy && !text.trim()}
         onClick={busy ? onStop : sendText}
-        className="my-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#C42C6B] text-white disabled:opacity-60"
+        className="my-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-(image:--fever) text-white disabled:opacity-60"
       >
         <Icon name={busy ? "x" : "send"} size={18} />
       </button>
@@ -560,7 +590,7 @@ function Gains({ gains }: { gains: Gain[] }) {
                 className="relative mt-1 block h-1 w-24 overflow-hidden rounded-full bg-white/25"
               >
                 <i
-                  className="absolute inset-y-0 left-0 bg-[var(--high)]/70"
+                  className="absolute inset-y-0 left-0 bg-[linear-gradient(90deg,#FF5C93,#B45CF0)]"
                   style={{ width: Math.min(before, after) + "%" }}
                 />
                 <i
@@ -614,7 +644,7 @@ function Gauges({
         }
       >
         <span
-          className="block h-full rounded-full bg-[var(--high)] transition-[width] duration-1000"
+          className="block h-full rounded-full bg-[linear-gradient(90deg,#FF5C93,#B45CF0)] transition-[width] duration-1000"
           style={{ width: full + "%" }}
         />
       </span>
@@ -1138,6 +1168,25 @@ export function Book(p: Common) {
                         직접 쓰기
                       </button>
                     )}
+                    {!!p.passing?.length && (
+                      <div
+                        role="group"
+                        aria-label="시간 보내기"
+                        className="flex flex-wrap justify-center gap-x-1 border-t border-white/15 pt-1.5"
+                      >
+                        {p.passing.map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            disabled={picked !== null}
+                            className="min-h-11 px-2.5 text-[13px] text-white/75 hover:text-white"
+                            onClick={() => p.onPass?.(c)}
+                          >
+                            {c}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </>
                 )}
               </div>
@@ -1146,7 +1195,9 @@ export function Book(p: Common) {
         )}
       </div>
       <div className="relative flex h-9 shrink-0 items-center justify-center font-serif text-[14px]">
-        <span aria-live="polite">- {now + 1} -</span>
+        <span aria-live="polite" className={p.day ? "text-[13px]" : ""}>
+          {p.day ?? "- " + (now + 1) + " -"}
+        </span>
         {p.busy && (
           <button
             type="button"

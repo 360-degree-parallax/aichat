@@ -2,6 +2,7 @@ import { dialogue } from "../../../../lib/minds";
 import { selectSamples } from "../../../../lib/references";
 import { relation } from "../../../../lib/character";
 import { brief } from "../../../../lib/brief";
+import { initial, slots } from "../../../../lib/stats";
 import { z } from "zod";
 import { writer } from "../../../../lib/originals";
 import { protectedRoute } from "../../../../lib/security";
@@ -21,6 +22,12 @@ const input = z.strictObject({
     .array(
       z.strictObject({
         action_id: z.int().min(1).max(200).optional(),
+        stats: z
+          .record(
+            z.string().max(80),
+            z.union([z.string(), z.number(), z.null()]),
+          )
+          .optional(),
         answer: field(6000).default(""),
         question: field(2000).min(1),
         relation: z
@@ -45,6 +52,7 @@ export const POST = protectedRoute(async (req) => {
   if (!parsed.success) return status(400);
   const { draft: d, start, tier, text, rows } = parsed.data;
   if (!d.plot || problems(d).length || !d.starts[start]) return status(422);
+  const tracked = slots(d.stats, d.cast);
   const plan = direct(
     d.plot,
     start,
@@ -53,6 +61,7 @@ export const POST = protectedRoute(async (req) => {
     parsed.data.actionId,
     parsed.data.seed,
     parsed.data.state,
+    { slots: tracked, initial: initial(tracked) },
   );
   const personal = dialogue(rows, plan.scope);
   const preview = brief(

@@ -31,6 +31,17 @@ const steps = [
     "플레이 중인 사람은 시작한 버전으로 이어서 하고, 새로 시작하는 사람부터 새 버전을 만나요.",
   ],
 ];
+const grammar = [
+  ["차가 멈췄다.", "그냥 쓴 글은 나레이션이에요."],
+  ['재하::"내리지 마세요."', "캐릭터의 대사예요. 기본 이미지로 나와요."],
+  ['재하_긴장::"내리지 마세요."', "그 감정의 이미지로 나오는 대사예요."],
+  ["재하::'뒤를 보지 않는다.'", "작은따옴표로 쓰면 속마음이에요."],
+  ['{user}::"왜요?"', "주인공의 대사예요."],
+  ["{bg::골목}", "배경을 바꿔요. 한 줄에 혼자 써요."],
+  ["{media::정장}", "그림이나 효과음을 불러요. 한 줄에 혼자 써요."],
+  ["{music::빗소리}", "배경 음악을 바꿔요. 이름에 없음을 쓰면 꺼져요."],
+  ["{fx::흔들기 5 6 0.5}", "화면을 흔들어요. 누르면 세기를 바꿀 수 있어요."],
+];
 export default function Page() {
   return (
     <Shell>
@@ -50,6 +61,25 @@ export default function Page() {
               </li>
             ))}
           </ol>
+          <section id="scene" className="flex scroll-mt-4 flex-col gap-3">
+            <h2 className="text-[17px] font-bold">연출 씬 쓰기</h2>
+            <p className="leading-[1.65] text-[#3F3F46]">
+              한 줄이 한 프레임이에요. 외울 필요 없이 @를 치면 캐릭터, 배경,
+              그림, 소리가 나와요. 빨간 밑줄이 보이면 등록되지 않은 이름이니
+              오타부터 확인해 주세요.
+            </p>
+            <dl className="overflow-hidden rounded-xl border border-[#E4E4E7]">
+              {grammar.map(([code, text]) => (
+                <div
+                  key={code}
+                  className="grid gap-x-4 gap-y-1 border-b border-[#E4E4E7] px-4 py-3 last:border-0 sm:grid-cols-[240px_1fr]"
+                >
+                  <dt className="font-semibold text-[#9D1F54]">{code}</dt>
+                  <dd>{text}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         </div>
       </main>
     </Shell>

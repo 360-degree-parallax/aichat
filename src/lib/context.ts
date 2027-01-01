@@ -1,6 +1,7 @@
 import { compactNarration } from "./quality";
 import { recallOwn, type Scope } from "./minds";
 import { brief } from "./brief";
+import { spoken } from "./script";
 import { direction, script } from "./story";
 import { label, type Effect, type Slot, type Values } from "./stats";
 import { searchFacts } from "./recall";
@@ -210,7 +211,10 @@ export async function context(
   );
   const opening =
     !compact && cast.length && room.opening
-      ? { prologue: room.opening.prologue, scene: room.opening.scenario.scene }
+      ? {
+          prologue: room.opening.prologue && spoken(room.opening.prologue),
+          scene: room.opening.scenario.scene,
+        }
       : undefined;
   const fixed =
     (extra ? extra + "\n" : "") +

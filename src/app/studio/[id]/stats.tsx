@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { kindOf } from "../../../lib/bonds";
 import type { Stat } from "../../../lib/stats";
 import { newStat, type Full } from "../../../lib/upgrade";
 import {
@@ -22,6 +23,21 @@ import {
   useSort,
 } from "../ui";
 import { useEditor } from "./editor";
+// Says what in the story looks at a stat.
+const waits = (d: Full, key: string) => {
+  const list = (d.plot?.world?.beats ?? []).filter((b) =>
+    b.stats?.some((c) => c.stat.startsWith(key)),
+  );
+  const ends = list.filter((b) => b.kind === "ending").length,
+    rest = list.length - ends;
+  return list.length
+    ? "스토리 설계의 " +
+        [rest && "사건 " + rest + "개", ends && "결말 " + ends + "개"]
+          .filter(Boolean)
+          .join("와 ") +
+        "가 이 값을 보고 열려요."
+    : "기획서의 사건과 결말에 ‘호감 60’처럼 적으면 이 값을 보고 열려요.";
+};
 const kinds = { text: "문자", number: "숫자", time: "시간" };
 const every = (d: Full) => [...d.stats.player, ...d.stats.cast];
 // Nothing may keep pointing at a number that no longer exists.
@@ -419,6 +435,12 @@ function Edit({ s, onRemoved }: { s: Stat; onRemoved: () => void }) {
           {s.min !== null && s.max !== null && s.min >= s.max && (
             <p className="-mt-3 text-[13px] text-[#9D1F54]">
               최대값은 최소값보다 커야 해요.
+            </p>
+          )}
+          {!own && s.type === "number" && kindOf(s.name) && (
+            <p className="rounded-[14px] bg-[#FCE7F0] px-4 py-3 text-[14px] leading-6 text-[#9D1F54]">
+              <b className="block text-[#18181B]">이 값이 이야기를 움직여요</b>
+              {waits(d, s.key)}
             </p>
           )}
           <Area

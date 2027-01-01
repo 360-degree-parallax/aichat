@@ -15,7 +15,7 @@ import { light } from "../../../mood";
 import { State } from "../../../(reader)/cards";
 import { sizeNames, sizes, usePref, type Size } from "../../../session";
 import { Icon } from "../../../studio/ui";
-import { Book, Lines, read, split, useTalk } from "../../../talk";
+import { Book, Lines, read, split, today, useTalk } from "../../../talk";
 import { History, Media, Menu, Models, type Page } from "./menu";
 import { Choose, Group, Pick, Sheet, Toggle, Volume } from "./options";
 
@@ -129,8 +129,10 @@ export function Talk({ id }: { id: string }) {
     busy,
     title: chat.room.title,
     sub: time ? String(time) : opening.scenario.title,
+    ...today(chat),
+    onPass: (text: string) => void talk.send({ text }),
     meters: chat.play.stats,
-    choices: !busy && turns ? chat.reader.choices : [],
+    choices: busy ? [] : chat.reader.choices,
     gains: talk.gains,
     text: talk.text,
     setText: talk.setText,
@@ -138,7 +140,9 @@ export function Talk({ id }: { id: string }) {
       if (talk.text.trim()) void talk.send({ text: talk.text.trim() });
     },
     price: chat.turnPrice,
-    onChoice: (choice: number) => void talk.send({ choice }),
+    // The author's own choices are not stored with a turn, so their words are sent.
+    onChoice: (i: number) =>
+      void talk.send(turns ? { choice: i } : { text: chat.reader.choices[i] }),
     onStop: () => talk.abort.current?.abort(),
     onExit: () => router.push("/library?work=" + opening.workId),
     exitLabel: "보관함으로",
@@ -147,7 +151,16 @@ export function Talk({ id }: { id: string }) {
       chat.progress?.ended && !busy ? (
         <div className="flex flex-col gap-3">
           <p className="font-serif text-[20px] font-bold">
-            이 이야기는 여기서 끝나요
+            {chat.progress.story?.ending ? (
+              <>
+                <span className="block text-[13px] font-semibold tracking-[.2em] text-[var(--high)]">
+                  ENDING
+                </span>
+                {chat.progress.story.ending}
+              </>
+            ) : (
+              "이 이야기는 여기서 끝나요"
+            )}
           </p>
           <div className="flex gap-2">
             <Link
@@ -158,7 +171,7 @@ export function Talk({ id }: { id: string }) {
             </Link>
             <Link
               href={"/start/" + opening.workId}
-              className="flex h-[52px] flex-1 items-center justify-center rounded-xl bg-[#C42C6B] font-bold text-white"
+              className="flex h-[52px] flex-1 items-center justify-center rounded-xl bg-(image:--fever) font-bold text-white"
             >
               다른 결말 보러 가기
             </Link>

@@ -51,7 +51,7 @@ export default function Moderation() {
     <main className="policy21">
       <div>
         <header>
-          <a href="/admin">LUCID 운영</a>
+          <a href="/admin">FEVER 운영</a>
           <a href="/safety">이용 확인</a>
         </header>
         <h1>신고 심사</h1>

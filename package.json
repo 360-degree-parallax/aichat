@@ -31,6 +31,10 @@
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.150",
     "@ai-sdk/google-vertex": "^4.0.250",
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
     "@fontsource-variable/noto-sans-kr": "^6.0.2",
     "@fontsource-variable/noto-serif-kr": "^6.0.2",
     "@fontsource/diphylleia": "^6.0.1",

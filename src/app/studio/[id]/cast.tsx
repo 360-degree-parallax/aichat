@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { lengthOf, leadText } from "../../../lib/budget";
+import { rewrite } from "../../../lib/script";
 import type { Full } from "../../../lib/upgrade";
 import {
   Area,
@@ -35,9 +36,8 @@ const person = (name = ""): Full["cast"][number] => ({
 export function rename(d: Full, from: string, to: string) {
   if (!from || !to || from === to) return;
   for (const s of d.starts)
-    s.prologue = (s.prologue ?? "").replace(
-      /^(\s*\[(?:대사|독백)\|)([^|\[\]]+)/gm,
-      (all, head, name) => (name.trim() === from ? head + to : all),
+    s.prologue = rewrite(s.prologue ?? "", (b) =>
+      b.speaker === from ? { ...b, speaker: to } : b,
     );
 }
 export function Cast() {

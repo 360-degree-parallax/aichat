@@ -16,7 +16,7 @@ import {
   status,
   type Draft,
 } from "../../../../lib/studio";
-import { lookOf, named } from "../../../../lib/script";
+import { lookOf, named, spoken } from "../../../../lib/script";
 import { shown } from "../../../../lib/rooms";
 import { initial, slots } from "../../../../lib/stats";
 const input = identity.extend({
@@ -73,7 +73,13 @@ async function handlePOST(req: Request) {
       start,
       prologue: fill(scenario.prologue ?? d.prologue),
       ...(d.tone ? { tone: d.tone } : {}),
-      scenario: { title: scenario.title, scene: fill(scenario.scene) },
+      scenario: {
+        title: scenario.title,
+        scene: fill(scenario.scene),
+        ...(scenario.choices?.some(Boolean)
+          ? { choices: scenario.choices.filter(Boolean).map(fill) }
+          : {}),
+      },
       ...(scenario.prologue === undefined ? {} : { guided: true }),
       ...(d.ai ? { model: d.ai.model } : {}),
       ...d.direction,
@@ -114,7 +120,7 @@ async function handlePOST(req: Request) {
       JSON.stringify({
         world: fill(d.world),
         cast,
-        prologue: opening.prologue,
+        prologue: spoken(opening.prologue),
         scene: opening.scenario.scene,
       });
     const [chat] = await tx.execute(

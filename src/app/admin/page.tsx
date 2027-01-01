@@ -1,4 +1,5 @@
 "use client";
+import { FeverBrand } from "../fever";
 import { createClient } from "@supabase/supabase-js";
 import { useState, useEffect } from "react";
 import type { Prompts } from "../../lib/admin";
@@ -906,7 +907,10 @@ export default function Admin() {
     <main className="console18">
       <div>
         <header className="line">
-          <strong>LUCID</strong>운영 콘솔 · {grant?.env}
+          <strong>
+            <FeverBrand />
+          </strong>
+          운영 콘솔 · {grant?.env}
           <a href="/admin/moderation">신고 심사</a>
           <a href="/">서비스로 이동 ↗</a>
         </header>

@@ -272,24 +272,25 @@ textarea {
   box-shadow: 0 8px 30px rgb(0 0 0 / 0.5);
   backdrop-filter: blur(18px) saturate(1.5);
 }
+/* Pink to violet, as on the logo. The play screen uses it for every work. */
+:root {
+  --pink: #dc397d;
+  --violet: #9b3bd6;
+  --fever: linear-gradient(100deg, var(--pink), var(--violet));
+}
 .mood-paper {
   color: #f3ecf4;
   background:
     url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22160%22%20height%3D%22160%22%3E%3Cfilter%20id%3D%22n%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.9%22%20numOctaves%3D%222%22%20stitchTiles%3D%22stitch%22%2F%3E%3CfeColorMatrix%20values%3D%220%200%200%200%201%20%200%200%200%200%201%20%200%200%200%200%201%20%200%200%200%20.55%200%22%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%22160%22%20height%3D%22160%22%20filter%3D%22url(%23n)%22%2F%3E%3C%2Fsvg%3E")
       0 0 / 160px,
-    radial-gradient(
-      130% 42% at 50% 108%,
-      color-mix(in srgb, var(--key) 34%, transparent),
-      transparent
-    ),
+    radial-gradient(95% 46% at 0% 104%, rgb(220 57 125 / 0.5), transparent),
+    radial-gradient(95% 50% at 100% 104%, rgb(155 59 214 / 0.55), transparent),
     linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--key) 25%, #0c0a0f),
-      color-mix(in srgb, var(--key) 11%, #0c0a0f) 46%,
-      color-mix(in srgb, var(--key) 7%, #0c0a0f) 72%,
-      color-mix(in srgb, var(--key) 17%, #0c0a0f)
+      100deg,
+      color-mix(in srgb, var(--pink) 17%, #0c0a0f),
+      color-mix(in srgb, var(--violet) 19%, #0c0a0f)
     );
-  background-blend-mode: soft-light, normal, normal;
+  background-blend-mode: soft-light, normal, normal, normal;
 }
 .mood-cut {
   mask-image: linear-gradient(to bottom, #000 70%, transparent);
@@ -311,12 +312,12 @@ textarea {
   text-shadow: 0 1px 4px rgb(0 0 0 / 0.7);
   border: 1px solid rgb(240 214 174 / 0.55);
   background:
-    radial-gradient(
-      60% 130% at 50% 0%,
-      color-mix(in srgb, var(--key) 46%, transparent),
-      transparent
-    ),
-    color-mix(in srgb, var(--key) 20%, #0f0b14);
+    linear-gradient(to bottom, transparent, rgb(8 5 12 / 0.38)),
+    linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--pink) 62%, #0f0b14),
+      color-mix(in srgb, var(--violet) 62%, #0f0b14)
+    );
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
   transition:
     opacity 0.35s,
@@ -341,14 +342,14 @@ textarea {
 }
 .mood-choice:hover,
 .mood-choice:active {
-  background-color: color-mix(in srgb, var(--key) 42%, #0f0b14);
+  filter: brightness(1.18);
 }
 
 .mood-choice[data-picked="true"] {
   background:
-    radial-gradient(70% 130% at 50% 0%, var(--high), transparent),
-    linear-gradient(var(--key), color-mix(in srgb, var(--key) 62%, #000));
-  box-shadow: 0 0 34px color-mix(in srgb, var(--key) 80%, transparent);
+    radial-gradient(70% 130% at 50% 0%, rgb(255 219 231 / 0.75), transparent),
+    var(--fever);
+  box-shadow: 0 0 34px rgb(196 58 168 / 0.8);
   transform: scale(1.025);
 }
 .mood-choice[data-picked="false"] {

@@ -12,6 +12,7 @@ export type Screen =
   | "publish"
   | "versions"
   | "events"
+  | "plan"
   | "lorebook"
   | "stats";
 export type Notice = {
@@ -55,6 +56,11 @@ const copy: Record<string, Omit<Notice, "blocking">> = {
     title: "덜 쓴 이벤트가 있어요",
     hint: "이름, 트리거, 진행 가이드를 채워 주세요. 이름은 겹칠 수 없어요.",
     screen: "events",
+  },
+  plot: {
+    title: "스토리 설계를 확인해 주세요",
+    hint: "설계에 쓰인 캐릭터나 상태값이 없어졌어요. 그 사건을 빼거나 기획서를 다시 불러와 주세요.",
+    screen: "plan",
   },
   stats: {
     title: "상태값을 확인해 주세요",

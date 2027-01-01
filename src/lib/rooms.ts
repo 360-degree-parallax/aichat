@@ -6,7 +6,8 @@ export const summaryEvery = z.literal(intervals);
 
 import type { Relation, Rule, Lore } from "./character";
 import type { Look } from "./script";
-import type { Values, Value } from "./stats";
+import type { Tracked } from "./bonds";
+import type { Slot, Values, Value } from "./stats";
 export type Room = {
   summary_every: number;
   opening: {
@@ -17,7 +18,7 @@ export type Room = {
     preview: boolean;
     start: number;
     prologue: string;
-    scenario: { title: string; scene: string };
+    scenario: { title: string; scene: string; choices?: string[] };
     // True when the scene is a guide for the model, not for the reader.
     guided?: boolean;
     model?: string;
@@ -88,6 +89,14 @@ export type Detail = {
 };
 export const values = (r: Room, rows: Step[]): Values =>
   rows.at(-1)?.stats ?? r.initial_stats ?? {};
+// The stats a story reads affection from.
+export const tracked = (
+  r: Room,
+  settings?: { stats?: Slot[] } | null,
+): Tracked => ({
+  slots: settings?.stats ?? [],
+  initial: r.initial_stats ?? {},
+});
 export function current(r: Room, rows: Step[]) {
   return rows.at(-1)?.relation ?? r.initial_relation;
 }

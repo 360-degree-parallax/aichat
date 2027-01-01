@@ -4,3 +4,138 @@
   overflow: hidden;
   font-size: 14px;
 }
+/* The scene editor: every line is one frame on its own plate. */
+.sc {
+  height: clamp(260px, 44vh, 520px);
+  overflow: hidden;
+  border-radius: 12px;
+  background: #f4f4f5;
+  padding: 6px 2px 6px 0;
+}
+.sc:has(.cm-focused) {
+  outline: 2px solid #c42c6b;
+}
+.sc .cm-editor {
+  height: 100%;
+  outline: none;
+}
+.sc .cm-scroller {
+  font-family: inherit;
+  line-height: 1.65;
+}
+.sc .cm-content {
+  padding: 0 8px 40px 0;
+  caret-color: #c42c6b;
+}
+.sc .cm-line {
+  position: relative;
+  margin-left: 36px;
+  padding: 4px 10px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.sc .sc-frame {
+  background: #fff;
+  border-radius: 7px;
+  border: solid #f4f4f5;
+  border-width: 2px 0;
+  background-clip: padding-box;
+}
+.sc .sc-frame::before {
+  content: attr(data-n);
+  position: absolute;
+  right: calc(100% + 9px);
+  color: #71717a;
+  font-size: 12px;
+  line-height: 23px;
+  white-space: nowrap;
+}
+.sc .cm-placeholder {
+  color: #71717a;
+}
+.sc-token {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #9d1f54;
+  font-weight: 600;
+  vertical-align: bottom;
+}
+.sc-token img {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  object-fit: cover;
+  object-position: 50% 10%;
+}
+.sc-person {
+  margin-right: 3px;
+}
+.sc-token[title*="눌러서"] {
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.sc-unknown {
+  color: #b42318;
+  text-decoration: underline wavy;
+  text-underline-offset: 3px;
+}
+.sc .cm-tooltip {
+  overflow: hidden;
+  border: 1px solid #e4e4e7;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.16);
+}
+.sc .cm-tooltip.cm-tooltip-autocomplete > ul {
+  min-width: 260px;
+  max-height: 320px;
+  padding: 6px;
+  font-family: inherit;
+}
+.sc .cm-tooltip-autocomplete > ul > completion-section {
+  border: 0;
+  padding: 8px 8px 4px;
+  color: #71717a;
+  font-size: 12px;
+  opacity: 1;
+}
+.sc .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 8px;
+  padding: 5px 8px;
+  color: #18181b;
+  font-weight: 600;
+}
+.sc .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: #fce7f0;
+  color: #9d1f54;
+}
+.sc .cm-completionDetail {
+  margin-left: auto;
+  color: #71717a;
+  font-style: normal;
+  font-weight: 400;
+  font-size: 12px;
+}
+.sc-thumb {
+  display: block;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #f4f4f5;
+}
+.sc-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 10%;
+}
+.sc-thumb:empty {
+  display: none;
+}
