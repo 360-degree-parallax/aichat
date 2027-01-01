@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { Full } from "../../../lib/upgrade";
 import { Button, Dialog, Files, Icon, Input, Pic, useToast } from "../ui";
 import { useEditor } from "./editor";
+import { FramingDialog } from "./framing";
 export const imageOf = (c: Full["cast"][number], mood: string | null) =>
   mood === null
     ? c.visuals?.portrait
@@ -33,6 +34,7 @@ export function Cell({
   className?: string;
 }) {
   const { change, upload } = useEditor();
+  const [framing, setFraming] = useState(false);
   const id = imageOf(cast, mood);
   const name = (cast.name || "캐릭터") + " " + (mood ?? "기본");
   return (
@@ -66,6 +68,25 @@ export function Cell({
           </span>
         )}
       </Files>
+      {id && (
+        <button
+          type="button"
+          aria-label={name + " 위치와 움직임"}
+          title="위치와 움직임"
+          className="absolute left-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-lg bg-[#18181B]/75 text-white opacity-0 focus:opacity-100 group-hover:opacity-100 max-md:opacity-100"
+          onClick={() => setFraming(true)}
+        >
+          <Icon name="tune" size={14} />
+        </button>
+      )}
+      {framing && id && (
+        <FramingDialog
+          id={id}
+          face
+          title={name}
+          onClose={() => setFraming(false)}
+        />
+      )}
       {id && (
         <button
           type="button"

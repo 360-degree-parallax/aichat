@@ -3,7 +3,12 @@ import type { Stat } from "./stats";
 // Every optional part filled in, as the editor works on it.
 type Member = Draft["cast"][number] & { id: string };
 export type Full = Omit<Draft, "cast"> &
-  Required<Pick<Draft, "ai" | "direction" | "stats" | "media" | "emotions">> & {
+  Required<
+    Pick<
+      Draft,
+      "ai" | "direction" | "stats" | "media" | "emotions" | "motions" | "sounds"
+    >
+  > & {
     cast: Member[];
   };
 export const newStat = (key: string, rest: Partial<Stat> = {}): Stat => ({
@@ -36,7 +41,7 @@ export const fresh = (view: "vn" | "novel" = "vn", title = ""): Draft => ({
   backgrounds: [],
   prologue: "",
   starts: [],
-  direction: { view, stage: "solo", announce: true },
+  direction: { view, stage: "solo", announce: true, effects: true },
 });
 const legacy = [
   ["minAffinity", "affinity", "호감도", "20"],
@@ -111,6 +116,8 @@ export function upgrade(source: Draft, id: () => string): Full {
     emotions: d.emotions ?? [],
     backgrounds: d.backgrounds ?? [],
     media: d.media ?? { folders: [], items: [] },
+    motions: d.motions ?? {},
+    sounds: d.sounds ?? { items: [] },
     ai: d.ai ?? { model: "claude-sonnet-5-5", minimal: true, dice: null },
     direction: d.direction ?? { view: "vn", stage: "solo", announce: true },
   };

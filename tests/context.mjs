@@ -15,7 +15,7 @@ registerHooks({
   },
 });
 const { context, BudgetExceeded } = await import("../src/lib/context.ts");
-const { judge } = await import("../src/lib/judge.ts");
+const { judge, judgeStats } = await import("../src/lib/judge.ts");
 const { cover } = await import("../src/lib/hierarchy.ts");
 const relation = { affinity: 99, trust: 1, status: "초면", mood: "평온" };
 const room = {
@@ -36,9 +36,15 @@ test("Claude structured decision: clamp, reject invalid changes, honor author ru
     RELATION_MODE: "auto",
   });
   let delta = 3;
+  let reply;
   const stub = t.mock.method(globalThis, "fetch", async (_, options) => {
     const body = JSON.parse(options.body);
-    const input = { affinity: delta, trust: -2, status: null, mood: "안도" };
+    const input = reply ?? {
+      affinity: delta,
+      trust: -2,
+      status: null,
+      mood: "안도",
+    };
     return Response.json({
       type: "message",
       id: "msg_test",
@@ -79,6 +85,47 @@ test("Claude structured decision: clamp, reject invalid changes, honor author ru
   );
   assert.equal(scripted.relationship.affinity, 97);
   assert.equal(stub.mock.callCount(), 2);
+
+  // A plotted work with its own stats settles both in one call.
+  const settings = {
+    emotions: ["안도"],
+    stats: [
+      { id: "hp", key: "hp", name: "체력", type: "number", min: 0, max: 100 },
+    ],
+  };
+  const settle = (denied) =>
+    judgeStats(
+      room,
+      [],
+      "문을 연다",
+      { name: "재하", description: "경호원" },
+      settings,
+      signal,
+      undefined,
+      "",
+      { actions: [{ id: 1, intent: "문 열기" }], denied },
+      { hp: 50 },
+    );
+  reply = {
+    affinity: 2,
+    trust: 1,
+    status: null,
+    mood: "안도",
+    actionId: 1,
+    changes: [{ id: "hp", delta: -5, value: null }],
+  };
+  const both = await settle();
+  assert.equal(both.log.source, "claude");
+  assert.equal(both.values.hp, 45);
+  assert.equal(both.relationship.trust, relation.trust + 1);
+  assert.equal(both.actionId, 1);
+  reply = { ...reply, actionId: 9 };
+  assert.equal((await settle()).actionId, undefined);
+  // A secret in the verdict changes nothing.
+  reply = { ...reply, mood: "범인" };
+  const kept = await settle((text) => text.includes("범인"));
+  assert.equal(kept.log.source, "protected");
+  assert.equal(kept.values.hp, 50);
 });
 test("count and trim whole turns, cache stable prefix only, reject oversized required content", async (t) => {
   Object.assign(process.env, {

@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
+import { wav } from "./fixtures/image.mjs";
 async function login() {
   const config = JSON.parse(
     execFileSync("supabase", ["status", "-o", "json"], {
@@ -55,6 +56,16 @@ test("private visuals follow frozen character and active branch", async () => {
     ).status,
     415,
   );
+  const sound = (body) => api(path + "audio", "POST", body, token, "audio/wav");
+  const song = await sound(wav);
+  assert.equal(song.status, 201);
+  const heard = await api("assets?id=" + (await song.json()).id);
+  assert.equal(heard.headers.get("content-type"), "audio/wav");
+  assert.deepEqual(Buffer.from(await heard.arrayBuffer()), wav);
+  // Bytes decide, so a renamed page or picture is refused.
+  for (const body of [Buffer.from("<html><script>1</script>"), png])
+    assert.equal((await sound(body)).status, 415);
+  assert.equal((await sound(Buffer.alloc(4194305, 255))).status, 413);
   const upload = async (kind) =>
     (await read(path + kind, "POST", png, token, "image/png")).id;
   const portrait = await upload("portrait"),

@@ -14,6 +14,7 @@ import {
   Select,
 } from "../ui";
 import { useEditor } from "./editor";
+import { Framing } from "./framing";
 import { another, Main } from "./parts";
 type Item = Full["media"]["items"][number];
 const uses = { ai: "AI 사용", scene: "연출 씬에서만" };
@@ -420,11 +421,6 @@ function EditItem({ id, onClose }: { id: string; onClose: () => void }) {
   };
   return (
     <Dialog title="이미지" onClose={close}>
-      <Pic
-        id={id}
-        alt={m.name}
-        className="h-[280px] w-full rounded-xl [&_img]:object-contain"
-      />
       <Input
         label="이름"
         required
@@ -457,6 +453,7 @@ function EditItem({ id, onClose }: { id: string; onClose: () => void }) {
           ]}
         />
       </div>
+      <Framing id={id} />
       <Button look="main" onClick={close}>
         완료
       </Button>

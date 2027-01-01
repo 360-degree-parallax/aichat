@@ -1,7 +1,7 @@
 import { scene } from "./character";
 import type { Settings } from "./context";
 import { shown, type Room, type Step } from "./rooms";
-import { blocks, stage, type Block } from "./script";
+import { blocks, isCue, stage, type Block } from "./script";
 
 export const direction =
   "\n#형식 줄별 지문/[대사|인물명] 말/[독백|인물명] 생각. 끝 두 줄 [선택] 서로 다른 유저 행동·발화 각 100자 이내★(미실행).";
@@ -23,6 +23,14 @@ export function script(s: Settings) {
       ? "설명에 꼭 맞는 순간이면 [상황|이름]을 한 줄로 한 번까지 쓸 수 있다. 쓸 수 있는 상황은 " +
         JSON.stringify(s.media) +
         " 뿐이다."
+      : "",
+    s.sounds?.length
+      ? "장면의 분위기가 when에 맞게 바뀌는 순간이면 그 줄 앞에 한 줄로 [음악|이름] 또는 [효과음|이름]을 각각 한 번까지 쓸 수 있다. 쓸 수 있는 소리는 " +
+        JSON.stringify(s.sounds) +
+        " 뿐이다."
+      : "",
+    s.effects
+      ? "충격이 크거나 놀라는 순간이면 그 줄 앞에 한 줄로 [연출|흔들기] 또는 [연출|번쩍임]을 한 번까지 쓸 수 있다."
       : "",
     s.minimal
       ? "사용자가 맡은 주인공의 대사, 행동, 생각을 대신 쓰지 않는다."
@@ -70,6 +78,7 @@ export function readStory(room: Room, rows: Step[], mode: "vn" | "novel") {
     ? stage(blocks(room.opening.prologue), room.visuals, background)
     : [];
   background = opening.at(-1)?.background ?? background;
+  let music = opening.at(-1)?.music;
   const turns = rows.map((row) => {
     const mood = (row.relation ?? room.initial_relation).mood;
     const visual = scene(
@@ -86,11 +95,16 @@ export function readStory(room: Room, rows: Step[], mode: "vn" | "novel") {
       { kind: "player", speaker: "나", text: row.question },
       ...blocks(row.answer),
     ];
+    const staged = work
+      ? stage(list, room.visuals, background, mood, music)
+      : null;
+    music = staged?.at(-1)?.music ?? music;
+    if (staged?.at(-1)?.music === null) music = null;
     const segments = (
-      work
-        ? stage(list, room.visuals, background, mood)
+      staged
+        ? staged
         : list
-            .filter((b) => b.kind !== "background" && b.kind !== "media")
+            .filter((b) => !isCue(b))
             .map((b) => ({
               ...b,
               portrait:

@@ -32,6 +32,7 @@ import { World } from "./world";
 import { Cast } from "./cast";
 import { Images } from "./images";
 import { Media } from "./media";
+import { Sounds } from "./sounds";
 import { Prologue } from "./prologue";
 import { Ai, Direction } from "./settings";
 import { Publish, Versions } from "./publish";
@@ -43,6 +44,7 @@ const screens: Record<Screen, React.ComponentType> = {
   cast: Cast,
   images: Images,
   media: Media,
+  sounds: Sounds,
   prologue: Prologue,
   ai: Ai,
   direction: Direction,
@@ -60,6 +62,7 @@ const groups: [string, [Screen, string, Shape, ((d: Full) => number)?][]][] = [
       ["cast", "캐릭터", "user", (d) => d.cast.length],
       ["images", "캐릭터 이미지", "face"],
       ["media", "미디어", "image", (d) => d.media.items.length],
+      ["sounds", "소리", "sound", (d) => d.sounds.items.length],
       ["prologue", "프롤로그", "book", (d) => d.starts.length],
     ],
   ],

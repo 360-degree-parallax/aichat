@@ -5,6 +5,7 @@ import { creative, prose, usage, lengthOf, leadText } from "./budget";
 import { entry } from "./character";
 import { models } from "./models";
 import { blocks, lookOf, named, stage } from "./script";
+import { motion } from "./cue";
 import { stats, condition, effect } from "./stats";
 import { z } from "zod";
 export const field = (limit: number) =>
@@ -84,6 +85,7 @@ export const draft = z
           name: name(40),
           assetId: asset.optional(),
           keywords: words,
+          music: asset.optional(),
         }),
       )
       .max(11)
@@ -115,6 +117,29 @@ export const draft = z
           .default([]),
       })
       .optional(),
+    // Where each image stands and how it moves, by image.
+    motions: z
+      .record(asset, motion)
+      .refine((m) => Object.keys(m).length <= 300)
+      .optional(),
+    sounds: z
+      .strictObject({
+        main: asset.optional(),
+        items: z
+          .array(
+            z.strictObject({
+              assetId: asset,
+              name: name(40).min(1),
+              kind: z.enum(["music", "effect"]),
+              volume: z.int().min(0).max(100).default(80),
+              use: z.enum(["ai", "scene"]).default("scene"),
+              when: field(200).default(""),
+            }),
+          )
+          .max(60)
+          .default([]),
+      })
+      .optional(),
     ai: z
       .strictObject({
         model: models,
@@ -133,6 +158,7 @@ export const draft = z
         view: z.enum(["vn", "novel"]),
         stage: z.enum(["group", "solo"]),
         announce: z.boolean(),
+        effects: z.boolean().optional(),
       })
       .optional(),
     stats: stats.optional(),
@@ -258,7 +284,7 @@ export function places(d: Draft) {
       seen.set(s.place, s.background);
   return [...seen].map(([name, asset]) => ({ name, asset }));
 }
-// Images a reader needs while playing, and those shown before that.
+// Images and sounds a reader needs while playing, and those shown before that.
 export function pictures(d: Draft) {
   const open = [
     d.cover,
@@ -276,6 +302,7 @@ export function pictures(d: Draft) {
     ]),
     ...(d.backgrounds ?? []).map((b) => b.assetId),
     ...(d.media?.items ?? []).map((m) => m.assetId),
+    ...(d.sounds?.items ?? []).map((s) => s.assetId),
   ];
   const clean = (ids: (string | null | undefined)[]) => [
     ...new Set(ids.filter((x): x is string => !!x)),

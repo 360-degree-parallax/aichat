@@ -53,6 +53,7 @@ const shapes = {
     "M12 20C5 15 3 12 3 8.5a4.5 4.5 0 0 1 9-1 4.5 4.5 0 0 1 9 1C21 12 19 15 12 20z",
   mark: "M6 4h12v16l-6-4-6 4z",
   menu: "M4 7h16M4 12h16M4 17h16",
+  sound: "M4 10v4h4l5 4V6L8 10zM16 9c2 2 2 4 0 6M18.5 6.5c4 4 4 7 0 11",
   clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3 2",
   tune: "M4 7h9M19 7h1M4 17h1M11 17h9M16 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M8 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6",
   more: "M12 5v.01M12 12v.01M12 19v.01",
@@ -165,6 +166,7 @@ export function Files({
   label,
   className = "",
   disabled,
+  audio,
 }: {
   onFiles: (files: File[]) => void;
   children: ReactNode;
@@ -172,6 +174,7 @@ export function Files({
   label?: string;
   className?: string;
   disabled?: boolean;
+  audio?: boolean;
 }) {
   return (
     <label
@@ -183,7 +186,11 @@ export function Files({
     >
       <input
         type="file"
-        accept="image/png,image/jpeg,image/webp"
+        accept={
+          audio
+            ? ".mp3,.m4a,.ogg,.wav,audio/mpeg,audio/mp4,audio/ogg,audio/wav"
+            : "image/png,image/jpeg,image/webp"
+        }
         aria-label={label}
         multiple={multiple}
         disabled={disabled}

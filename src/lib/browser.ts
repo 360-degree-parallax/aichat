@@ -63,6 +63,18 @@ export async function call<T = any>(
 
 // Images need the account token, so they are fetched once and kept as blobs.
 const pictures = new Map<string, Promise<string>>();
+// Also used for sounds.
+export function assetUrl(id: string) {
+  let load = pictures.get(id);
+  if (!load) {
+    load = request("assets?id=" + id)
+      .then((r) => r.blob())
+      .then((b) => URL.createObjectURL(b));
+    pictures.set(id, load);
+    load.catch(() => pictures.delete(id));
+  }
+  return load;
+}
 export function useImage(id?: string | null) {
   const [state, set] = useState<{ id?: string; url: string | null }>({
     url: null,
@@ -70,15 +82,7 @@ export function useImage(id?: string | null) {
   useEffect(() => {
     if (!id) return;
     let on = true;
-    let load = pictures.get(id);
-    if (!load) {
-      load = request("assets?id=" + id)
-        .then((r) => r.blob())
-        .then((b) => URL.createObjectURL(b));
-      pictures.set(id, load);
-      load.catch(() => pictures.delete(id));
-    }
-    load.then(
+    assetUrl(id).then(
       (url) => on && set({ id, url }),
       () => on && set({ id, url: null }),
     );
@@ -89,6 +93,19 @@ export function useImage(id?: string | null) {
   return state.id === id ? state.url : null;
 }
 export type Kind = "portrait" | "expression" | "background" | "cover" | "media";
+export async function uploadAudio(file: File, name: string) {
+  const q = new URLSearchParams({ kind: "audio", name, alt: name });
+  const e = await request("assets?" + q, "POST", file).catch((e) => e);
+  if (!(e instanceof Response))
+    throw e instanceof Failure && (e.status === 413 || e.status === 415)
+      ? Error(
+          e.status === 413
+            ? "4MB보다 커요. 4분 안쪽의 MP3로 줄여 주세요."
+            : "MP3, M4A, OGG, WAV만 올릴 수 있어요.",
+        )
+      : e;
+  return ((await e.json()) as { id: string }).id;
+}
 export async function uploadImage(file: File, kind: Kind, name: string) {
   const title = Array.from(name.trim() || "이미지")
     .slice(0, 60)

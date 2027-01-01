@@ -1,5 +1,11 @@
 "use client";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { Icon } from "../../../studio/ui";
 
 // A full page opened from the menu, over the story.
@@ -91,6 +97,41 @@ export function Toggle({
         />
       </span>
     </button>
+  );
+}
+export function Volume({
+  text,
+  on,
+  onToggle,
+  value,
+  onChange,
+}: {
+  text: string;
+  on: boolean;
+  onToggle: (on: boolean) => void;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div>
+      <Toggle text={text} on={on} onChange={onToggle} />
+      {on && (
+        <div className="flex items-center gap-3 px-4 pb-2 text-[#C9BFD0]">
+          <input
+            type="range"
+            aria-label={text + " 음량"}
+            min={5}
+            max={100}
+            step={5}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            style={{ "--fill": value + "%" } as CSSProperties}
+            className="mood-volume h-8 flex-1"
+          />
+          <span className="w-8 text-right text-[13px]">{value}</span>
+        </div>
+      )}
+    </div>
   );
 }
 export function Pick<T extends string>({

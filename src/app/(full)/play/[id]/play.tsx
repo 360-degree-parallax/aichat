@@ -17,7 +17,7 @@ import { sizeNames, sizes, usePref, type Size } from "../../../session";
 import { Icon } from "../../../studio/ui";
 import { Book, Lines, read, split, useTalk } from "../../../talk";
 import { History, Media, Menu, Models, type Page } from "./menu";
-import { Choose, Group, Pick, Sheet, Toggle } from "./options";
+import { Choose, Group, Pick, Sheet, Toggle, Volume } from "./options";
 
 type Flag = "on" | "off";
 type Pace = "0.5" | "1" | "1.5" | "2";
@@ -41,6 +41,11 @@ export function Talk({ id }: { id: string }) {
   const [pace, setPace] = usePref<Pace>("pace", "1");
   const [announce, setAnnounce] = usePref<Flag | "">("announce", "");
   const [font, setFont] = usePref<"serif" | "sans">("font", "serif");
+  const [song, setSong] = usePref<Flag>("music", "on");
+  const [songLevel, setSongLevel] = usePref<string>("musicVolume", "60");
+  const [sound, setSound] = usePref<Flag>("sound", "on");
+  const [soundLevel, setSoundLevel] = usePref<string>("soundVolume", "70");
+  const [motion, setMotion] = usePref<Flag>("motion", "on");
   // The menu, or one of the pages opened from it.
   const [page, setPage] = useState<Page | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -304,6 +309,25 @@ export function Talk({ id }: { id: string }) {
               text="상태값 변화 표시"
               on={announce ? announce === "on" : chat.play.announce}
               onChange={(on) => setAnnounce(on ? "on" : "off")}
+            />
+            <Volume
+              text="배경 음악"
+              on={song === "on"}
+              onToggle={(on) => setSong(on ? "on" : "off")}
+              value={songLevel}
+              onChange={setSongLevel}
+            />
+            <Volume
+              text="효과음"
+              on={sound === "on"}
+              onToggle={(on) => setSound(on ? "on" : "off")}
+              value={soundLevel}
+              onChange={setSoundLevel}
+            />
+            <Toggle
+              text="화면 움직임"
+              on={motion === "on"}
+              onChange={(on) => setMotion(on ? "on" : "off")}
             />
             <Pick text="글꼴" value={font} onChange={setFont} options={fonts} />
             <Pick

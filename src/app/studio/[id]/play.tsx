@@ -62,6 +62,7 @@ export function Play({
     text,
     setText,
     setAt,
+    auto,
     setAuto,
     busy,
     error,
@@ -193,6 +194,7 @@ export function Play({
     onChoice: (choice: number) => void send({ choice }),
     onStop: () => abort.current?.abort(),
     empty: "왼쪽 연출 씬에 첫 줄을 쓰면 여기에 나와요.",
+    quiet: !big && !auto && !room,
     onExit: big ? () => setBig(false) : undefined,
   };
   const tools = (

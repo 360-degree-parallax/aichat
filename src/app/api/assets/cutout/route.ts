@@ -19,7 +19,7 @@ async function handlePOST(req: Request) {
   if (!input.success) return status(400);
   const { id } = input.data;
   const [row] = await database().execute<{ data: string }>(
-    sql`select encode(content,'base64') as data from assets where owner_id=${user} and id=${id}`,
+    sql`select encode(content,'base64') as data from assets where owner_id=${user} and id=${id} and kind<>'audio'`,
   );
   if (!row) return status(404);
   const result = await cutout(Buffer.from(row.data, "base64"));

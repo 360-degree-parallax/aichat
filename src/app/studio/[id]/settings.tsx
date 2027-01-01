@@ -95,6 +95,12 @@ export function Direction() {
           on={d.direction.announce}
           onChange={(on) => change((d) => void (d.direction.announce = on))}
         />
+        <Switch
+          label="대화 중 화면 효과"
+          note="놀라거나 부딪히는 순간에 AI가 화면을 흔들거나 번쩍이게 해요."
+          on={d.direction.effects ?? false}
+          onChange={(on) => change((d) => void (d.direction.effects = on))}
+        />
       </Box>
     </Main>
   );

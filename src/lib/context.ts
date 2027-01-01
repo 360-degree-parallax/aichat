@@ -70,6 +70,8 @@ export type Settings = {
   stats: Slot[];
   emotions: string[];
   media: { name: string; when: string }[];
+  sounds?: { name: string; kind: "음악" | "효과음"; when: string }[];
+  effects?: boolean;
   minimal: boolean;
   dice: { min: number; max: number } | null;
 };

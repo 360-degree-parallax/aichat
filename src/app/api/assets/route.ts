@@ -8,6 +8,8 @@ import { database, owner } from "../../../lib/history";
 import { lock } from "../../../lib/rooms";
 
 const limit = 15 * 1024 * 1024;
+// Hosted functions pass about 4.5 MB at most: four minutes of music at 128k.
+const audioLimit = 4 * 1024 * 1024;
 const status = (status: number) => new Response(null, { status });
 const fields = sql`id,kind,name,alt,width,height,transparent,octet_length(content) as bytes`;
 const text = (n: number) =>
@@ -19,7 +21,14 @@ const text = (n: number) =>
     .refine((s) => !s.includes("\0"));
 const labels = z.strictObject({ name: text(60), alt: text(300) });
 const upload = labels.extend({
-  kind: z.enum(["portrait", "expression", "background", "cover", "media"]),
+  kind: z.enum([
+    "portrait",
+    "expression",
+    "background",
+    "cover",
+    "media",
+    "audio",
+  ]),
 });
 const identity = z.strictObject({ id: z.uuid().toLowerCase() });
 async function handleGET(req: Request) {
@@ -36,24 +45,38 @@ async function handleGET(req: Request) {
       ),
     });
   if (!z.uuid().safeParse(id).success) return status(400);
-  const [row] = await database().execute<{ data: string }>(
-    sql`select encode(content,'base64') as data from assets a where id=${id} and (owner_id=${user}
+  const [row] = await database().execute<{ kind: string; data: string }>(
+    sql`select kind,encode(content,'base64') as data from assets a where id=${id} and (owner_id=${user}
  or exists(select 1 from chats where owner_id=${user} and media @> to_jsonb(a.id::text))
  or exists(select 1 from editions e join works w on w.id=e.work_id and w.published=e.version
  where e.assets @> to_jsonb(a.id::text) and not w.suspended and not blocked(w.owner_id,${user})))`,
   );
-  return row
-    ? new Response(new Uint8Array(Buffer.from(row.data, "base64")), {
-        headers: {
-          "Content-Type": "image/webp",
-          "Cache-Control": "private, no-store",
-          "X-Content-Type-Options": "nosniff",
-        },
-      })
-    : status(404);
+  if (!row) return status(404);
+  const data = Buffer.from(row.data, "base64");
+  return new Response(new Uint8Array(data), {
+    headers: {
+      "Content-Type":
+        row.kind === "audio"
+          ? (audioType(data) ?? "application/octet-stream")
+          : "image/webp",
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }
 
-async function convert(req: Request) {
+// The bytes decide what a sound is, not the name or header it came with.
+function audioType(b: Uint8Array) {
+  const at = (i: number, s: string) =>
+    Buffer.from(b.subarray(i, i + s.length)).toString("latin1") === s;
+  if (at(0, "ID3") || (b[0] === 0xff && (b[1] & 0xe6) === 0xe2))
+    return "audio/mpeg";
+  if (at(0, "OggS")) return "audio/ogg";
+  if (at(0, "RIFF") && at(8, "WAVE")) return "audio/wav";
+  if (at(4, "ftypM4A")) return "audio/mp4";
+  return null;
+}
+async function receive(req: Request, limit: number) {
   const reader = req.body?.getReader();
   if (!reader) return status(400);
   const chunks: Uint8Array[] = [];
@@ -68,7 +91,12 @@ async function convert(req: Request) {
     }
     chunks.push(value);
   }
-  const image = sharp(Buffer.concat(chunks), {
+  return Buffer.concat(chunks);
+}
+async function convert(req: Request) {
+  const source = await receive(req, limit);
+  if (source instanceof Response) return source;
+  const image = sharp(source, {
     limitInputPixels: 16000000,
     failOn: "warning",
   });
@@ -90,6 +118,12 @@ async function convert(req: Request) {
     transparent: meta.hasAlpha && !(await sharp(data).stats()).isOpaque,
   };
 }
+async function record(req: Request) {
+  const data = await receive(req, audioLimit);
+  if (data instanceof Response) return data;
+  if (!audioType(data)) return status(415);
+  return { data, info: { width: 0, height: 0 }, transparent: false };
+}
 async function handlePOST(req: Request) {
   const user = req.method === "GET" ? await owner(req) : await writer(req);
   if (user instanceof Response) return user;
@@ -101,7 +135,9 @@ async function handlePOST(req: Request) {
   );
   if (!input.success) return status(400);
   const { kind, name, alt } = input.data;
-  const result = await convert(req).catch(() => status(415));
+  const result = await (kind === "audio" ? record(req) : convert(req)).catch(
+    () => status(415),
+  );
   if (result instanceof Response) return result;
   const { data, info, transparent } = result;
   const [item] = await database()

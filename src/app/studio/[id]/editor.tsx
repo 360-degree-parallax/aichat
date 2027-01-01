@@ -45,4 +45,8 @@ export function replaceImage(d: Full, from: string, to: string) {
     }
   for (const b of d.backgrounds) b.assetId = swap(b.assetId);
   for (const m of d.media.items) m.assetId = swap(m.assetId)!;
+  if (d.motions[from]) {
+    d.motions[to] = d.motions[from];
+    delete d.motions[from];
+  }
 }

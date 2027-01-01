@@ -14,11 +14,13 @@ import {
   Label,
   moved,
   Pic,
+  Select,
   useSort,
   Words,
 } from "../ui";
 import { AddMood, Cell, imageOf, setImage, useBulk } from "./cells";
 import { useEditor } from "./editor";
+import { Framing } from "./framing";
 import { another, Main } from "./parts";
 export function Images() {
   const { d, change, upload, cut, go } = useEditor();
@@ -333,6 +335,22 @@ function EditPlace({ i, onClose }: { i: number; onClose: () => void }) {
         대화에 키워드가 나오면 이 배경으로 바뀌어요. 키워드가 없는 첫 배경이
         기본 배경이에요.
       </p>
+      {d.sounds.items.some((s) => s.kind === "music") && (
+        <Select
+          label="이 배경의 음악"
+          value={b.music ?? ""}
+          onChange={(v) =>
+            change((d) => void (d.backgrounds[i].music = v || undefined))
+          }
+          options={[
+            ["", "나오던 음악 그대로"],
+            ...d.sounds.items
+              .filter((s) => s.kind === "music")
+              .map((s): [string, string] => [s.assetId, s.name]),
+          ]}
+        />
+      )}
+      {b.assetId && <Framing key={b.assetId} id={b.assetId} />}
       <div className="flex justify-between">
         <Button
           icon="trash"

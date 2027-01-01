@@ -5,6 +5,7 @@ export type Screen =
   | "cast"
   | "images"
   | "media"
+  | "sounds"
   | "prologue"
   | "ai"
   | "direction"

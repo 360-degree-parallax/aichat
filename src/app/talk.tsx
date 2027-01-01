@@ -9,6 +9,17 @@ import {
 } from "react";
 import { call, explain, Failure, request, useImage } from "../lib/browser";
 import type { Detail } from "../lib/rooms";
+import {
+  colors,
+  rest,
+  type Effect,
+  type Motion,
+  type Sound,
+  type Spot,
+} from "../lib/cue";
+import { Moving, shake, type Move } from "./motion";
+import { music, play } from "./sound";
+import { usePref } from "./session";
 import { blocks, stage, type Frame, type Look } from "../lib/script";
 import { label, type Value } from "../lib/stats";
 import { Icon } from "./studio/ui";
@@ -98,7 +109,6 @@ export function Image({
     <img src={url} alt={alt} className={className} style={style} />
   ) : null;
 }
-// Remembers how everyone looked, so a streaming answer can be staged too.
 // A whole picture on any screen. Its own blur fills what is left over.
 export const Still = ({ id, alt }: { id: string; alt: string }) => (
   <>
@@ -114,6 +124,7 @@ export const Still = ({ id, alt }: { id: string; alt: string }) => (
     />
   </>
 );
+// Remembers how everyone looked, so a streaming answer can be staged too.
 function lookFrom(frames: Frame[]): Look {
   const cast = new Map<string, NonNullable<Look["cast"]>[number]>();
   for (const f of frames) {
@@ -124,7 +135,8 @@ function lookFrom(frames: Frame[]): Look {
       c.expressions.push({ mood: f.mood, assetId: f.portrait });
     cast.set(f.speaker, c);
   }
-  return { expressions: [], scenes: [], cast: [...cast.values()] };
+  const motions = Object.assign({}, ...frames.map((f) => f.motions ?? {}));
+  return { expressions: [], scenes: [], cast: [...cast.values()], motions };
 }
 // One conversation on screen: reading position, sending, streaming and undo.
 export function useTalk<S = undefined>({
@@ -203,7 +215,13 @@ export function useTalk<S = undefined>({
         background: place,
         turn,
       },
-      ...stage(blocks(whole), seen, place).map((f) => ({ ...f, turn })),
+      ...stage(
+        blocks(whole),
+        seen,
+        place,
+        undefined,
+        settled.at(-1)?.music,
+      ).map((f) => ({ ...f, turn })),
     ];
   }, [live, settled, chat, seen]);
   const last = Math.max(0, frames.length - 1);
@@ -397,6 +415,8 @@ export type Common = {
   meters: Meter[];
   choices: string[];
   gains: Gain[];
+  // The studio preview stays silent until it is really played.
+  quiet?: boolean;
   text: string;
   setText: (text: string) => void;
   sendText: () => void;
@@ -730,18 +750,29 @@ export function Lines({
   );
 }
 type Scene = { cg: string | null; back: string | null; face: string | null };
+export const shownIn = (s: Scene) => s.cg ?? s.face ?? s.back;
 type Leaf = {
   turn: number;
   from: number;
   to: number;
   scene: Scene;
   lines: Shown[];
+  // Where the picture stands, and whether it just came on.
+  spot: Spot;
+  motion?: Motion;
+  first: boolean;
+  move: Move | null;
+  effects: Effect[];
+  sounds: Sound[];
+  music?: Sound | null;
 };
 const weigh = (l: Leaf) => l.lines.reduce((n, f) => n + f.text.length + 26, 0);
 // A few lines to a page, and a new page whenever the picture changes.
 export function split(frames: Shown[], answer: boolean) {
   const list: Leaf[] = [];
   let scene: Scene = { cg: null, back: null, face: null };
+  let spot = rest;
+  const motions: Record<string, Motion> = {};
   for (const [i, f] of frames.entries()) {
     const was = scene;
     let now = list.at(-1);
@@ -760,9 +791,39 @@ export function split(frames: Shown[], answer: boolean) {
       !now ||
       now.turn !== f.turn ||
       (moved && (now.lines.length || (f.media && now.scene.cg))) ||
+      ((f.effects || f.sounds) && now.lines.length) ||
       (now.lines.length && weigh(now) + f.text.length > 190)
     )
-      list.push((now = { turn: f.turn, from: i, to: i, scene, lines: [] }));
+      list.push(
+        (now = {
+          turn: f.turn,
+          from: i,
+          to: i,
+          scene,
+          lines: [],
+          spot,
+          motion: motions[shownIn(was) ?? ""],
+          first: false,
+          move: null,
+          effects: [],
+          sounds: [],
+        }),
+      );
+    Object.assign(motions, f.motions);
+    const id = shownIn(scene);
+    if (id && id !== shownIn(was)) {
+      now.motion = motions[id];
+      now.first = true;
+      now.move = null;
+      now.spot = spot = now.motion?.to ?? rest;
+    }
+    for (const e of f.effects ?? [])
+      if (e.kind === "move") {
+        now.move = e;
+        spot = e.to;
+      } else now.effects.push(e);
+    now.sounds.push(...(f.sounds ?? []));
+    if (f.music !== undefined) now.music = f.music;
     now.to = i;
     now.scene = scene;
     if (!f.media) now.lines.push(f);
@@ -774,38 +835,128 @@ export function split(frames: Shown[], answer: boolean) {
       ...end,
       from: end.to,
       lines: end.lines.splice(-1),
+      spot,
+      first: false,
+      move: null,
+      effects: [],
+      sounds: [],
     });
     end.to--;
   }
   return list;
 }
+// The studio frames a picture exactly as the reader will see it.
+export const Picture = ({ url, face }: { url: string; face: boolean }) => (
+  // eslint-disable-next-line @next/next/no-img-element
+  <img
+    src={url}
+    alt=""
+    draggable={false}
+    className={
+      "absolute inset-0 h-full w-full max-w-none object-cover " +
+      (face ? "top-[50px]! object-[50%_6%]" : "st-fade object-[50%_12%]")
+    }
+  />
+);
+// Screen commands and sounds of the page that just opened.
+function useCues(
+  leaf: Leaf | undefined,
+  at: string,
+  gains: Gain[],
+  quiet?: boolean,
+) {
+  const page = useRef<HTMLDivElement>(null);
+  const veil = useRef<HTMLDivElement>(null);
+  const [motion] = usePref<"on" | "off">("motion", "on");
+  const [song] = usePref<"on" | "off">("music", "on");
+  const [songLevel] = usePref<string>("musicVolume", "60");
+  const [sound] = usePref<"on" | "off">("sound", "on");
+  const [soundLevel] = usePref<string>("soundVolume", "70");
+  const loud = quiet || sound === "off" ? 0 : Number(soundLevel);
+  const still = motion === "off";
+  const track = leaf?.music;
+  const volume = quiet || song === "off" ? 0 : Number(songLevel);
+  const [id, own] = [track?.id, track?.volume ?? 0];
+  useEffect(() => {
+    music(id ? { id, volume: own } : null, volume);
+  }, [id, own, volume]);
+  useEffect(() => () => music(null, 0), []);
+  const latest = useRef({ leaf, loud, still });
+  useEffect(() => {
+    latest.current = { leaf, loud, still };
+  });
+  // Sounds may arrive a moment after the words, when an answer is saved.
+  const cue = at + JSON.stringify([leaf?.effects, leaf?.sounds]);
+  const opened = useRef("");
+  useEffect(() => {
+    const { leaf, loud, still } = latest.current;
+    if (!leaf) return;
+    if (opened.current && opened.current !== at) play("turn", loud);
+    opened.current = at;
+    for (const s of leaf.sounds) play(s, loud);
+    if (still || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const running = leaf.effects.map((e) => {
+      if (e.kind === "shake") return shake(page.current!, e);
+      const dark = e.kind === "dark";
+      veil.current!.style.background =
+        e.kind === "flash" ? colors[e.color] : "#000";
+      return veil.current!.animate(
+        dark
+          ? [{ opacity: 1 }, { opacity: 1, offset: 0.35 }, { opacity: 0 }]
+          : [{ opacity: 0.9 }, { opacity: 0 }],
+        {
+          duration: (e.kind === "move" ? 0 : e.seconds) * 1000,
+          easing: "ease-out",
+        },
+      );
+    });
+    return () => running.forEach((a) => a.cancel());
+  }, [at, cue]);
+  useEffect(() => {
+    if (!gains.length) return;
+    const g = gains[0];
+    play(
+      Number(g.meter.value) < Number(g.from) ? "down" : "up",
+      latest.current.loud,
+    );
+  }, [gains]);
+  return { page, veil, still, chime: () => play("pick", loud) };
+}
 // One picture: the moment itself, or else the speaker, in its own colours.
-function Scenery({ scene, gains }: { scene: Scene; gains: Gain[] }) {
+function Scenery({
+  leaf,
+  gains,
+  still,
+}: {
+  leaf: Leaf;
+  gains: Gain[];
+  still: boolean;
+}) {
+  const { scene } = leaf;
   const face = scene.cg ? null : scene.face;
-  const id = scene.cg ?? face ?? scene.back;
+  const id = shownIn(scene);
+  const url = useImage(id);
   return (
     // It gives way when the choices need the room.
     <div className="relative -mt-[64px] min-h-[36%] flex-[0_1_54%]">
-      {id && (
+      {url && (
         <div
+          key={id}
           aria-hidden
           className={
             "mood-cut absolute inset-0 overflow-hidden" +
             (face ? " mood-plain" : "")
           }
         >
-          <Image
-            key={id}
-            id={id}
-            alt=""
-            className={
-              "absolute inset-0 w-full object-cover " +
-              // White paper and a cut-out both end up on the same plain wall.
-              (face
-                ? "top-[50px]! h-full object-[50%_6%] mix-blend-multiply"
-                : "st-fade h-full object-[50%_12%]")
-            }
-          />
+          <Moving
+            motion={leaf.motion}
+            spot={leaf.spot}
+            first={leaf.first}
+            move={leaf.move}
+            still={still}
+          >
+            <Picture url={url} face={!!face} />
+          </Moving>
         </div>
       )}
       <Gains gains={gains} />
@@ -828,10 +979,19 @@ export function Book(p: Common) {
   );
   const leaf = list[now];
   const end = now === last;
+  // The next picture is fetched early, so it turns together with its words.
+  const next = list[now + 1];
+  useImage(next && shownIn(next.scene));
   const to = (i: number) => {
     const next = list[Math.min(last, Math.max(0, i))];
     if (next) setAt(next.to);
   };
+  const { page, veil, still, chime } = useCues(
+    leaf,
+    leaf ? leaf.turn + "." + now : "",
+    p.gains,
+    p.quiet,
+  );
   const [picked, setPicked] = useState<number | null>(null);
   const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(waiting.current), []);
@@ -839,6 +999,7 @@ export function Book(p: Common) {
   const pick = (i: number) => {
     if (picked !== null) return;
     setPicked(i);
+    chime();
     waiting.current = setTimeout(() => {
       setPicked(null);
       p.onChoice(i);
@@ -846,7 +1007,15 @@ export function Book(p: Common) {
   };
   const say = "font-serif text-[calc(17px*var(--say,1))] ";
   return (
-    <div className="mood-paper absolute inset-0 mx-auto flex max-w-[430px] flex-col pb-[var(--dock)]">
+    <div
+      ref={page}
+      className="mood-paper absolute inset-0 mx-auto flex max-w-[430px] flex-col pb-[var(--dock)]"
+    >
+      <div
+        ref={veil}
+        aria-hidden
+        className="pointer-events-none absolute inset-0 z-20 opacity-0"
+      />
       <div className="relative z-10 px-3 pt-2.5">
         <Top {...p} />
         <Gauges
@@ -890,7 +1059,9 @@ export function Book(p: Common) {
           to(now + (e.clientX - b.left < b.width / 3 ? -1 : 1));
         }}
       >
-        {leaf && <Scenery scene={leaf.scene} gains={open ? [] : p.gains} />}
+        {leaf && (
+          <Scenery leaf={leaf} gains={open ? [] : p.gains} still={still} />
+        )}
         {!leaf ? (
           <p className="p-6 font-serif">{p.empty}</p>
         ) : (

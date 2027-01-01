@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
 import sharp from "sharp";
-import { upload } from "./fixtures/image.mjs";
+import { upload, wav } from "./fixtures/image.mjs";
 async function login() {
   const config = JSON.parse(
     execFileSync("supabase", ["status", "-o", "json"], {
@@ -55,7 +55,23 @@ test("author-defined stats gate events once, stay editable in tests and hide rul
       upload(author, k),
     ),
   );
+  const song = await upload(author, "audio", wav);
   const draft = {
+    sounds: {
+      main: song,
+      items: [
+        { assetId: song, name: "밤비", kind: "music", use: "ai", when: "비" },
+      ],
+    },
+    motions: {
+      [alley]: {
+        from: { x: 10, y: 0, zoom: 130 },
+        to: { x: -10, y: 0, zoom: 130 },
+        seconds: 4,
+        ease: "linear",
+        loop: false,
+      },
+    },
     title: "목적지 미정",
     cover,
     world: "비밀 세계",
@@ -124,7 +140,7 @@ test("author-defined stats gate events once, stay editable in tests and hide rul
         title: "집 앞",
         scene: "숨은 가이드",
         prologue:
-          "[배경|밤 골목]\n차가 멈췄다.\n[대사|재하|긴장] {user}은 내리지 마세요.",
+          "[배경|밤 골목]\n[효과음|천둥]\n[연출|흔들기]\n차가 멈췄다.\n[대사|재하|긴장] {user}은 내리지 마세요.",
       },
     ],
   };
@@ -230,6 +246,7 @@ test("author-defined stats gate events once, stay editable in tests and hide rul
   assert.equal(intro.scenes[0].frames[1].speaker, "재하");
   assert.ok(intro.locked > 0);
   assert.ok(!intro.gallery.includes(photo));
+  await api("assets?id=" + song, "GET", undefined, 404, reader);
   assert.doesNotMatch(
     JSON.stringify(intro),
     /숨은|믿으면|비밀 세계|검은 차|의뢰인|경호원/,
@@ -265,6 +282,12 @@ test("author-defined stats gate events once, stay editable in tests and hide rul
   const open = await api("works/play", "POST", named("서윤"), 201, reader);
   assert.match(JSON.stringify(await read(reader, open.id)), /서윤은 내리지/);
   assert.ok(!JSON.stringify(open).includes("숨은"));
+  const [scene] = (await read(reader, open.id)).reader.openingFrames;
+  assert.deepEqual(scene.music, { id: song, volume: 80 });
+  assert.deepEqual(scene.sounds, [{ id: "thunder", volume: 80 }]);
+  assert.equal(scene.effects[0].kind, "shake");
+  assert.equal(scene.motions[alley].to.x, -10);
+  await api("assets?id=" + song, "GET", undefined, 200, reader);
   await api("assets?id=" + face, "GET", undefined, 200, reader);
   await send({ text: "전화가 온 차" }, reader, open.id);
   const seen = await read(reader, open.id);
@@ -289,7 +312,8 @@ test("author-defined stats gate events once, stay editable in tests and hide rul
     404,
     reader,
   );
-  await api("assets", "DELETE", { id: face }, 409);
+  for (const id of [face, song]) await api("assets", "DELETE", { id }, 409);
+  await api("assets/cutout", "POST", { id: song }, 404);
 });
 
 test("unfinished drafts save, block publication by topic and import keeps every line", async () => {

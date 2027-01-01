@@ -95,6 +95,14 @@ async function handlePOST(req: Request) {
             d.media!.folders.find((f) => f.id === m.folder)?.when ?? "",
           ),
         })),
+      sounds: (d.sounds?.items ?? [])
+        .filter((s) => s.use === "ai")
+        .map((s) => ({
+          name: s.name,
+          kind: s.kind === "music" ? ("음악" as const) : ("효과음" as const),
+          when: fill(s.when),
+        })),
+      effects: d.direction?.effects ?? false,
       minimal: d.ai?.minimal ?? false,
       dice: d.ai?.dice ?? null,
     };

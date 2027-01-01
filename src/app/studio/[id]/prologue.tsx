@@ -1,6 +1,14 @@
 "use client";
 import { useLayoutEffect, useRef, useState } from "react";
 import { blocks, lookOf, stage, write, type Block } from "../../../lib/script";
+import {
+  builtin,
+  command,
+  effect,
+  rest,
+  silence,
+  type Effect,
+} from "../../../lib/cue";
 import type { Full } from "../../../lib/upgrade";
 import {
   Area,
@@ -16,7 +24,9 @@ import {
   Select,
   useSort,
 } from "../ui";
+import { shownIn, split } from "../../talk";
 import { useEditor } from "./editor";
+import { EffectDialog, effectNames, fresh } from "./framing";
 import { another, Column, Empty } from "./parts";
 import { Play } from "./play";
 
@@ -25,24 +35,41 @@ type Row = Omit<Block, "kind"> & {
   key: string;
   // A background cue is shown on the line it comes before.
   place?: string;
+  song?: string;
+  noises?: string[];
+  acts?: Effect[];
+};
+// What the cues of one line amount to.
+type Extra = Pick<Row, "place" | "song" | "noises" | "acts">;
+const none: Extra = {
+  place: undefined,
+  song: undefined,
+  noises: undefined,
+  acts: undefined,
 };
 const key = () => crypto.randomUUID();
 function toRows(text: string): Row[] {
   const rows: Row[] = [];
-  let place: string | undefined;
+  let extra: Extra = {};
   for (const b of blocks(text))
-    if (b.kind === "background") place = b.text;
-    else {
-      rows.push({ ...(b as Row), key: key(), place });
-      place = undefined;
+    if (b.kind === "background") extra.place = b.text;
+    else if (b.kind === "music") extra.song = b.text;
+    else if (b.kind === "sound")
+      extra.noises = [...(extra.noises ?? []), b.text];
+    else if (b.kind === "effect") {
+      const e = effect(b.text);
+      if (e) extra.acts = [...(extra.acts ?? []), e];
+    } else {
+      rows.push({ ...(b as Row), key: key(), ...extra });
+      extra = {};
     }
-  if (place)
+  if (Object.keys(extra).length)
     rows.push({
       key: key(),
       kind: "narration",
       speaker: null,
       text: "",
-      place,
+      ...extra,
     });
   return rows;
 }
@@ -50,6 +77,9 @@ const toText = (rows: Row[]) =>
   rows
     .flatMap((r) => [
       r.place ? "[배경|" + r.place + "]" : "",
+      r.song ? "[음악|" + r.song + "]" : "",
+      ...(r.noises ?? []).map((n) => "[효과음|" + n + "]"),
+      ...(r.acts ?? []).map((e) => "[연출|" + command(e) + "]"),
       r.text.trim() ? write(r) : "",
     ])
     .filter(Boolean)
@@ -223,6 +253,30 @@ function Write({
     setAt(Math.max(0, n - 1));
   };
   const images = lookOf(d);
+  const [act, setAct] = useState<number | null>(null);
+  const songs = d.sounds.items.filter((s) => s.kind === "music");
+  const noises = [
+    ...d.sounds.items.filter((s) => s.kind === "effect").map((s) => s.name),
+    ...Object.keys(builtin),
+  ];
+  const row = rows[at];
+  const opened = act === null ? undefined : row?.acts?.[act];
+  // The page as the reader sees it just before the opened command runs.
+  const leaf = opened
+    ? split(
+        stage(
+          blocks(
+            toText([
+              ...rows.slice(0, at),
+              { ...row, acts: row.acts!.slice(0, act!) },
+            ]),
+          ),
+          images,
+          null,
+        ).map((f) => ({ ...f, turn: -1 })),
+        false,
+      ).at(-1)
+    : undefined;
   return (
     <>
       <Head
@@ -325,7 +379,7 @@ function Write({
                             ...more.map((text) => ({
                               ...r,
                               key: key(),
-                              place: undefined,
+                              ...none,
                               text,
                             })),
                             ...rows.slice(n + 1),
@@ -348,6 +402,26 @@ function Write({
                       <span className="flex max-w-[110px] shrink-0 items-center gap-1 rounded-md bg-[#F4F4F5] px-1.5 py-1 text-[12px] font-semibold">
                         <Icon name="image" size={12} />
                         <span className="truncate">{r.place}</span>
+                      </span>
+                    )}
+                    {!on && (r.song || r.noises?.length) && (
+                      <span
+                        title={[r.song, ...(r.noises ?? [])]
+                          .filter(Boolean)
+                          .join(", ")}
+                        className="shrink-0 rounded-md bg-[#F4F4F5] p-1.5"
+                      >
+                        <Icon name="sound" size={12} />
+                      </span>
+                    )}
+                    {!on && !!r.acts?.length && (
+                      <span
+                        title={r.acts
+                          .map((e) => effectNames[e.kind])
+                          .join(", ")}
+                        className="shrink-0 rounded-md bg-[#F4F4F5] p-1.5"
+                      >
+                        <Icon name="bolt" size={12} />
                       </span>
                     )}
                     <Grip {...sort.handle(n, rows.length, n + 1 + "번째 줄")} />
@@ -436,6 +510,82 @@ function Write({
                           ]}
                         />
                       )}
+                      {songs.length > 0 && (
+                        <Select
+                          bare
+                          className="w-[128px]"
+                          label="이 줄부터 나올 음악"
+                          value={r.song ?? ""}
+                          onChange={(song) =>
+                            set(n, { song: song || undefined })
+                          }
+                          options={[
+                            ["", "음악 그대로"],
+                            [silence, "음악 끄기"],
+                            ...songs.map((s): [string, string] => [
+                              s.name,
+                              s.name,
+                            ]),
+                          ]}
+                        />
+                      )}
+                      {r.noises?.map((x, k) => (
+                        <Chip
+                          key={k}
+                          tone="white"
+                          removeLabel={x + " 빼기"}
+                          onRemove={() =>
+                            set(n, {
+                              noises: r.noises!.filter((_, m) => m !== k),
+                            })
+                          }
+                        >
+                          {x}
+                        </Chip>
+                      ))}
+                      <Select
+                        bare
+                        className="w-[116px]"
+                        label="효과음 넣기"
+                        value=""
+                        onChange={(x) =>
+                          x && set(n, { noises: [...(r.noises ?? []), x] })
+                        }
+                        options={[
+                          ["", "+ 효과음"],
+                          ...noises.map((x): [string, string] => [x, x]),
+                        ]}
+                      />
+                      {r.acts?.map((e, k) => (
+                        <Button
+                          key={k}
+                          small
+                          icon="bolt"
+                          onClick={() => setAct(k)}
+                        >
+                          {effectNames[e.kind]}
+                        </Button>
+                      ))}
+                      <Select
+                        bare
+                        className="w-[116px]"
+                        label="화면 연출 넣기"
+                        value=""
+                        onChange={(k) => {
+                          if (!k) return;
+                          set(n, {
+                            acts: [
+                              ...(r.acts ?? []),
+                              fresh[k as Effect["kind"]],
+                            ],
+                          });
+                          setAct(r.acts?.length ?? 0);
+                        }}
+                        options={[
+                          ["", "+ 연출"],
+                          ...Object.entries(effectNames),
+                        ]}
+                      />
                       <Button
                         small
                         icon="trash"
@@ -468,6 +618,25 @@ function Write({
             </div>
           </div>
         </Step>
+        {opened && (
+          <EffectDialog
+            value={opened}
+            id={leaf ? shownIn(leaf.scene) : null}
+            face={!!leaf && !leaf.scene.cg && !!leaf.scene.face}
+            spot={leaf?.move?.to ?? leaf?.spot ?? rest}
+            onChange={(e) =>
+              set(at, { acts: row.acts!.map((x, k) => (k === act ? e : x)) })
+            }
+            onRemove={() => {
+              set(at, { acts: row.acts!.filter((_, k) => k !== act) });
+              setAct(null);
+            }}
+            onClose={() => {
+              setAct(null);
+              onCue(frameOf(at), false);
+            }}
+          />
+        )}
         <Step n={2}>
           <Area
             label="진행 가이드"

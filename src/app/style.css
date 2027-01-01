@@ -572,3 +572,31 @@ textarea {
     transform: translateX(100%);
   }
 }
+.mood-volume {
+  appearance: none;
+  cursor: pointer;
+  background: linear-gradient(
+      to right,
+      var(--high) var(--fill),
+      rgb(255 255 255 / 0.2) var(--fill)
+    )
+    center / 100% 4px no-repeat;
+}
+.mood-volume::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+}
+.mood-volume::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+/* White paper and a cut-out both end up on the same plain wall. */
+.mood-plain > * {
+  mix-blend-mode: multiply;
+}
