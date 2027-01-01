@@ -429,6 +429,7 @@ async function handlePOST(req: Request) {
       rules.relationship,
       regenerate ? [] : scenePlan?.actions,
       scenePlan?.judgeScope?.denied,
+      job.curated.pool.length ? scenePlan?.current.goal : undefined,
     );
     await complete(
       relationSlot,
@@ -514,8 +515,10 @@ async function handlePOST(req: Request) {
           decision.relationship,
           visibleText,
           recent,
+          decision.cues,
         )
       : [];
+    const slots = new Map(eligible.map((x) => [x.text, x.slot]));
     const candidates = [...job.samples, ...eligible];
     const references = scenePlan
       ? selectSamples(
@@ -527,6 +530,7 @@ async function handlePOST(req: Request) {
           job.blocked,
           cooldown(job.curated.pool, job.curated.history),
           (a, b) => similarity(a, b) >= 0.85,
+          slots,
         )
       : [];
     prepared = await context(
@@ -542,12 +546,14 @@ async function handlePOST(req: Request) {
       scenePlan?.keys,
       references,
       scenePlan?.scope,
+      slots,
     );
     usage.prompt = prepared.metrics;
     if (scenePlan) {
       // context drops examples from the tail before reducing other prompt blocks.
       const sent = references.slice(0, prepared.metrics.referenceCount);
       job.library.push(...sent);
+      usage.styleSlots = sent.map((v) => slots.get(v) ?? "style");
       usage.styleKeys = sent.map(fingerprint);
       usage.styleSamples = job.curated.pool
         .filter((e) => sent.includes(e.draft.sample.text))

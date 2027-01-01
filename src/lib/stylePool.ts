@@ -19,7 +19,7 @@ export async function stylePool(
   const scopes = ["common", "work:" + opening.workId.toLowerCase()];
   if (genre && keyText(genre)) scopes.push("genre:" + keyText(genre));
   const pool: Entry[] =
-    await tx.execute<Entry>(sql`select id,revision,draft,labels from style_library
+    await tx.execute<Entry>(sql`select id,revision,draft - 'context' as draft,labels from style_library
  where environment=${environment()} and state='approved' and scope in (${sql.join(
    scopes.map((x) => sql`${x}`),
    sql`,`,

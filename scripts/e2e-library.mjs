@@ -59,6 +59,7 @@ export async function libraryFlow({
     ).text();
     const [row] =
       await db`select usage from chat_turns where request_id=${requestId}`;
+    assert.ok(row.usage.styleSlots.length <= 1);
     return row.usage.styleSamples.map((x) => x.id).sort();
   };
   const make = (text, target = { kind: "common" }) => ({
@@ -115,10 +116,10 @@ export async function libraryFlow({
       .length,
     1,
   );
-  assert.deepEqual(await chat(), [b.id, c.id].sort());
+  assert.deepEqual(await chat(), [c.id]);
+  assert.deepEqual(await chat(), [b.id]);
   assert.deepEqual(await chat(), [a.id]);
-  assert.deepEqual(await chat(), []);
-  assert.deepEqual(await chat(), [b.id, c.id].sort());
+  assert.deepEqual(await chat(), [c.id]);
   const edited = await send({
     action: "edit",
     id: a.id,

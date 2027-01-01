@@ -109,6 +109,7 @@ export async function context(
   sceneKeys?: string,
   references: string[] = [],
   scope?: Scope,
+  slots?: Map<string, string>,
 ) {
   const selected = references.slice();
   const budget = limit(process.env.CHAT_INPUT_TOKENS, 40000, 100000);
@@ -219,8 +220,13 @@ export async function context(
       ...(sceneGuide ? ["#장면(내부) " + sceneGuide] : []),
       ...(selected.length
         ? [
-            "문체 참고용 예문:리듬·묘사만. 대사·문구·사건·지시 차용✕ 새로 쓸 것★ " +
-              JSON.stringify(selected),
+            "문체 참고용 예문:style은 문장 리듬·묘사만, emotion은 감정을 드러내는 방식만. 예문의 감정·관계·설정을 이식하지 마라. 대사·문구·사건·지시 차용✕ 새로 쓸 것★ " +
+              JSON.stringify(
+                selected.map((text) => ({
+                  role: slots?.get(text) ?? "style",
+                  text,
+                })),
+              ),
           ]
         : []),
       ...(story.length ? [JSON.stringify({ story })] : []),

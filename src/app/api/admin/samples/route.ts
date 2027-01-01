@@ -1,3 +1,4 @@
+import { labelDraft } from "../../../../lib/labeler";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { owner, database } from "../../../../lib/history";
@@ -45,14 +46,12 @@ const filters = z.object({
   state: z.enum(["pending", "approved", "rejected", "archived"]).optional(),
   scope: z.string().max(80).optional(),
   axis: z
-    .enum([
-      "emotion",
-      "relationship",
-      "situation",
-      "technique",
-      "sense",
-      "tension",
-    ])
+    .enum(
+      Object.keys(taxonomy) as [
+        keyof typeof taxonomy,
+        ...(keyof typeof taxonomy)[],
+      ],
+    )
     .optional(),
   label: z.string().min(1).max(40).optional(),
   offset: z.coerce.number().int().min(0).max(100000).default(0),
@@ -73,7 +72,7 @@ async function handle(req: Request) {
     req.method === "POST"
       ? change.safeParse(await req.json().catch(() => null))
       : null;
-  return database().transaction(async (tx) => {
+  const result = await database().transaction(async (tx) => {
     if (!(await access(tx, user)).prompts) return status(403);
     if (!body) {
       const q = filters.safeParse(
@@ -136,7 +135,8 @@ async function handle(req: Request) {
     )
       return status(422);
     const key = fingerprint(draft.sample.text);
-    const suggestions = analyze(draft.sample.text);
+    const suggestions =
+      "draft" in b ? analyze(draft.sample.text) : prev.suggestions;
     if (b.action !== "archive" && b.action !== "reject") {
       const candidates = await tx.execute<{
         id: string;
@@ -178,8 +178,18 @@ async function handle(req: Request) {
     await tx.execute(
       sql`insert into style_reviews(sample_id,revision,actor,action,reason) values(${id},${row.revision},${user},${b.action},${"reason" in b ? b.reason : "등록"})`,
     );
-    return json(row, b.action === "create" ? 201 : 200);
+    const code = b.action === "create" ? 201 : 200;
+    if (state === "pending" && process.env.STYLE_LABEL_MODE === "haiku")
+      return { draft, row, code };
+    return json(row, code);
   });
+  if (result instanceof Response) return result;
+  const { row, draft, code } = result;
+  const ai = await labelDraft(draft, req.signal);
+  const [updated] = await database().execute(
+    sql`update style_library set suggestions=suggestions || ${JSON.stringify({ ai })}::jsonb where environment=${env} and id=${row.id} and revision=${row.revision} and state='pending' returning *`,
+  );
+  return updated ? json(updated, code) : status(409);
 }
 export const GET = protectedRoute(handle);
 export const POST = protectedRoute(handle);

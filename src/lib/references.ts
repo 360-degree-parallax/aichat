@@ -57,6 +57,7 @@ export function selectSamples(
   skip: (text: string) => boolean = () => false,
   duplicate: (a: string, b: string) => boolean = (a, b) =>
     clean(a) === clean(b),
+  slots?: Map<string, string>,
 ) {
   const now = clean(text),
     history = clean(recent),
@@ -114,7 +115,12 @@ export function selectSamples(
   for (const legacy of [scene.passage, scene.fallback])
     if (legacy) candidates.push({ text: legacy, score: 1 });
   const result: string[] = [];
-  for (const item of candidates.sort((a, b) => b.score - a.score)) {
+  const priority = (text: string) => Number(slots?.get(text) === "emotion");
+  for (const item of candidates.sort(
+    (a, b) => priority(a.text) - priority(b.text) || b.score - a.score,
+  )) {
+    if (slots && result.some((v) => priority(v) === priority(item.text)))
+      continue;
     if (result.length === 2) break;
     const excerpt = Array.from(item.text).slice(0, 1000).join("");
     if (

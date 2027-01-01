@@ -201,3 +201,115 @@ test("label regression: counted sessions, professions and incidental scene cues"
     ),
   );
 });
+test("context labels require passage evidence, not surrounding notes", async () => {
+  const { grounded } = await import("../src/lib/labeler.ts");
+  const data = grounded(
+    {
+      slot: "style",
+      evidence: [
+        { cue: "technique=회상", quote: "그때" },
+        { cue: "purpose=접근", quote: "다가왔다" },
+        { cue: "emotion=감자", quote: "커피" },
+      ],
+    },
+    draftSample.parse({ ...base, context: { before: "다가왔다" } }),
+  );
+  assert.equal(data.state, "review");
+  assert.equal(data.evidence.length, 1);
+  assert.deepEqual(data.labels.purpose, []);
+});
+test("cross-scene purpose, role separation, direction, avoid, and combined limit", async () => {
+  const { parseCues } = await import("../src/lib/curation.ts");
+  const cues = parseCues([
+    "purpose=회피",
+    "emotion=불안",
+    "direction=인물→유저",
+    "expression=억제",
+    "technique=회상",
+    "situation=수사",
+  ]);
+  const build = (text, props) => ({
+    draft: { ...base, sample: { text } },
+    labels: labels.parse({ purpose: ["회피"], situation: ["업무"], ...props }),
+  });
+  const staging = {
+    slot: "emotion",
+    emotion: ["불안"],
+    direction: ["인물→유저"],
+    expression: ["억제"],
+  };
+  const pool = [
+    build("가", {}),
+    build("나", { technique: ["회상"] }),
+    build("다", staging),
+    build("라", { ...staging, direction: ["인물→타인"] }),
+    build("마", { avoid: ["수사"] }),
+  ];
+  const ranked = rankLibrary(pool, scene, r, "", "", cues);
+  assert.deepEqual(
+    ranked.map((x) => x.text),
+    ["나", "다", "가"],
+  );
+  const slots = new Map(ranked.map((x) => [x.text, x.slot]));
+  assert.deepEqual(
+    selectSamples(ranked, scene, r, "", "", [], undefined, undefined, slots),
+    ["나", "다"],
+  );
+  assert.equal(rankLibrary(pool, scene, r, "", "").length, 0);
+  const big = "가".repeat(900),
+    second = "나".repeat(301);
+  assert.deepEqual(
+    selectSamples(
+      [{ text: second }, { text: big }],
+      scene,
+      r,
+      "",
+      "",
+      [],
+      undefined,
+      undefined,
+      new Map([[second, "emotion"]]),
+    ),
+    [big],
+  );
+});
+test("admin proposal sends only passage and supplied context once", async (t) => {
+  const { labelDraft } = await import("../src/lib/labeler.ts");
+  process.env.ANTHROPIC_API_KEY = "fixture";
+  let request;
+  const mock = t.mock.method(globalThis, "fetch", async (_, opts) => {
+    request = JSON.parse(opts.body);
+    const input = {
+      slot: "style",
+      evidence: [{ cue: "technique=회상", quote: "그때" }],
+    };
+    return Response.json({
+      type: "message",
+      id: "msg_test",
+      role: "assistant",
+      model: request.model,
+      content: request.tools
+        ? [
+            {
+              type: "tool_use",
+              id: "tool_test",
+              name: request.tools[0].name,
+              input,
+            },
+          ]
+        : [{ type: "text", text: JSON.stringify(input) }],
+      stop_reason: request.tools ? "tool_use" : "end_turn",
+      stop_sequence: null,
+      usage: { input_tokens: 10, output_tokens: 8 },
+    });
+  });
+  const result = await labelDraft(
+    { ...base, source: "private-source", context: { before: "이전장면" } },
+    new AbortController().signal,
+  );
+  assert.equal(mock.mock.callCount(), 1);
+  assert.match(JSON.stringify(request.messages), /이전장면/);
+  assert.doesNotMatch(JSON.stringify(request.messages), /private-source/);
+  assert.equal(result.state, "review");
+  assert.deepEqual(result.labels.technique, ["회상"]);
+});

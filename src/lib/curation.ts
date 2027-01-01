@@ -6,6 +6,37 @@ import type { Relation } from "./character";
 
 // Labels describe evidence in the passage. They never infer a player's actual state.
 export const taxonomy = {
+  purpose: [
+    "접근",
+    "탐색",
+    "도발",
+    "회피",
+    "대립",
+    "취약성노출",
+    "관계확인",
+    "회복",
+    "단절",
+    "발견",
+    "폭로",
+  ],
+  dynamic: [
+    "경계",
+    "적대",
+    "주도",
+    "종속",
+    "밀당",
+    "신뢰",
+    "의존",
+    "짝사랑",
+    "상호호감",
+  ],
+  surface: ["무심", "냉담", "다정", "태연", "격앙", "어색"],
+  expression: ["억제", "농담", "반어", "직설", "침묵", "행동전환"],
+  direction: ["인물→유저", "인물→타인", "인물→자신"],
+  intensity: ["약", "중", "강"],
+  tone: ["건조", "경쾌", "서늘", "애틋", "긴박", "서정"],
+  rhythm: ["단문", "장문", "교차", "문답"],
+  pov: ["1인칭", "2인칭", "3인칭"],
   emotion: ["설렘", "불안", "분노", "질투", "안도", "슬픔", "당황", "그리움"],
   relationship: ["초면", "친구", "동료", "경쟁", "연인", "이별", "가족"],
   situation: [
@@ -24,7 +55,20 @@ export const taxonomy = {
     "훈련",
     "이동",
   ],
-  technique: ["회상", "대화", "내적논평", "감각", "행동묘사", "침묵", "반전"],
+  technique: [
+    "회상",
+    "대화",
+    "내적논평",
+    "감각",
+    "행동묘사",
+    "침묵",
+    "반전",
+    "자유간접화법",
+    "반어",
+    "대조",
+    "복선회수",
+    "건조한유머",
+  ],
   sense: ["시각", "청각", "촉각", "후각", "미각"],
   tension: ["calm", "build", "peak", "release"],
 } as const;
@@ -32,11 +76,28 @@ type Axis = keyof typeof taxonomy;
 const list = <T extends Axis>(axis: T) =>
   z
     .array(z.enum(taxonomy[axis]))
-    .max(axis === "tension" ? 1 : 4)
+    .max(
+      ["tension", "direction", "intensity", "pov"].includes(axis)
+        ? 1
+        : axis === "purpose"
+          ? 2
+          : 4,
+    )
     .transform((a) => [...new Set(a)])
     .default([]);
 export const labels = z
   .strictObject({
+    slot: z.enum(["style", "emotion"]).default("style"),
+    avoid: z.array(z.enum(taxonomy.situation)).max(8).default([]),
+    purpose: list("purpose"),
+    dynamic: list("dynamic"),
+    surface: list("surface"),
+    expression: list("expression"),
+    direction: list("direction"),
+    intensity: list("intensity"),
+    tone: list("tone"),
+    rhythm: list("rhythm"),
+    pov: list("pov"),
     emotion: list("emotion"),
     relationship: list("relationship"),
     situation: list("situation"),
@@ -44,7 +105,13 @@ export const labels = z
     sense: list("sense"),
     tension: list("tension"),
   })
-  .refine((l) => !!(l.situation.length || l.technique.length));
+  .refine(
+    (l) =>
+      !!(l.situation.length || l.technique.length || l.purpose.length) &&
+      (l.slot === "style" ||
+        !!(l.emotion.length && l.direction.length && l.expression.length)) &&
+      !l.avoid.some((v) => l.situation.includes(v)),
+  );
 export type Labels = z.infer<typeof labels>;
 const rules: Partial<Record<Axis, Record<string, RegExp>>> = {
   emotion: {
@@ -230,6 +297,15 @@ export const draftSample = z
         workId: z.uuid().transform((x) => x.toLowerCase()),
       }),
     ]),
+    context: z
+      .strictObject({
+        before: note.max(800).optional(),
+        after: note.max(800).optional(),
+        roles: note.optional(),
+        scene: note.optional(),
+        input: note.max(500).optional(),
+      })
+      .optional(),
     source: note,
     rights: z.enum(["original", "licensed", "generated"]),
     sample,
@@ -255,54 +331,127 @@ export type Entry = {
   draft: Draft;
   labels: Labels;
 };
+export const cueGuide = Object.entries(taxonomy)
+  .map(([k, v]) => k + "=" + v.join("|"))
+  .join("\n");
+export function parseCues(raw: unknown) {
+  const result: Partial<Record<Axis, string[]>> = {};
+  if (!Array.isArray(raw)) return result;
+  for (const item of raw.slice(0, 24)) {
+    if (typeof item !== "string") continue;
+    const [axis, value, ...rest] = item.split("=");
+    if (rest.length || !Object.hasOwn(taxonomy, axis)) continue;
+    const key = axis as Axis;
+    if (!taxonomy[key].some((v) => v === value)) continue;
+    const values = (result[key] ??= []);
+    if (
+      !values.includes(value) &&
+      list(key).safeParse([...values, value]).success
+    )
+      values.push(value);
+  }
+  return result;
+}
 export function rankLibrary(
   pool: Entry[],
   scene: { goal: string; tension?: (typeof taxonomy.tension)[number] },
   r: Relation,
   input: string,
   recent: string,
+  cues: ReturnType<typeof parseCues> = {},
 ) {
-  const tags = (s: string) => new Set(suggest(s).evidence.map((x) => x.label));
-  const now = tags(input),
-    setting = tags(scene.goal),
-    prior = tags(recent),
-    mood = tags(r.mood),
-    relation = tags(r.status);
-  return pool.flatMap((entry) => {
-    const l = entry.labels;
-    if (
-      l.relationship.length &&
-      !l.relationship.some((v) => relation.has(v) || r.status === v)
-    )
-      return [];
-    if (
-      l.tension.length &&
-      (!scene.tension || !l.tension.includes(scene.tension))
-    )
-      return [];
-    const situation = Math.max(
-      0,
-      ...l.situation.map((v) =>
-        now.has(v) ? 8 : setting.has(v) ? 5 : prior.has(v) ? 2 : 0,
-      ),
-    );
-    if (l.situation.length && !situation) return [];
-    const emotion = l.emotion.some((v) => mood.has(v) || r.mood === v);
-    if (l.emotion.length && !emotion) return [];
-    const bonus =
-      situation +
-      (emotion ? 4 : 0) +
-      (l.relationship.length ? 3 : 0) +
-      (l.tension.length ? 2 : 0) +
-      (entry.draft.target.kind === "work"
-        ? 3
-        : entry.draft.target.kind === "genre"
-          ? 2
-          : 1) +
-      (l.technique.some((v) => now.has(v) || setting.has(v)) ? 1 : 0) +
-      (l.sense.some((v) => now.has(v) || setting.has(v)) ? 1 : 0);
-    return [{ ...entry.draft.sample, bonus }];
-  });
+  const evidence = (s: string) => suggest(s).evidence.map((x) => x.label);
+  const now = evidence(input),
+    goal = evidence(scene.goal),
+    past = evidence(recent),
+    mood = [r.mood, ...evidence(r.mood)],
+    status = [r.status, ...evidence(r.status)];
+  return pool
+    .flatMap((entry) => {
+      const l = entry.labels;
+      const slot = l.slot ?? "style";
+      const hit = (a: Axis, values: string[]) =>
+        l[a]?.some((v) => values.includes(v));
+      const match = (a: Axis) => hit(a, cues[a] ?? []);
+      if (l.relationship.length && !hit("relationship", status)) return [];
+      const tension = scene.tension ?? cues.tension?.[0];
+      if (l.tension.length && !l.tension.some((v) => v === tension)) return [];
+      if (
+        l.avoid?.some((v) =>
+          [...now, ...goal, ...(cues.situation ?? [])].includes(v),
+        )
+      )
+        return [];
+      if (l.pov?.length && cues.pov?.length && !match("pov")) return [];
+      const feeling = cues.emotion?.length
+        ? match("emotion")
+        : hit("emotion", mood);
+      if (l.emotion.length && !feeling) return [];
+      if (
+        slot === "emotion" &&
+        (!feeling ||
+          !match("direction") ||
+          !match("expression") ||
+          (["surface", "dynamic", "intensity"] as const).some(
+            (a) => l[a]?.length && cues[a]?.length && !match(a),
+          ))
+      )
+        return [];
+      const purpose = match("purpose");
+      const current = cues.situation?.length
+        ? match("situation")
+        : hit("situation", now);
+      const situation = current
+        ? 20
+        : !cues.situation?.length && hit("situation", goal)
+          ? 12
+          : !now.length && !cues.situation?.length && hit("situation", past)
+            ? 5
+            : 0;
+      const technique =
+        match("technique") || hit("technique", [...now, ...goal]);
+      if (
+        (l.situation.length || l.purpose?.length) &&
+        !situation &&
+        !purpose &&
+        !(slot === "style" && technique && match("tone"))
+      )
+        return [];
+      if (
+        slot === "style" &&
+        cues.technique?.length &&
+        l.technique.length &&
+        !technique &&
+        !purpose &&
+        !situation &&
+        !match("tone")
+      )
+        return [];
+      const scope = entry.draft.target.kind;
+      const weights = {
+        technique: technique ? 25 : 0,
+        scene: purpose
+          ? l.purpose[0] === cues.purpose?.[0]
+            ? 20
+            : 16
+          : situation,
+        emotion:
+          (feeling ? 8 : 0) +
+          (match("expression") ? 6 : 0) +
+          (match("surface") ? 3 : 0) +
+          (match("intensity") ? 3 : 0),
+        relationship:
+          (l.relationship.length ? 9 : 0) + (match("dynamic") ? 6 : 0),
+        tone: (scope === "common" ? 0 : 5) + (match("tone") ? 5 : 0),
+        rhythm: match("rhythm") ? 5 : 0,
+        sense: match("sense") || hit("sense", [...now, ...goal]) ? 5 : 0,
+      };
+      const bonus =
+        Object.values(weights).reduce((a, b) => a + b, 0) +
+        (scope === "work" ? 0.2 : scope === "genre" ? 0.1 : 0);
+      return [{ ...entry.draft.sample, slot, bonus, weights }];
+    })
+    .sort((a, b) => b.bonus - a.bonus);
 }
 
 // Newest successful parent is one turn ago. Rewinds discard the other branch.

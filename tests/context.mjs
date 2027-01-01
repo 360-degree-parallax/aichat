@@ -38,7 +38,14 @@ test("Claude structured decision: clamp, reject invalid changes, honor author ru
   let delta = 3;
   const stub = t.mock.method(globalThis, "fetch", async (_, options) => {
     const body = JSON.parse(options.body);
-    const input = { affinity: delta, trust: -2, status: null, mood: "안도" };
+    const input = {
+      cues: ["emotion=안도", "purpose=접근", "purpose=위조"],
+      actionId: 1,
+      affinity: delta,
+      trust: -2,
+      status: null,
+      mood: "안도",
+    };
     return Response.json({
       type: "message",
       id: "msg_test",
@@ -59,7 +66,20 @@ test("Claude structured decision: clamp, reject invalid changes, honor author ru
       usage: { input_tokens: 10, output_tokens: 8 },
     });
   });
-  const first = await judge(room, [], "안녕", signal);
+  const first = await judge(
+    room,
+    [],
+    "안녕",
+    signal,
+    undefined,
+    "",
+    [{ id: 1, intent: "인사" }],
+    undefined,
+    "만남",
+  );
+  assert.equal(stub.mock.callCount(), 1);
+  assert.deepEqual(first.cues, { emotion: ["안도"], purpose: ["접근"] });
+  assert.equal(first.actionId, 1);
   assert.deepEqual(first.relationship, {
     ...relation,
     affinity: 100,

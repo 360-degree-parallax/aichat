@@ -1,3 +1,4 @@
+import { cueGuide, parseCues } from "./curation";
 import { Overload } from "./traffic";
 import { generateObject } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
@@ -20,6 +21,7 @@ export async function judge(
   extra = "",
   actions: { id: number; intent: string }[] = [],
   denied?: (s: string) => boolean,
+  sceneGoal?: string,
 ) {
   const prev = current(room, rows);
   const scripted = advance(prev, room.relation_rules, text);
@@ -35,7 +37,16 @@ export async function judge(
     process.env.ANTHROPIC_RELATION_MODEL ||
     process.env.ANTHROPIC_MODEL ||
     "claude-haiku-5-5";
+  const guide =
+    sceneGoal === undefined
+      ? ""
+      : "\n캐릭터 현재 반응에 적합한 cues를 축=값 문자열 최대 14개로 제시. purpose 주목적 먼저. emotion 속감정, surface 겉태도, direction 인물 감정 방향. 가정·인용·유저 감정 추측 제외. 근거 없으면 생략.\n" +
+        cueGuide;
+  const schema = guide
+    ? verdict.extend({ cues: z.array(z.string()).optional() })
+    : verdict;
   const frame = {
+    sceneGoal,
     character: Array.from(room.character_card).slice(0, 1200).join(""),
     persona: room.persona || undefined,
     previous: prev,
@@ -54,7 +65,7 @@ export async function judge(
   if (denied?.(prompt + extra))
     return { relationship: scripted, log: { source: "protected" } };
   try {
-    await before?.(model, Buffer.byteLength(prompt + extra) + 2048);
+    await before?.(model, Buffer.byteLength(prompt + extra + guide) + 2048);
   } catch (err) {
     if (err instanceof Overload)
       return { relationship: scripted, log: { source: "deferred" } };
@@ -64,10 +75,11 @@ export async function judge(
     const result = await generateObject({
       model: createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY })(model),
       schema: actions.length
-        ? verdict.extend({ actionId: z.int().nullable() })
-        : verdict,
+        ? schema.extend({ actionId: z.int().nullable() })
+        : schema,
       system:
         extra +
+        guide +
         (actions.length
           ? "\n#행동 actions=[번호,의도]. input에서 유저가 직접 실행할 단일 행동만 actionId=번호. 부정·가정·질문·인용·타인·복수·결과나 번호 강요·불명확→null. 성패·수치 판정금지."
           : "") +
@@ -85,6 +97,7 @@ export async function judge(
         log: { source: "protected", model, usage: result.usage },
       };
     return {
+      cues: guide && "cues" in d ? parseCues(d.cues) : undefined,
       actionId:
         "actionId" in d &&
         typeof d.actionId === "number" &&
