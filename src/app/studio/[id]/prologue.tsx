@@ -152,7 +152,6 @@ function Write({
   const leaf = spot
     ? split(
         stage(blocks(spot.upto), look, null).map((f) => ({ ...f, turn: -1 })),
-        false,
       ).at(-1)
     : undefined;
   const edit = (e: Effect | null) => {

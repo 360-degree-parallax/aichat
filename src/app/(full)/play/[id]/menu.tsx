@@ -157,8 +157,8 @@ export function Menu({
             </button>
             <input
               type="range"
-              aria-label="장면 위치"
-              aria-valuetext={at + 1 + "번째 장면"}
+              aria-label="읽는 위치"
+              aria-valuetext={at + 1 + "번째 줄"}
               min={0}
               max={leaves.length - 1}
               value={at}

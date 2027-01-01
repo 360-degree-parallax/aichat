@@ -53,13 +53,15 @@ export function Talk({ id }: { id: string }) {
     setPage(null);
     requestAnimationFrame(() => opener.current?.focus());
   }, []);
+  // The story waits while earlier lines are being read.
+  const [looking, setLooking] = useState(false);
   const opened = useRef(false);
   const [failed, setFailed] = useState<unknown>(null);
   const talk = useTalk({
     opening: none,
     model: model || undefined,
     onStart: () => setPage(null),
-    pace: auto === "on" && !page ? Number(pace) : 0,
+    pace: auto === "on" && !page && !looking ? Number(pace) : 0,
     announce: announce ? announce === "on" : undefined,
   });
   const { chat, setChat, setRoom, setAt, busy, tell } = talk;
@@ -106,7 +108,7 @@ export function Talk({ id }: { id: string }) {
       </State>
     );
   const { opening } = chat.room;
-  const leaves = split(talk.frames, !busy);
+  const leaves = split(talk.frames);
   const leaf = Math.max(
     0,
     leaves.findLastIndex((l) => l.from <= talk.pos),
@@ -126,6 +128,7 @@ export function Talk({ id }: { id: string }) {
     frames: talk.frames,
     pos: talk.pos,
     setAt,
+    onLook: setLooking,
     busy,
     title: chat.room.title,
     sub: time ? String(time) : opening.scenario.title,
