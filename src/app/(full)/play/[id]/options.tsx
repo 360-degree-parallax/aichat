@@ -12,11 +12,14 @@ import { Icon } from "../../../studio/ui";
 export function Sheet({
   title,
   back = "메뉴로 돌아가기",
+  clear = false,
   onClose,
   children,
 }: {
   title: string;
   back?: string;
+  // The page paints its own colour up to the very top.
+  clear?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -29,7 +32,12 @@ export function Sheet({
       aria-label={title}
       className="mood-paper st-fade st-strip absolute inset-0 z-20 overflow-y-auto"
     >
-      <header className="sticky top-0 z-10 flex h-[60px] items-center gap-1 bg-[#1b1422]/95 px-3">
+      <header
+        className={
+          "sticky top-0 z-10 flex h-[60px] items-center gap-1 px-3 " +
+          (clear ? "" : "bg-[#1b1422]/95")
+        }
+      >
         <button
           ref={close}
           type="button"
