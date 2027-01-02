@@ -30,7 +30,7 @@ export function Ai() {
             return [
               id as Model,
               p.name,
-              notes[id as Model] + " · " + p.listPrice + "크레딧부터",
+              notes[id as Model] + " · 엠버 " + p.listPrice + "부터",
             ];
           })}
         />

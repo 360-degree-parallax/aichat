@@ -30,6 +30,7 @@ import { Training, type School } from "./training";
 import type { Scenery } from "../lib/scenery";
 import Link from "next/link";
 import { Face } from "./backdrop";
+import { Price } from "./coin";
 import { BagPanel, GiftNotes, type Bag } from "./bag";
 import {
   dealt,
@@ -362,7 +363,7 @@ export function useTalk<S = undefined>({
       if (fresh > expected) {
         setChat(await read(id, model));
         setError(
-          "잔액이 변동됐어요. 현재 크레딧을 확인한 뒤 다시 보내 주세요.",
+          "잔액이 변동됐어요. 엠버와 플레어를 확인한 뒤 다시 보내 주세요.",
         );
         return;
       }
@@ -441,7 +442,7 @@ export function useTalk<S = undefined>({
         if (e instanceof Failure) tell(e);
         else
           setError(
-            "답변을 불러오지 못해 크레딧을 차감하지 않았어요. 다시 시도해 주세요.",
+            "답변을 불러오지 못해 엠버를 쓰지 않았어요. 다시 시도해 주세요.",
           );
     } finally {
       if (abort.current === controller) setBusy(false);
@@ -741,9 +742,9 @@ function Composer({
       <button
         type="button"
         aria-label={
-          busy ? "멈추기" : "보내기" + (price ? ", " + price + "크레딧" : "")
+          busy ? "멈추기" : "보내기" + (price ? ", 엠버 " + price + "개" : "")
         }
-        title={busy ? "멈추기" : price ? price + "크레딧" : "보내기"}
+        title={busy ? "멈추기" : price ? "엠버 " + price + "개" : "보내기"}
         disabled={!busy && !text.trim()}
         onClick={busy ? onStop : sendText}
         className="my-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-(image:--fever) text-white disabled:opacity-60"
@@ -2286,7 +2287,7 @@ export function Book(p: Common) {
           !p.finish && (
             <span className="absolute right-7 text-[12px] opacity-80">
               {panel && (carried ? "선물 " : "AI 응답 ")}
-              {p.price}크레딧
+              <Price n={p.price} />
             </span>
           )}
       </div>

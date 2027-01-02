@@ -31,7 +31,40 @@ export async function wallet(tx: Tx, user: string, eligible: boolean) {
   const [row] = await tx.execute<{ balance: number; held: number }>(
     sql`select balance,held from wallets where owner_id=${user} for update`,
   );
-  return { ...row, available: row.balance - row.held };
+  const available = row.balance - row.held;
+  // Flares were bought, embers were given. Every talk burns embers first, so
+  // what is on hold for one takes flares only once the embers run out.
+  const flare = Math.min(available, await bought(tx, user));
+  return { ...row, available, flare, ember: available - flare };
+}
+async function bought(tx: Tx, user: string) {
+  const [row] = await tx.execute<{ n: number }>(
+    sql`select coalesce(sum(remaining),0)::int n from payment_orders where owner_id=${user} and state='paid'`,
+  );
+  return row.n;
+}
+// Takes flares from the oldest order on. Returns what real money had paid for.
+export async function spend(tx: Tx, user: string, amount: number) {
+  let due = amount,
+    paid = 0;
+  if (due <= 0) return paid;
+  const lots = await tx.execute<{
+    id: string;
+    remaining: number;
+    mode: string;
+  }>(
+    sql`select id,remaining,mode from payment_orders where owner_id=${user} and state='paid' and remaining>0 order by approved_at,id for update`,
+  );
+  for (const lot of lots) {
+    const used = Math.min(due, lot.remaining);
+    await tx.execute(
+      sql`update payment_orders set remaining=remaining-${used} where id=${lot.id}`,
+    );
+    if (lot.mode === "live") paid += used;
+    due -= used;
+    if (!due) break;
+  }
+  return paid;
 }
 
 export async function settle(
@@ -54,24 +87,12 @@ export async function settle(
       sql`update wallets set held=held-${amount},balance=balance-${charge} where owner_id=${user} returning balance`,
     );
     if (charge) {
-      // Paid lots are consumed first. A pending cancellation has its own hold.
-      let due = charge;
-      const lots = await tx.execute<{
-        id: string;
-        remaining: number;
-        mode: string;
-      }>(
-        sql`select id,remaining,mode from payment_orders where owner_id=${user} and state='paid' and remaining>0 order by approved_at,id for update`,
+      // Embers go first. A pending cancellation has its own hold.
+      const [held] = await tx.execute<{ n: number }>(
+        sql`select coalesce(sum(remaining),0)::int n from payment_orders where owner_id=${user} and state in ('paid','refunding')`,
       );
-      for (const lot of lots) {
-        const used = Math.min(due, lot.remaining);
-        await tx.execute(
-          sql`update payment_orders set remaining=remaining-${used} where id=${lot.id}`,
-        );
-        if (lot.mode === "live") paid += used;
-        due -= used;
-        if (!due) break;
-      }
+      const ember = Math.max(0, row.balance + charge - held.n);
+      paid = await spend(tx, user, charge - ember);
       await tx.execute(sql`insert into ledger(owner_id,request_id,external_key,kind,delta,balance_after)
  values(${user},${id},${"charge:" + id},'charge',${-charge},${row.balance})`);
     }

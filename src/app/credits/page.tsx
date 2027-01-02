@@ -1,4 +1,5 @@
 "use client";
+import { Coin } from "../coin";
 import { FeverBrand } from "../fever";
 import { Phone } from "../phone";
 import { useEffect, useRef, useState } from "react";
@@ -67,10 +68,12 @@ async function sdk() {
       const s = document.createElement("script");
       s.src = "https://js.tosspayments.com/v2/standard";
       s.onload = () => resolve();
-      s.onerror = () => reject(Error("결제창을 열지 못했어요. 잠시 뒤 다시 시도해 주세요."));
+      s.onerror = () =>
+        reject(Error("결제창을 열지 못했어요. 잠시 뒤 다시 시도해 주세요."));
       document.head.append(s);
     });
-  if (!g.TossPayments) throw Error("결제창을 열지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+  if (!g.TossPayments)
+    throw Error("결제창을 열지 못했어요. 잠시 뒤 다시 시도해 주세요.");
   return g.TossPayments;
 }
 const fmt = (n: number) => n.toLocaleString("ko-KR");
@@ -85,7 +88,7 @@ const names: Record<string, string> = {
 const pending = "lucid.checkout";
 export default function Credits() {
   const [data, set] = useState<Catalog>(),
-    [balance, wallet] = useState<number>(),
+    [balance, wallet] = useState<{ flare: number; ember: number }>(),
     [amount, choose] = useState(5000),
     [busy, lock] = useState(true),
     [msg, say] = useState(""),
@@ -96,7 +99,7 @@ export default function Credits() {
   async function load() {
     const [d, w] = await Promise.all([call("payments"), call("wallet")]);
     set(d);
-    wallet(w.available);
+    wallet(w);
   }
   async function run(fn: () => Promise<void>) {
     lock(true);
@@ -134,7 +137,7 @@ export default function Credits() {
     sessionStorage.removeItem(pending);
     say(
       result.state === "paid"
-        ? fmt(result.amount) + " C 충전이 완료됐어요."
+        ? "플레어 " + fmt(result.amount) + "개를 충전했어요."
         : names[result.state],
     );
   }
@@ -224,10 +227,17 @@ export default function Credits() {
             </strong>
             <a href="/login">계정</a>
           </header>
-          <h1>크레딧 충전</h1>
+          <h1>플레어 충전</h1>
           <section className="balance">
-            사용 가능한 크레딧
-            <b>{balance === undefined ? "—" : fmt(balance) + " C"}</b>
+            가진 플레어
+            <b>
+              <Coin kind="flare" size={28} />{" "}
+              {balance ? fmt(balance.flare) : "—"}
+            </b>
+            <span>
+              <Coin kind="ember" size={16} /> 엠버{" "}
+              {balance ? fmt(balance.ember) : "—"}
+            </span>
             {data?.mode === "test" && <em>테스트 결제</em>}
           </section>
           <div aria-live="polite">
@@ -252,12 +262,14 @@ export default function Credits() {
                     aria-pressed={n === amount}
                     onClick={() => choose(n)}
                   >
-                    <b>{fmt(n)} C</b>
+                    <b>
+                      <Coin kind="flare" /> {fmt(n)}
+                    </b>
                     {fmt(n)}원
                   </button>
                 ))}
               </div>
-              <p>1크레딧(C) = 1원 · 부가세 포함 · 카드 결제</p>
+              <p>1플레어 = 1원 · 부가세 포함 · 카드 결제</p>
               <button
                 className="pay"
                 disabled={!available}
@@ -274,21 +286,19 @@ export default function Credits() {
                 </button>
               </h2>
               <p>
-                충전분부터 오래된 순으로 사용해요. 전혀 사용하지 않은 주문은
-                전액 환불을 신청할 수 있어요.
+                대화에는 엠버를 먼저 쓰고, 플레어는 충전한 순서대로 써요. 전혀
+                쓰지 않은 주문은 전액 환불을 신청할 수 있어요.
               </p>
               {!data.orders.length && <p>아직 주문 내역이 없어요.</p>}
               {data.orders.map((o) => (
                 <section className="order" key={o.id}>
                   <div>
                     <b>{fmt(o.amount)}원</b>
-                    <span>
-                      {o.review_at ? "결제 확인 중" : names[o.state]}
-                    </span>
+                    <span>{o.review_at ? "결제 확인 중" : names[o.state]}</span>
                   </div>
                   <p>
-                    {new Date(o.created_at).toLocaleString("ko-KR")} ·{" "}
-                    {fmt(o.remaining)} C 남음
+                    {new Date(o.created_at).toLocaleString("ko-KR")} · 플레어{" "}
+                    {fmt(o.remaining)} 남음
                   </p>
                   <small>{o.id}</small>
                   {!o.review_at &&
@@ -307,8 +317,8 @@ export default function Credits() {
               <div role="dialog" aria-modal="true" aria-label="환불 확인">
                 <h2>{fmt(refund.amount)}원 전액 환불</h2>
                 <p>
-                  신청 즉시 {fmt(refund.amount)} C 사용이 보류돼요. 승인되면
-                  원래 결제 수단으로 환불돼요.
+                  신청하면 플레어 {fmt(refund.amount)}개를 잠시 쓸 수 없어요.
+                  승인되면 원래 결제 수단으로 환불돼요.
                 </p>
                 <button onClick={() => select(undefined)}>돌아가기</button>
                 <button

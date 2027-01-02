@@ -33,7 +33,7 @@ async function api(who, path, method = "GET", body, code = 200) {
   assert.equal(r.status, code, method + " " + path + " " + text.slice(0, 200));
   return text ? JSON.parse(text) : undefined;
 }
-test("a world opens after a hundred turns, one for each talk", async (t) => {
+test("a page of a world opens at its turn or with flares", async (t) => {
   const db = postgres(config.DB_URL, { max: 1 });
   const [author, reader, other] = await Promise.all([
     login(),
@@ -116,10 +116,26 @@ test("a world opens after a hundred turns, one for each talk", async (t) => {
     api(who, "realms?chatId=" + chat, "GET", undefined, code);
   const keep = (chat, data, code = 204, who = reader) =>
     api(who, "realms", "PUT", { chatId: chat, id: made.id, data }, code);
+  // The first page of a work opens at once unless its author says later.
+  assert.equal(made.opensAt, 0);
+  assert.equal((await look(first)).pages.length, 1);
+  await db`update realms set opens_at=100,live=live||'{"opensAt":100}' where id=${made.id}`;
   await turns(first, 99);
   const shut = await look(first);
   assert.deepEqual([shut.turns, shut.pages], [99, []]);
-  assert.ok(!JSON.stringify(shut).includes("소식통"));
+  // Its name and picture show. What is inside, and its note, do not.
+  assert.deepEqual(shut.places, [
+    {
+      id: made.id,
+      name: "소식통",
+      note: "",
+      picture: cover,
+      opensAt: 100,
+      price: 2000,
+      open: false,
+    },
+  ]);
+  assert.ok(!JSON.stringify(shut).includes("createElement"));
   await keep(first, { n: 1 }, 404);
   await turns(first, 1);
   await turns(second, 120);
@@ -140,8 +156,11 @@ test("a world opens after a hundred turns, one for each talk", async (t) => {
   await keep(first, "가".repeat(70000), 413);
   const { sessions } = await api(reader, "library");
   assert.deepEqual(
-    sessions.map((s) => s.worlds),
-    [1, 1],
+    sessions.map((s) => [s.worlds, s.opened, s.next]),
+    [
+      [1, 1, null],
+      [1, 1, null],
+    ],
   );
   // Readers keep what was opened until the edit is opened too.
   const next = await edit(4, {
@@ -150,9 +169,51 @@ test("a world opens after a hundred turns, one for each talk", async (t) => {
   });
   assert.deepEqual([next.live, next.changed], [true, true]);
   assert.equal((await look(first)).pages[0].name, "소식통");
+  // Flares open it early, once, in every talk of this work.
+  const [third, fourth] = [await talk(), await talk()];
+  const buy = (code, price = 2000, who = reader) =>
+    api(
+      who,
+      "realms/unlock",
+      "POST",
+      { chatId: third, id: made.id, price },
+      code,
+    );
+  assert.equal((await look(third)).places[0].open, false);
+  await buy(404, 2000, other);
+  await buy(409, 1);
+  // Embers alone cannot, however many there are.
+  await db`select grant_credits(${reader.id},3000,${"t" + reader.id})`.catch(
+    async () => {
+      await api(reader, "wallet");
+      await db`select grant_credits(${reader.id},3000,${"t" + reader.id})`;
+    },
+  );
+  await buy(402);
+  const before = await api(reader, "wallet");
+  assert.deepEqual([before.flare, before.ember], [0, before.available]);
+  const order = crypto.randomUUID();
+  await db.begin(async (tx) => {
+    await tx`insert into payment_orders(id,owner_id,request_id,mode,state,amount,remaining,approved_at,vat) values(${order},${reader.id},gen_random_uuid(),'test','paid',5000,5000,now(),455)`;
+    await tx`update wallets set balance=balance+5000 where owner_id=${reader.id}`;
+    await tx`insert into ledger(owner_id,external_key,kind,delta,balance_after) select owner_id,${"topup:" + order},'topup',5000,balance from wallets where owner_id=${reader.id}`;
+  });
+  // Two taps at once pay once.
+  await Promise.all([buy(204), buy(204)]);
+  await buy(204);
+  const after = await api(reader, "wallet");
+  assert.deepEqual([after.flare, after.ember], [3000, before.ember]);
+  assert.deepEqual(
+    after.ledger.filter((l) => l.kind === "unlock").map((l) => l.delta),
+    [-2000],
+  );
+  for (const chat of [third, fourth])
+    assert.equal((await look(chat)).pages[0].name, "소식통");
+  await api(author, "realms", "DELETE", { id: made.id, version: 5 }, 423);
   await edit(5, { action: "close" });
   assert.deepEqual((await look(first)).pages, []);
   await keep(first, { n: 4 }, 404);
+  await buy(404);
 });
 test("an author's page runs where it can reach nothing", async () => {
   const r = await fetch("http://127.0.0.1:3000/frame.html");

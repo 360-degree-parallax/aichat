@@ -22,6 +22,9 @@ export type Play = {
   open: boolean | null;
   // How many places the world of this work has. None until an author opens one.
   worlds: number;
+  // How many of them this talk has open, and the turn that opens the next.
+  opened: number;
+  next: number | null;
   turns: number;
   round: number;
   played_at: string;

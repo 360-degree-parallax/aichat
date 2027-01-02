@@ -160,14 +160,18 @@ test("payment retries, holds, paid consumption and confirmed cash margin", async
     orderId: other.orderId,
     paymentKey: "fixture_" + other.orderId,
   });
+  // The thousand embers go first, and only then ten of the flares.
   const req = crypto.randomUUID();
   await database().transaction(async (tx) => {
-    await tx.execute(sql`update wallets set held=10 where owner_id=${user}`);
+    await tx.execute(sql`update wallets set held=1010 where owner_id=${user}`);
     await tx.execute(
-      sql`insert into generation_logs(owner_id,request_id,status,model,credits) values(${user},${req},'pending','mock',10)`,
+      sql`insert into generation_logs(owner_id,request_id,status,model,credits) values(${user},${req},'pending','mock',1010)`,
     );
     await settle(tx, user, req, "complete", {});
   });
+  const [lot] =
+    await db`select remaining from payment_orders where id=${other.orderId}`;
+  assert.equal(lot.remaining, 4990);
   assert.equal(
     (await pay(user, { ...refund, orderId: other.orderId })).status,
     409,
@@ -185,7 +189,7 @@ test("payment retries, holds, paid consumption and confirmed cash margin", async
   const [review] =
     await db`select review_at from payment_orders where id=${other.orderId}`;
   assert.ok(review.review_at);
-  assert.deepEqual(await balance(), [5990, 0]);
+  assert.deepEqual(await balance(), [4990, 0]);
   const { recoverOne } = await import("../src/lib/payments.ts");
   const recover = () => recoverOne(user);
   const old =
@@ -223,7 +227,7 @@ test("payment retries, holds, paid consumption and confirmed cash margin", async
   ]);
   assert.equal(lookups, 102);
   assert.equal(posts, 1);
-  assert.deepEqual(await balance(), [10990, 0]);
+  assert.deepEqual(await balance(), [9990, 0]);
   const [evidence] =
     await db`select count(*)::int n from payment_evidence where order_id=${newest.id}`;
   assert.equal(evidence.n, 2);
@@ -232,7 +236,7 @@ test("payment retries, holds, paid consumption and confirmed cash margin", async
     throw Error("offline");
   };
   await assert.rejects(pay(user, { action: "refund", orderId: newest.id }));
-  assert.deepEqual(await balance(), [10990, 5000]);
+  assert.deepEqual(await balance(), [9990, 5000]);
   await db`update payment_orders set recovery_due=now() where id=${newest.id}`;
   const calls = [];
   global.fetch = async (url, opts) => {
@@ -261,7 +265,7 @@ test("payment retries, holds, paid consumption and confirmed cash margin", async
   };
   assert.equal(await recover(), "settled");
   assert.deepEqual(calls, ["lookup", "cancel"]);
-  assert.deepEqual(await balance(), [5990, 0]);
+  assert.deepEqual(await balance(), [4990, 0]);
   global.fetch = async () => {
     throw Error("offline");
   };

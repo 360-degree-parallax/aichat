@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { opensAt } from "../../../../lib/realm";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Coin, Price } from "../../../coin";
 import { Drop } from "../../../drop";
 import { useLoad } from "../../../session";
 import { Icon, type Shape } from "../../../studio/ui";
@@ -20,7 +20,7 @@ function Row({
 }: {
   icon: Shape;
   text: string;
-  side?: string | number;
+  side?: ReactNode;
   href?: string;
   disabled?: boolean;
   onClick?: () => void;
@@ -76,7 +76,7 @@ export function Menu({
   useEffect(() => box.current?.focus(), []);
   const router = useRouter();
   const [drop, setDrop] = useState(false);
-  const wallet = useLoad<{ available: number }>("wallet").data;
+  const wallet = useLoad<{ ember: number; flare: number }>("wallet").data;
   const { opening } = chat.room;
   const turns = chat.reader.turns.length;
   return (
@@ -104,23 +104,14 @@ export function Menu({
         </header>
         <Row icon="user" text="수첩" href={"/book/" + id} />
         <Row icon="flag" text="소식" href={"/news/" + id} />
-        <Row
-          icon="planet"
-          text="월드"
-          side={turns < opensAt ? turns + " / " + opensAt + "턴" : "열림"}
-          href={"/world/" + id}
-        />
+        <Row icon="planet" text="월드" href={"/world/" + id} />
         <Row
           icon="image"
           text="미디어"
           side={media}
           onClick={() => open("media")}
         />
-        <Row
-          icon="clock"
-          text="상태 기록"
-          onClick={() => open("history")}
-        />
+        <Row icon="clock" text="상태 기록" onClick={() => open("history")} />
         <Row icon="text" text="지난 대화" onClick={() => open("past")} />
         <Row
           icon="ai"
@@ -130,8 +121,18 @@ export function Menu({
         />
         <Row
           icon="star"
-          text="나의 크레딧"
-          side={wallet?.available.toLocaleString("ko")}
+          text="지갑"
+          side={
+            wallet && (
+              <span className="flex items-center gap-1">
+                <Coin kind="ember" size={15} />
+                {wallet.ember.toLocaleString("ko")}
+                <span className="w-1" />
+                <Coin kind="flare" size={15} />
+                {wallet.flare.toLocaleString("ko")}
+              </span>
+            )
+          }
           href="/me"
         />
         <Row icon="tune" text="플레이 설정" onClick={() => open("settings")} />
@@ -140,7 +141,9 @@ export function Menu({
           icon="pen"
           text="대답 다시 쓰기"
           side={
-            chat.regeneratePrice ? chat.regeneratePrice + "크레딧" : undefined
+            chat.regeneratePrice ? (
+              <Price n={chat.regeneratePrice} />
+            ) : undefined
           }
           disabled={!turns || busy || chat.regeneratePrice === null}
           onClick={onAgain}
@@ -329,7 +332,7 @@ export function Models({
                 )}
               </span>
               <span className="text-[13px] text-[#C9BFD0]">
-                {p.price ? "한 번에 " + p.price + "크레딧" : "무료"}
+                {p.price ? <Price n={p.price} /> : "무료"}
               </span>
               <span className={on ? "text-[var(--high)]" : "invisible"}>
                 <Icon name="check" size={20} />
@@ -337,9 +340,7 @@ export function Models({
             </button>
           );
         })}
-      <p className="px-1 text-[13px] text-[#C9BFD0]">
-        다음 답부터 적용돼요.
-      </p>
+      <p className="px-1 text-[13px] text-[#C9BFD0]">다음 답부터 적용돼요.</p>
     </div>
   );
 }

@@ -34,7 +34,7 @@ type Order = {
 const result = (o: Order) =>
   Response.json({
     orderId: o.id,
-    orderName: "LUCID " + o.amount + " C",
+    orderName: "FEVER 플레어 " + o.amount.toLocaleString("ko-KR"),
     amount: o.amount,
     state: o.state,
     remaining: o.remaining,
@@ -146,7 +146,7 @@ async function toss(o: Order, refund: boolean) {
     },
     body: JSON.stringify(
       refund
-        ? { cancelReason: "미사용 크레딧 전액 환불" }
+        ? { cancelReason: "미사용 플레어 전액 환불" }
         : { orderId: o.id, paymentKey: o.payment_key, amount: o.amount },
     ),
     signal: AbortSignal.timeout(12000),
