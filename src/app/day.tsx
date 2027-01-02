@@ -20,6 +20,7 @@ export type Agenda = Pick<
   | "place"
   | "actors"
   | "errands"
+  | "growth"
 >;
 
 const weekdays = "월화수목금토일";
@@ -31,6 +32,7 @@ export function DayPanel({
   busy,
   onPick,
   onWeek,
+  onSchool,
   onClose,
 }: {
   agenda: Agenda;
@@ -38,6 +40,7 @@ export function DayPanel({
   busy: boolean;
   onPick: (command: string) => void;
   onWeek: (from: HTMLElement) => void;
+  onSchool: (from: HTMLElement) => void;
   onClose: () => void;
 }) {
   const box = useRef<HTMLElement>(null);
@@ -52,10 +55,17 @@ export function DayPanel({
   }, [now.index]);
   // Who is around, as far as they have a face.
   const here = agenda.actors.filter((a) => art?.people[a.id]);
-  const first = now.choices.find((c) => !("blocked" in c));
+  // Lessons have a page of their own.
+  const lessons = agenda.growth?.lessons ?? [];
+  const taught = lessons.flatMap((t) => t.options);
+  const open = taught.some((o) => o.able);
+  const choices = now.choices.filter(
+    (c) => !taught.some((o) => o.command === c.command),
+  );
+  const first = choices.find((c) => !("blocked" in c));
   // Ways to skip ahead stand side by side under the things worth doing.
-  const skips = now.choices.some((c) => c.gain)
-    ? now.choices.filter((c) => !c.gain && !c.cost)
+  const skips = choices.some((c) => c.gain)
+    ? choices.filter((c) => !c.gain && !c.cost)
     : [];
   const choice = (c: (typeof now.choices)[number]) => {
     const blocked = "blocked" in c;
@@ -211,7 +221,25 @@ export function DayPanel({
               ))}
             </div>
           )}
-          {now.choices.filter((c) => !skips.includes(c)).map(choice)}
+          {choices.filter((c) => !skips.includes(c)).map(choice)}
+          {lessons.length > 0 && (
+            <button
+              type="button"
+              disabled={busy}
+              className="mood-choice tall flex items-center justify-between gap-4 font-serif text-[calc(16px*var(--say,1))]"
+              onClick={(e) => onSchool(e.currentTarget)}
+            >
+              {open ? "배우러 가기" : "내 능력 보기"}
+              <span className="shrink-0 font-sans text-[13px] opacity-90">
+                {open
+                  ? "스승 " +
+                    lessons.filter((t) => t.options.some((o) => o.able))
+                      .length +
+                    "명"
+                  : lessons.length + "가지"}
+              </span>
+            </button>
+          )}
           {skips.length > 0 && (
             <div className="flex gap-5">{skips.map(choice)}</div>
           )}

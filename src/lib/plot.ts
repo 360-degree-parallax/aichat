@@ -422,6 +422,12 @@ export function direct(
     ReturnType<NonNullable<typeof state>["ending"]>
   >)[] = [];
   const papers: ({ turn: number } & News)[] = [];
+  const lessons: ({ turn: number } & Pick<
+    NonNullable<
+      ReturnType<NonNullable<NonNullable<typeof state>["training"]>["learned"]>
+    >,
+    "stat" | "result" | "before" | "after" | "opened"
+  >)[] = [];
   const file = (turn: number) =>
     papers.push(
       ...(state?.errands?.drain().news ?? []).map((n) => ({ turn, ...n })),
@@ -446,6 +452,11 @@ export function direct(
     if (result?.status === "blocked") continue;
     const fought = state?.ending();
     if (fought) endings.push({ turn: at, ...fought });
+    const taught = result && state?.training?.learned();
+    if (taught) {
+      const { stat, result, before, after, opened } = taught;
+      lessons.push({ turn: at, stat, result, before, after, opened });
+    }
     if (!result?.failed)
       contacts.set(current.speaker, (contacts.get(current.speaker) ?? 0) + 1);
     const resolved = hold(result) ? undefined : resolveAction(result, rel);
@@ -536,6 +547,9 @@ export function direct(
     text && !ended ? state?.nextLife(rows.length + 1, npcDrafts) : undefined;
   const filed = text ? state?.errands?.drain() : undefined;
   gains.push(...(filed?.gains ?? []));
+  const taught =
+    action?.status === "applied" ? state?.training?.learned() : undefined;
+  if (taught) gains.push(...state!.training!.gains());
   const progress = arc?.view();
   const finalTurn =
     !(text && hold(action)) &&
@@ -811,6 +825,17 @@ export function direct(
             .slice(-6)
             .map((q) => q.title),
       "맡은의뢰(제목,지금 할 일,기한 일차)": state?.errands?.told(),
+      "능력으로 할 수 있게 된 일": state?.training?.opened(),
+      훈련결과: taught && {
+        스승: taught.actor,
+        훈련: taught.command,
+        결과: { success: "성공", critical: "크게 성공", failure: "실패" }[
+          taught.result
+        ],
+        능력: [taught.stat, taught.before, taught.after],
+        새로할수있는일: taught.opened,
+        "끝에 스승이 한 말": taught.said,
+      },
       의뢰결과: filed?.news.map((n) => [
         n.id,
         {
@@ -929,6 +954,7 @@ export function direct(
     arrived,
     endings,
     papers,
+    lessons,
     ties: p.world?.ties?.map((t) => stand(t, bySpeaker.get(t.actor))),
     privateWorld: state?.view(true, current.id),
     current,
