@@ -1297,10 +1297,27 @@ dialog.sheet-up::backdrop {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #cbb9f2;
+  background: currentColor;
   opacity: 0.5;
 }
+.sns-seam {
+  filter: drop-shadow(0 0 7px rgb(224 90 190 / 0.85));
+}
 @media (prefers-reduced-motion: no-preference) {
+  /* Only the page in front moves. */
+  .sns-drift {
+    animation: sns-drift 9s ease-out both;
+  }
+  .sns-rise {
+    animation: sns-rise 0.42s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  }
+  [inert] .sns-rise,
+  [inert] .sns-drift {
+    animation: none;
+  }
+  .sns-pop {
+    animation: sns-pop 0.36s ease-out;
+  }
   .sns-line {
     animation: sns-line 0.22s ease-out;
   }
@@ -1312,6 +1329,22 @@ dialog.sheet-up::backdrop {
   }
   .sns-typing i:nth-child(3) {
     animation-delay: 0.32s;
+  }
+}
+@keyframes sns-drift {
+  from {
+    transform: scale(1.07);
+  }
+}
+@keyframes sns-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes sns-pop {
+  40% {
+    transform: scale(1.45);
   }
 }
 @keyframes sns-line {

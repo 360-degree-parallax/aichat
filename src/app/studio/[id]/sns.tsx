@@ -365,7 +365,7 @@ function Editing({ first }: { first: Saved & { draft: Sheet } }) {
               ? meta.changed
                 ? "열려 있음 · 고친 내용은 아직"
                 : "독자에게 열려 있음"
-              : "아직 안 열림"}
+              : "초안 · 독자에게 안 보여요"}
           </Chip>
           {meta.live && (
             <Button disabled={busy} onClick={() => void act("close")}>

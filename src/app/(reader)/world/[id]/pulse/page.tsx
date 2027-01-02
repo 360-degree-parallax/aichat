@@ -5,18 +5,8 @@ import { Flip, useFlip } from "../../../../flip";
 import { short } from "../../../../session";
 import { Icon, Pic } from "../../../../studio/ui";
 import { State } from "../../../cards";
-import { Dots, Top, useSns } from "../social";
+import { Dots, Face, Top, useSns } from "../social";
 
-// A tall portrait cut down to its face.
-const Face = ({ id, size }: { id: string | null; size: number }) => (
-  <Pic
-    id={id}
-    alt=""
-    position="50% 7%"
-    className="rounded-full bg-[#33264A]! text-white/60!"
-    size={size}
-  />
-);
 function One({ p, near }: { p: Entry; near: boolean }) {
   const { like } = useSns();
   // The heart answers at once. The server follows.
@@ -24,18 +14,20 @@ function One({ p, near }: { p: Entry; near: boolean }) {
   const likes = p.likes - Number(p.liked) + Number(liked);
   return (
     <article className="flex min-h-full flex-col pb-[calc(var(--dock)+34px)]">
-      <div className="relative h-[calc(var(--tall)*.5)] shrink-0 overflow-hidden">
-        <Pic
-          id={near ? p.picture : undefined}
-          alt=""
-          position="50% 8%"
-          className="absolute! inset-0 bg-[#15121b]! text-transparent!"
-        />
-        <div className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_80%,#120C1C)]" />
+      <div className="relative grow shrink-0 basis-[calc(var(--tall)*.46)] overflow-hidden">
+        <span className="sns-drift absolute inset-0">
+          <Pic
+            id={near ? p.picture : undefined}
+            alt=""
+            position="50% 8%"
+            className="absolute! inset-0 bg-[#15121b]! text-transparent!"
+          />
+        </span>
+        <div className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_66%,#120C1C)]" />
       </div>
-      <div className="px-5 pt-2">
-        <div className="flex items-center gap-2.5">
-          <Face id={near ? p.who.picture : null} size={44} />
+      <div className="sns-rise relative -mt-6 px-5">
+        <div className="flex items-center gap-3.5 pl-1">
+          <Face id={near ? p.who.picture : null} size={46} ring={p.who.color} />
           <div className="min-w-0">
             <b
               className="block truncate text-[18px] leading-[1.3]"
@@ -46,7 +38,7 @@ function One({ p, near }: { p: Entry; near: boolean }) {
             <span className="text-[14px] text-[#BDB4C6]">@{p.who.handle}</span>
           </div>
         </div>
-        <p className="mt-2.5 whitespace-pre-line break-keep text-[18px] font-semibold leading-[1.5]">
+        <p className="mt-2.5 whitespace-pre-line break-keep text-[20px] font-bold leading-[1.45]">
           {p.text}
         </p>
         <div className="mt-1 flex items-center gap-5 text-[15px] text-[#D9D2DF]">
@@ -63,7 +55,12 @@ function One({ p, near }: { p: Entry; near: boolean }) {
               (liked ? "text-[#FF8FBD]" : "")
             }
           >
-            <Icon name="heart" size={20} fill={liked} />
+            <span
+              key={String(liked)}
+              className={liked && !p.liked ? "sns-pop" : ""}
+            >
+              <Icon name="heart" size={20} fill={liked} />
+            </span>
             {likes < 10000 ? likes.toLocaleString("ko") : short(likes)}
           </button>
           <span className="flex items-center gap-1.5">

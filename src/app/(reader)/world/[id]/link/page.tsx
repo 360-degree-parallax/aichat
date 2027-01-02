@@ -5,7 +5,7 @@ import { Flip, useFlip } from "../../../../flip";
 import { Pic } from "../../../../studio/ui";
 import { State } from "../../../cards";
 import { byNews, last } from "../door";
-import { Dots, New, Top, useSns } from "../social";
+import { Dots, New, tint, Top, useSns } from "../social";
 
 // Two people to a screen, each a tall half.
 export default function People() {
@@ -30,43 +30,42 @@ export default function People() {
                   href={"/world/" + id + "/link/" + encodeURIComponent(t.name)}
                   className="relative min-w-0 flex-1 overflow-hidden"
                 >
-                  <span className="absolute inset-x-0 top-0 h-[calc(100%-var(--dock)-144px)]">
+                  <span className="sns-drift absolute inset-x-0 top-0 h-[calc(100%-var(--dock)+20px)]">
                     <Pic
                       id={t.picture}
                       alt=""
                       position="45% 0%"
                       className="absolute! inset-0 bg-[#15121b]!"
                     />
-                    <span className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_60%,#120C1C)]" />
                   </span>
+                  <span className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_38%,rgb(18_12_28/.84)_70%,#120C1C_86%)]" />
                   <span
-                    className="absolute inset-x-0 bottom-[calc(var(--dock)+14px)] h-[154px] border-b-[3px] pl-[18px] pr-2.5"
+                    className="sns-rise absolute inset-x-0 bottom-[calc(var(--dock)+14px)] border-b-[3px] pb-4 pl-[18px] pr-3"
                     style={{ borderColor: t.color }}
                   >
-                    <span className="flex items-center gap-2">
+                    <span
+                      className={
+                        "block w-fit rounded-[5px] px-3 py-2 text-[16px] leading-[1.45] " +
+                        (t.notes.at(-1)!.seen
+                          ? "text-[#E4DDEA]"
+                          : "font-semibold")
+                      }
+                      style={{ background: tint(t.color) }}
+                    >
+                      <span className="line-clamp-3 break-keep">{last(t)}</span>
+                    </span>
+                    <span className="mt-3 flex items-center gap-2">
                       <b
-                        className="truncate text-[24px] font-extrabold tracking-[-.5px]"
+                        className="truncate text-[27px] font-extrabold leading-[1.25] tracking-[-.5px]"
                         style={{ color: t.color }}
                       >
                         {t.short}
                       </b>
                       <New n={t.notes.filter((n) => !n.seen).length} />
                     </span>
-                    <span
-                      className={
-                        "mt-1.5 line-clamp-2 break-keep text-[16px] leading-[1.5] " +
-                        (t.notes.at(-1)!.seen
-                          ? "text-[#E4DDEA]"
-                          : "font-semibold")
-                      }
-                    >
-                      {last(t)}
+                    <span className="mt-0.5 block h-[21px] truncate text-[14px] leading-[21px] text-[#CFC6D8]">
+                      {t.bond}
                     </span>
-                    {t.bond && (
-                      <span className="mt-1.5 block truncate text-[14px] text-[#BDB4C6]">
-                        {t.bond}
-                      </span>
-                    )}
                   </span>
                 </Link>
               ))}
