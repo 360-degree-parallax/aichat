@@ -1121,6 +1121,10 @@ async function handlePOST(req: Request) {
           );
           controller.close();
         } catch {
+          console.warn("generation_failure", {
+            stage: usage.qualityFailure ?? (chatSlot ? "provider" : "save"),
+            partial: sceneState?.partial,
+          });
           await complete(
             chatSlot,
             req.signal.aborted || abort.signal.aborted ? "cancel" : "error",

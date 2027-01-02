@@ -307,6 +307,7 @@ export function guard(hidden: string[]) {
 }
 
 export type Scope = {
+  flexible?: boolean;
   speaker: string;
   speakers: string[];
   people?: string[];
@@ -406,12 +407,12 @@ export function permittedSpeech(raw: string, scope: Scope) {
         /\[\s*(대사|독백)/u.test(m[2]) ||
         tags.length !== 1 ||
         !scope.people.includes(m[1]) ||
-        (!heard.size && m[1] !== scope.speaker)
+        (!scope.flexible && !heard.size && m[1] !== scope.speaker)
       )
         return false;
       heard.add(m[1]);
     }
-    return heard.size >= 2;
+    return heard.size >= (scope.flexible ? 1 : 2);
   }
   return Array.from(
     bare(raw).matchAll(/\[(?:대사|독백)\|([^\]\n]+)\]/gu),

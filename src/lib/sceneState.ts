@@ -26,7 +26,7 @@ export type SceneState = {
 const audience = (scope?: Scope) =>
   scope
     ? JSON.stringify([
-        scope.speaker,
+        scope.flexible && scope.people?.length && !scope.personal ? null : scope.speaker,
         !!scope.personal,
         [...(scope.people ?? [])].sort(),
       ])
