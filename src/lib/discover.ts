@@ -165,25 +165,24 @@ export async function find(user: string, q: string) {
   const has = (text: ReturnType<typeof sql>) =>
     sql`strpos(lower(${text}),lower(${q}::text))>0`;
   const cover = sql`coalesce(e.content->>'cover',e.content->'posters'->>0)`;
-  const [people, works, writers, tags] = await Promise.all([
-    db.execute(
-      sql`select w.id,c->>'name' as name,e.content->>'title' as title,c->'visuals'->>'portrait' as portrait ${live}
+  // One at a time: the pooled connection stalls for good when queries overlap.
+  const people = await db.execute(
+    sql`select w.id,c->>'name' as name,e.content->>'title' as title,c->'visuals'->>'portrait' as portrait ${live}
  cross join lateral jsonb_array_elements(e.content->'cast') with ordinality x(c,n) where ${open} and ${has(sql`c->>'name'`)} order by n,w.updated_at desc,w.id limit 5`,
-    ),
-    db.execute(
-      sql`select w.id,e.content->>'title' as title,coalesce(e.content->>'genre','') as genre,${cover} as cover ${live}
+  );
+  const works = await db.execute(
+    sql`select w.id,e.content->>'title' as title,coalesce(e.content->>'genre','') as genre,${cover} as cover ${live}
  where ${open} and ${has(sql`concat_ws(' ',e.content->>'title',e.content->>'intro',e.content->>'genre',e.content->>'tags',p.nickname,(select string_agg(c->>'name',' ') from jsonb_array_elements(e.content->'cast') c))`)}
  order by ${has(sql`e.content->>'title'`)} desc,w.updated_at desc,w.id limit 6`,
-    ),
-    db.execute(
-      sql`select p.id,p.nickname,count(*)::int as works,(select count(*)::int from follows where author=p.id) as followers,min(${cover}) as cover ${live}
+  );
+  const writers = await db.execute(
+    sql`select p.id,p.nickname,count(*)::int as works,(select count(*)::int from follows where author=p.id) as followers,min(${cover}) as cover ${live}
  where ${open} and ${has(sql`p.nickname`)} group by p.id order by followers desc,p.nickname limit 5`,
-    ),
-    db.execute<{ name: string }>(
-      sql`select t as name ${live} cross join lateral jsonb_array_elements_text(coalesce(e.content->'tags','[]')) t
+  );
+  const tags = await db.execute<{ name: string }>(
+    sql`select t as name ${live} cross join lateral jsonb_array_elements_text(coalesce(e.content->'tags','[]')) t
  where ${open} and ${has(sql`t`)} group by t order by count(*) desc,t limit 8`,
-    ),
-  ]);
+  );
   return Response.json({
     people,
     works: works.slice(0, 5),
