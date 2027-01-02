@@ -189,8 +189,9 @@ function Result({
   place?: string;
   onClose: () => void;
 }) {
-  const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => close.current?.focus({ preventScroll: true }), []);
+  // Told aloud, without a ring round the way back.
+  const told = useRef<HTMLDivElement>(null);
+  useEffect(() => told.current?.focus({ preventScroll: true }), []);
   const notes = [
     ...(r.gains ?? []),
     ...(r.fatigue ? ["피로 +" + r.fatigue] : []),
@@ -198,7 +199,9 @@ function Result({
   return (
     <Page picture={picture} place={place} low>
       <div
+        ref={told}
         role="status"
+        tabIndex={-1}
         className="mood-rise absolute inset-x-[26px] bottom-[calc(var(--dock)+10px)]"
       >
         <p className="mb-2 font-serif text-[15px] font-bold text-[#FFB3D6] [text-shadow:0_1px_8px_#000]">
@@ -223,10 +226,9 @@ function Result({
           <p className="mt-4 text-[14px] text-[#E0D6E4]">{notes.join(" · ")}</p>
         )}
         <button
-          ref={close}
           type="button"
           onClick={onClose}
-          className="mt-5 h-[50px] w-full rounded-full bg-white/[.12] text-[16px] font-semibold shadow-[inset_0_0_0_1px_rgb(255_255_255/.26)]"
+          className="mood-choice tall mt-4 font-serif text-[16px]"
         >
           이야기로 돌아가기
         </button>

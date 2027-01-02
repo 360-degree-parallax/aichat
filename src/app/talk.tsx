@@ -354,7 +354,9 @@ export function useTalk<S = undefined>({
         : (await call<Chat>("chat?quote=1&" + at(id, model))).turnPrice;
       if (fresh > expected) {
         setChat(await read(id, model));
-        setError("잔액이 변동됐어요. 현재 크레딧을 확인한 뒤 다시 보내 주세요.");
+        setError(
+          "잔액이 변동됐어요. 현재 크레딧을 확인한 뒤 다시 보내 주세요.",
+        );
         return;
       }
       const rows = now!.reader.turns;
@@ -545,10 +547,7 @@ function tellings(chat: Chat | null, values: boolean) {
         };
       });
     if (!told.length) continue;
-    add(
-      turn - 1,
-      told.map((x) => x.name + " " + (x.by || "변동")).join(" · "),
-    );
+    add(turn - 1, told.map((x) => x.name + " " + (x.by || "변동")).join(" · "));
   }
   return notes;
 }

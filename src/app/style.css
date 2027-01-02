@@ -142,6 +142,10 @@ textarea {
 .night :focus-visible {
   outline-color: #fff;
 }
+/* Focused only so that it is read aloud: nothing to press there. */
+[role="status"][tabindex="-1"]:focus-visible {
+  outline: none;
+}
 
 /* The light, lettering and ornament of a work. */
 :root {
