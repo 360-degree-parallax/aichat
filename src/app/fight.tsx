@@ -130,21 +130,22 @@ function Marks({ u }: { u: Unit }) {
   ));
 }
 const ends: Record<string, string> = {
-  victory: "이겼어요",
-  defeat: "쓰러졌어요",
-  escape: "빠져나왔어요",
-  surrender: "항복했어요",
+  victory: "승리",
+  defeat: "패배",
+  escape: "도주",
+  surrender: "항복",
 };
 // One line for the story's page.
 export const ended = (e: Omit<Ending, "turn">, currency = "골드") => [
-  e.ran && e.result === "escape" ? "적이 달아났어요" : ends[e.result],
+  e.ran && e.result === "escape" ? "적 도주" : ends[e.result],
   ...[
     e.reward?.xp && "경험치 +" + e.reward.xp,
     e.reward?.gold && currency + " +" + e.reward.gold.toLocaleString("ko"),
     ...(e.reward?.loot.map((l) => l.item + " " + l.count + "개") ?? []),
-    e.gains?.some((g) => g.levels) && "레벨 상승",
-    ...(e.gains?.flatMap((g) => g.learned ?? []).map((s) => "새 기술 " + s) ??
-      []),
+    e.gains?.some((g) => g.levels) && "레벨 업",
+    ...(e.gains
+      ?.flatMap((g) => g.learned ?? [])
+      .map((s) => "기술 ‘" + s + "’ 습득") ?? []),
   ].filter((s): s is string => !!s),
 ];
 const change = (b: Beat) =>
@@ -170,21 +171,21 @@ function caption(b: Beat) {
     case "tick":
       return who + " · " + b.name;
     case "stuck":
-      return who + " · " + b.name + "으로 움직이지 못해요";
+      return who + " · " + b.name + "(행동 불가)";
     case "guard":
       return who + " · 방어";
     case "charge":
-      return who + " · 힘을 모아요";
+      return who + " · 힘 모으기";
     case "watch":
-      return who + " · 가만히 지켜봐요";
+      return who + " · 지켜보기";
     case "flee":
-      return who + " · 달아났어요";
+      return who + " · 도주";
     case "stay":
-      return "도망치지 못했어요";
+      return "도주 실패";
     case "burst":
       return who + " · 자폭";
     case "surprise":
-      return "기습이에요";
+      return "기습!";
   }
 }
 // Plays a round move by move. A page opened in the middle of a fight, or one

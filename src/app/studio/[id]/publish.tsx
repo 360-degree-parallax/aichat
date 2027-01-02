@@ -367,7 +367,7 @@ export function Versions() {
         </Head>
         <section className="flex flex-col gap-3 rounded-[14px] border border-[#E4E4E7] p-4">
           <h2 className="text-[16px] font-bold">
-            {blocked ? "발행하려면 채울 곳이 있어요" : "지금 발행할 수 있어요"}
+            {blocked ? "발행 전 필수 항목을 입력해 주세요." : "지금 발행할 수 있어요"}
           </h2>
           {!blocked && (
             <div className="flex items-center gap-3">
