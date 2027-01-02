@@ -314,12 +314,12 @@ export function Talk({ id }: { id: string }) {
         </Sheet>
       )}
       {page === "history" && (
-        <Sheet title="상태 히스토리" onClose={() => setPage("menu")}>
+        <Sheet title="상태 기록" onClose={() => setPage("menu")}>
           <History play={chat.play} />
         </Sheet>
       )}
       {page === "model" && (
-        <Sheet title="AI 모델 선택" onClose={() => setPage("menu")}>
+        <Sheet title="대화 모델 선택" onClose={() => setPage("menu")}>
           <Models chat={chat} pick={setModel} />
         </Sheet>
       )}
