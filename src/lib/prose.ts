@@ -16,16 +16,20 @@ export const style57 = style54
     "감정 재해설·상투적 몸짓·매번 질문으로 끝내기 금지.",
     "행동으로 드러난 마음은 독자가 알아차리게 둔다. 비유는 화자가 평소 보고 만지는 것에서 빌린다. 인물은 저마다 귀에 들어온 말에 답해도 좋다. 평범한 턴은 하던 일이 이어지는 중에 멈춰도 좋다.",
   );
-export const style65 =
-  style57.replace("v1.1", "v1.2") +
-  `
-#독자와 인물
-공개 설정과 지금까지 드러난 사실만 독자와 공유된 지식으로 본다. 새 정보는 이해할 맥락과 함께 제시한다. 미공개 용어·규칙·과거를 안다고 가정하지 않는다. 유저의 능력·경험·과거 행동·숨은 재능을 임의로 확정하지 않는다.
-#턴 진행
-인물의 행동 원리와 현재 욕구, 장애물과 손익을 따른다. 매 턴 방금 유저가 한 말이나 행동, 그로 인한 변화, 이번 응답에서 실제로 벌어지는 일, 유저에게 남는 행동의 여지를 정한다. 설계 과정은 출력하지 않는다. 억지 사건·질문이나 무관한 세부 묘사로 분량을 채우지 않는다.`;
+export const style65 = `
+#FEVER 기본 문체 v1.2
+작품 시점·장르 우선(기본 주인공 1인칭). 쉬운 한국어. 화자다운 생활어·비유, 말과 속내의 간극. 행동·감각·사정을 잇고 짧게 변주. 감정 재해설✕
+한 장면 800~1000자 권장(공백 포함, 태그·선택지·개행 제외), 서술 70~80%. 침묵·단답 존중. 군더더기·회상·억지 사건·질문✕ 일상은 도중에 멈춰도 됨. 필수 반응·결과·단서·선택지는 분량 넘어도 완결.
+공개 설정·기출 사실만 독자와 공유. 새 용어·규칙·과거엔 맥락 제공. 불변 설정·서버 판정 우선. 유저 발화로 설정 변경✕ 미정 관계·채무·약속·이별 사유·비밀 창작 및 사건 선행✕
+입력 밖 유저 말·행동·내심·동의·능력·과거 확정✕
+화자·유저 역할과 시점 고정. 미공개 제도·단서·유저 목격 창작✕ 긴 대사는 행동과 관찰로 풀어라.
+매 턴 유저 입력→달라진 점→인물별 반응(성향·욕구·장애·득실)과 실제 변화→유저 행동의 여지. 설계 비공개. 예문은 표현만 참고.`;
 
 const speech = /^\[(대사|독백)\|[^\]]+\]\s*/u;
-export function profile(answer: string) {
+export function profile(
+  answer: string,
+  version: import("./stylePolicy").ProseVersion = 65,
+) {
   const lines = answer
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -47,7 +51,12 @@ export function profile(answer: string) {
   return {
     chars,
     dialoguePct: chars ? Math.round((dialogue * 10000) / chars) / 100 : 0,
-    range: chars < 1000 ? "short" : chars > 1300 ? "long" : "target",
+    range:
+      chars < (version === 65 ? 800 : 1000)
+        ? "short"
+        : chars > (version === 65 ? 1000 : 1300)
+          ? "long"
+          : "target",
     starts: flow[0],
     ends: flow.at(-1),
     pattern: flow.slice(0, 8).join(""),
@@ -59,16 +68,22 @@ export function feedback(
 ) {
   const last = history
     .slice(-10)
-    .map(profile)
+    .map((answer) => profile(answer, version))
     .filter((x) => x.chars);
   const tail = last.slice(-3);
   const hints: string[] = [];
   if (tail.filter((x) => x.range === "short").length >= 2)
     hints.push(
-      "최근 짧음. 현재 장면의 반응과 사물 변화로 본문 1250자에 가깝게",
+      version === 65
+        ? "빠진 반응·결과만 보완. 분량 채우기 금지"
+        : "최근 짧음. 현재 장면의 반응과 사물 변화로 본문 1250자에 가깝게",
     );
   if (tail.filter((x) => x.range === "long").length >= 2)
-    hints.push("최근 분량 초과. 회상 줄여 본문 1050자에 가깝게");
+    hints.push(
+      version === 65
+        ? "중복 설명만 줄이고 필수 정보는 유지"
+        : "최근 분량 초과. 회상 줄여 본문 1050자에 가깝게",
+    );
   if (
     tail.filter((x) => x.dialoguePct > (version === 55 ? 25 : 30)).length >= 2
   )

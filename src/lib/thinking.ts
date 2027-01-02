@@ -1,5 +1,6 @@
 type Setting =
-  { thinking: { type: "disabled" | "between_tools" } } | { effort: "low" };
+  | { thinking: { type: "disabled" | "between_tools" } }
+  | { effort: "low" | "medium" | "high" };
 
 // Thinking shares the output limit with the answer and is on by default, so an
 // unset level can spend the whole limit before the first word of the reply.
@@ -12,7 +13,15 @@ const setting = (model: string): Setting | undefined => {
   if (/^claude-(opus-5-[56]|sonnet-5-6)/.test(model)) return { effort: "low" };
 };
 export const thinks = (model: string) => "effort" in (setting(model) ?? {});
-export const restrain = (model: string) => {
+export const restrain = (model: string, chat = false) => {
   const anthropic = setting(model);
+  const effort = process.env.CLAUDE_CHAT_EFFORT;
+  if (
+    chat &&
+    anthropic &&
+    "effort" in anthropic &&
+    (effort === "medium" || effort === "high")
+  )
+    anthropic.effort = effort;
   return anthropic && { anthropic };
 };

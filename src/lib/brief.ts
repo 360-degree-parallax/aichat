@@ -12,6 +12,10 @@ const length = (s: string) => Array.from(s).length;
 function chunks(source: string) {
   const out: string[] = [];
   for (const paragraph of source.split(/\r?\n/)) {
+    if (paragraph.trim().startsWith("[고정]")) {
+      out.push(paragraph.trim());
+      continue;
+    }
     let chars = Array.from(paragraph.trim());
     while (chars.length > 500) {
       let n = 500;
@@ -55,7 +59,15 @@ export function brief(
   function collect(field: string, value: string, cap: number) {
     source += length(value);
     let remaining = cap;
-    for (const content of chunks(value)) {
+    const paragraphs =
+      field === "세계관"
+        ? value
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter((line, i, lines) => line !== lines[i - 1])
+            .join("\n")
+        : value;
+    for (const content of chunks(paragraphs)) {
       const size = length(content);
       if (size <= remaining || content.startsWith("[고정]")) {
         core.push({ field, content });

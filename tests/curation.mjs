@@ -407,7 +407,7 @@ test("57 uses 54 rhythm across genres and preserves comparison modes", async () 
   assert.match(style57, /v1\.1/);
   assert.match(style54, /v1\.0/);
   const h = Array(3).fill("가".repeat(73) + "\n“" + "나".repeat(25) + "”");
-  assert.deepEqual(feedback(h), feedback(h, 54));
+  assert.deepEqual(feedback(h, 57), feedback(h, 54));
 });
 
 test("65 requires current situation or purpose plus corroboration for turn references", async () => {

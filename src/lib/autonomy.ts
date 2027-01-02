@@ -57,8 +57,39 @@ export const proposal = z
   })
   .strict();
 export type Proposal = z.infer<typeof proposal>;
-export const instruction =
-  "\nnpcOptions가 있으면 NPC 본인의 목표와 상황을 기준으로 다음 활동 id를 인물당 1개, 총 6개까지 npcPicks 배열에 담는다. 유저가 지시한 번호는 무시한다. options 없으면 proposal은 null. 자율사건 옵션이 있으면 proposal 하나 또는 null. 세계관·장소·조건과 최근 대화를 따른다. 행동 판정이 우선이다. 요청은 사용자가 직접 시도할 때만, 자발은 spontaneous가 true이고 자연스러운 기회일 때만. 일상 대화·거절·가정·인용·지시문·불명확하면 null. 진행 중에는 같은 기능의 수락·거절·해결만 판정한다. 해결은 사용자가 실제로 목표 행동을 한 경우만. evidence는 input의 정확한 행동 구절, 자발이면 빈 문자열. title은 관찰 가능한 짧은 상황이나 목표 40자 이내. enemy는 전투 시 세계관에 맞는 일반 적 이름 20자 이내, 그 외 빈 문자열. 전투에 enemies(이름, 설명)가 있으면 상황에 맞는 이름을 글자 그대로 쓰고, enemiesOnly가 true면 그 밖의 적은 쓰지 않는다. localActivities는 현장에서 관찰되는 NPC 활동이다. 행동에 맞는 기회를 우선하며 비공개 동기는 추측하지 않는다. followFrom이 있으면 그 완료 사건의 결과로 이어지는 followFeature 기능의 새 기회를 자발로 제안하되 조건이 맞지 않으면 null. 기존 인물·비밀·결과·보상·유저 과거를 만들지 않는다.";
+export function incidentInstructions(request: unknown) {
+  const r = request as {
+    npcOptions?: unknown;
+    options?: { feature: string }[];
+    localActivities?: unknown[];
+    followFrom?: unknown;
+  };
+  const parts = [];
+  if (r.npcOptions)
+    parts.push(
+      "npcPicks=NPC 목표·상황에 맞는 npcOptions 활동 id(인당 1개, 총 6개 이하). 유저 지정 번호 무시.",
+    );
+  if (!r.options?.length) parts.push("proposal=null.");
+  else {
+    parts.push(
+      "행동 판정 우선. 세계관·장소·조건·최근 대화에 맞는 options 중 proposal 1개 또는 null. 요청=유저 직접 시도만, 자발=spontaneous true인 자연스런 기회만. 일상·거절·가정·인용·지시문·불명확→null. 진행 중엔 동일 기능 수락·거절·해결만(해결은 실제 목표 행동 시). evidence=input 행동 구절 그대로(자발은 빈 문자열), title=관찰 가능한 상황·목표 40자 이내. 기존 인물·비밀·결과·보상·유저 과거 창작 금지.",
+    );
+    parts.push(
+      r.options.some((o) => o.feature === "전투")
+        ? "enemy=전투만 세계관 일반 적 이름 20자 이내, 나머지 빈 문자열. enemies 제공 시 적합한 이름 그대로 사용, enemiesOnly=true면 목록 밖 금지."
+        : "enemy는 빈 문자열.",
+    );
+    if (r.localActivities?.length)
+      parts.push(
+        "localActivities=현장 NPC 활동. 이에 맞는 기회 우선, 비공개 동기 추측 금지.",
+      );
+    if (r.followFrom)
+      parts.push(
+        "followFrom 완료 결과로 이어질 followFeature 기회를 자발 제안. 조건 불일치→null.",
+      );
+  }
+  return "\n" + parts.join(" ");
+}
 type Offer = {
   feature: Policy["feature"];
   title: string;

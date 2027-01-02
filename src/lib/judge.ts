@@ -1,4 +1,4 @@
-import { proposal, instruction, type Proposal } from "./autonomy";
+import { proposal, incidentInstructions, type Proposal } from "./autonomy";
 import { cueGuide, parseCues } from "./curation";
 import { Overload } from "./traffic";
 import { generateObject } from "ai";
@@ -16,7 +16,7 @@ function npcSchema(request: unknown) {
 }
 function instructions(request: unknown) {
   return request
-    ? instruction +
+    ? incidentInstructions(request) +
         ((request as { npcLife?: unknown }).npcLife ? lifeInstruction : "")
     : "";
 }
