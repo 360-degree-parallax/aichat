@@ -878,7 +878,7 @@ async function handlePOST(req: Request) {
                 model: model.startsWith("gemini-")
                   ? vertexModel(model)
                   : createAnthropic({ apiKey })(model),
-                providerOptions: restrain(model),
+                providerOptions: restrain(model, true),
                 system: model.startsWith("gemini-")
                   ? system.map((m) => m.content).join("\n\n")
                   : system,

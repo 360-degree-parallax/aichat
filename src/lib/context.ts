@@ -1,3 +1,4 @@
+import { compactScene, uniqueFacts } from "./compactScene";
 import { lucidStyle, style54, style57, style65 } from "./prose";
 import { compactNarration } from "./quality";
 import { recallOwn, type Scope } from "./minds";
@@ -255,6 +256,19 @@ export async function context(
     pinned: room.pinned || undefined,
     opening,
   });
+  const reduce =
+    !!sceneGuide && version === 65 && process.env.PROMPT_COMPACT !== "off";
+  const guide =
+    reduce && sceneGuide
+      ? compactScene(
+          sceneGuide,
+          compact?.core.settings
+            .filter((c) => c.field === "문체")
+            .map((c) => c.content),
+        )
+      : sceneGuide;
+  // Recompute when budget trimming removes a summary that covered a fact.
+  const visibleFacts = () => (reduce ? uniqueFacts(facts, story) : facts);
   const build = () => ({
     system: [
       fixed,
@@ -262,7 +276,7 @@ export async function context(
       ...(compact?.selected.length
         ? ["관련 설정 " + JSON.stringify(cards(compact.selected))]
         : []),
-      ...(sceneGuide ? ["#장면(내부) " + sceneGuide] : []),
+      ...(sceneGuide ? ["#장면(내부) " + guide] : []),
       ...(selected.length
         ? [
             (version === 65 && selected.some((t) => slots?.get(t) === "turn")
@@ -286,7 +300,7 @@ export async function context(
         content: JSON.stringify({
           relationship,
           lore: lore.length ? lore : undefined,
-          facts: facts.length ? facts : undefined,
+          facts: visibleFacts().length ? visibleFacts() : undefined,
           supporting: supporting.length ? supporting : undefined,
           event: event?.content,
           stats: stats.length
@@ -385,7 +399,8 @@ export async function context(
       retrieval: retrieval.mode,
       recentTurns: recent.length,
       storyBlocks: story.length,
-      facts: facts.length,
+      facts: visibleFacts().length,
+      sceneCharsSaved: (sceneGuide?.length ?? 0) - (guide?.length ?? 0),
       lore: lore.length,
     },
   };
