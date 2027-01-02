@@ -6,7 +6,7 @@ import { lengthOf } from "../../lib/budget";
 import type { Divided } from "../../lib/divide";
 import { gamePlan, applyDesign } from "../../lib/gamePlan";
 import { weave } from "../../lib/plan";
-import { most } from "../../lib/stats";
+import { castLimit, most } from "../../lib/stats";
 import { newLore, newStat, type Full } from "../../lib/upgrade";
 import { Area, Button, Dialog, Icon } from "./ui";
 
@@ -42,7 +42,7 @@ export function place(d: Full, r: Divided): string[] {
   for (const c of r.cast) {
     const known = d.cast.find((x) => x.name === c.name);
     if (known) known.description = join(known.description, c.description);
-    else if (d.cast.length < 21)
+    else if (d.cast.length < castLimit)
       d.cast.push({ ...c, id: crypto.randomUUID(), examples: [] });
   }
   for (const s of r.stats)

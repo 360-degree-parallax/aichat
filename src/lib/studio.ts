@@ -7,7 +7,7 @@ import { entry } from "./character";
 import { models } from "./models";
 import { blocks, lookOf, named, stage } from "./script";
 import { motion } from "./cue";
-import { slots, stats, condition, effect } from "./stats";
+import { castLimit, slots, stats, condition, effect } from "./stats";
 import { z } from "zod";
 export const field = (limit: number) =>
   z
@@ -89,7 +89,7 @@ export const draft = z
     ...creative,
     lorebook: z.array(item).max(50).default([]),
     events: z.array(event).max(50).default([]),
-    cast: z.array(character).max(21).default([]),
+    cast: z.array(character).max(castLimit).default([]),
     emotions: z.array(name(40).min(1)).max(19).default([]),
     backgrounds: z
       .array(

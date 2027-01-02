@@ -14,6 +14,8 @@ export function database() {
     max,
     prepare: false,
     idle_timeout: 10,
+    // The pooler can stall for good when queries overlap on one connection.
+    max_pipeline: 1,
     onnotice: () => {},
   });
   return drizzle(client);

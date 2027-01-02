@@ -15,7 +15,7 @@ import { stand, type News } from "./errands";
 import { world, validWorld, createWorld } from "./world";
 import { sample } from "./references";
 import { allowed, bonds as tally, type Tracked } from "./bonds";
-import { condition, type Effect, type Values } from "./stats";
+import { castLimit, condition, type Effect, type Values } from "./stats";
 import { z } from "zod";
 import type { Relation } from "./character";
 const line = (max: number) =>
@@ -63,7 +63,7 @@ const scene = z.strictObject({
         trust: z.int().min(0).max(100),
       }),
     )
-    .max(21)
+    .max(castLimit)
     .default([]),
   important: z.boolean().default(false),
   passage: line(3000).optional(),

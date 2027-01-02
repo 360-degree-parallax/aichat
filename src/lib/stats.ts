@@ -5,6 +5,8 @@ const text = (limit: number) =>
     .trim()
     .max(limit)
     .refine((s) => !s.includes("\0"));
+// How many characters a work may have.
+export const castLimit = 50;
 const amount = z.number().min(-1_000_000_000).max(1_000_000_000);
 export const stat = z.strictObject({
   key: text(36).min(1),
@@ -19,7 +21,7 @@ export const stat = z.strictObject({
   start: text(30).default(""),
   members: z
     .array(z.strictObject({ id: text(36).min(1), start: text(30).default("") }))
-    .max(21)
+    .max(castLimit)
     .default([]),
   visible: z.boolean().default(true),
   // Bad news when it rises, like a wound or a debt.
@@ -94,6 +96,24 @@ export function slots(
       }),
     ),
   ];
+}
+// A large cast would send hundreds of values with every turn. Past this many
+// people, only those the scene is about are sent.
+const crowd = 21;
+export function near(list: Slot[], present: string[], lines: string[]): Slot[] {
+  const people = new Set(list.flatMap((s) => (s.who ? [s.who] : [])));
+  if (people.size <= crowd) return list;
+  const here = new Set(
+    [...people].filter(
+      (who) =>
+        present.includes(who) ||
+        // Prose seldom uses a full name, so one part of it is enough.
+        [who, ...who.split(/\s+/).filter((part) => part.length > 1)].some(
+          (part) => lines.some((line) => line.includes(part)),
+        ),
+    ),
+  );
+  return list.filter((s) => !s.who || here.has(s.who));
 }
 const within = (s: Slot, n: number) =>
   Math.min(s.max ?? 1_000_000_000, Math.max(s.min ?? -1_000_000_000, n));

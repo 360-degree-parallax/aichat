@@ -1,50 +1,27 @@
 "use client";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { auth, call, Failure } from "../../../lib/browser";
 import { toneOf } from "../../../lib/tone";
-import { tastes } from "../../../lib/taste";
-import { Coin } from "../../coin";
 import { Art, light } from "../../mood";
-import { useEffect, useState, type ReactNode } from "react";
-import { auth, call, explain, Failure } from "../../../lib/browser";
-import { Names } from "../../flip";
-import { ago, sizeNames, useLoad, usePref, type Size } from "../../session";
-import {
-  Area,
-  Dialog,
-  Icon,
-  Input,
-  Pic,
-  useToast,
-  type Shape,
-} from "../../studio/ui";
+import { useLoad } from "../../session";
+import { Area, Dialog, Icon, Input } from "../../studio/ui";
 import { State } from "../cards";
-import { byWork, useReader, type Account } from "../frame";
+import { byWork, useReader } from "../frame";
+import {
+  main,
+  plain,
+  Purse,
+  Row,
+  useJob,
+  type Part,
+  type Wallet,
+} from "./parts";
 
-type Wallet = {
-  available: number;
-  ember: number;
-  flare: number;
-  turnPrice: number;
-  ledger: {
-    request_id: string | null;
-    kind: string;
-    delta: number;
-    balance_after: number;
-    created_at: string;
-  }[];
-};
-type Sheet = "name" | "credit" | "self" | "blocks" | null;
-const main =
-  "h-11 rounded-full bg-[#C42C6B] px-5 font-semibold text-white hover:bg-[#A82259] disabled:opacity-50";
-const plain =
-  "flex h-11 items-center justify-center rounded-full border border-[#E4E4E7] px-5 font-semibold hover:bg-[#F8F8FA] disabled:opacity-50";
 export default function Me() {
   const { library, account, accountError, reloadAccount } = useReader();
   const wallet = useLoad<Wallet>("wallet");
-  const [size, setSize] = usePref<Size>("size", "normal");
-  const [taste, setTaste] = usePref<string>("taste", "");
-  const [sheet, setSheet] = useState<Sheet>(null);
-  const [part, setPart] = useState(0);
+  const [sheet, setSheet] = useState<"name" | "self" | null>(null);
   const [guest, setGuest] = useState<boolean | null>(null);
   useEffect(() => {
     void auth()
@@ -55,217 +32,107 @@ export default function Me() {
   const name = account.profile?.nickname ?? (guest ? "게스트" : "이름 없음");
   const unread = account.notifications.filter((n) => !n.read_at).length;
   const w = wallet.data;
-  const facts: [string, string][] = [
-    ["읽은 작품", String(byWork(library?.sessions ?? []).length)],
-    ["만난 사람", String(library?.met ?? 0)],
-    w && w.turnPrice > 0
-      ? ["남은 대화", Math.floor(w.available / w.turnPrice) + "번"]
-      : ["엠버", w ? w.ember.toLocaleString() : "–"],
-  ];
   const last = library?.sessions[0];
-  const panel = "rounded-[18px] border border-white/10 bg-white/[.055]";
-  const pick = (
-    label: string,
-    value: string,
-    onChange: (v: string) => void,
-    options: [string, string][],
-  ) => (
-    <div className="flex min-h-[58px] items-center justify-between gap-3 pl-4 pr-2">
-      <span className="shrink-0 text-[15px] font-semibold">{label}</span>
-      <span
-        role="group"
-        aria-label={label}
-        className="flex rounded-full bg-black/40 p-1"
-      >
-        {options.map(([v, text]) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={v === value}
-            onClick={() => onChange(v)}
-            className={
-              "h-9 min-w-[54px] rounded-full px-2.5 text-[14px] font-semibold " +
-              (v === value
-                ? "bg-[image:var(--fever)] text-white"
-                : "text-[#B4B4BD]")
-            }
-          >
-            {text}
-          </button>
-        ))}
-      </span>
-    </div>
-  );
-  type Place = [label: string, icon: Shape, to: string | Sheet, note?: string];
-  // A link goes somewhere. Anything else opens over this page.
-  const go = (to: Place[2], className: string, children: ReactNode) =>
-    to?.startsWith("/") ? (
-      <Link key={to} href={to} className={className}>
-        {children}
-      </Link>
-    ) : (
-      <button
-        key={to}
-        type="button"
-        className={className}
-        onClick={() => setSheet(to as Sheet)}
-      >
-        {children}
-      </button>
-    );
-  const places: Place[] = [
-    ["알림", "bell", "/notices", unread ? unread + "개 안 읽음" : "모두 읽음"],
-    ["이야기 속 나", "face", "self", account.personas.length + "명"],
-    ["좋아한 작품", "heart", "/search?shelf=liked"],
-    ["찜한 작품", "mark", "/search?shelf=bookmarked"],
-    ...(account.studio
-      ? ([
-          ["스튜디오", "pen", "/studio"],
-          ["작가 통계", "gauge", "/creator"],
-        ] as Place[])
-      : ([
-          ["충전과 환불", "bolt", "/credits"],
-          ["엠버와 플레어", "text", "credit"],
-        ] as Place[])),
-  ];
-  const settings: Place[] = [
-    ["로그인 계정", "user", "/login"],
-    ["이용 안내", "info", "/safety"],
-    ...(account.studio
-      ? ([
-          ["충전과 환불", "bolt", "/credits"],
-          ["엠버와 플레어", "text", "credit"],
-        ] as Place[])
+  const facts = [
+    "읽은 작품 " + byWork(library?.sessions ?? []).length,
+    "만난 사람 " + (library?.met ?? 0),
+    ...(w && w.turnPrice > 0
+      ? ["남은 대화 " + Math.floor(w.available / w.turnPrice) + "번"]
       : []),
-    ["차단한 사람", "lock", "blocks"],
   ];
   return (
-    <div className="mx-auto flex max-w-[900px] flex-col">
+    <div className="mx-auto max-w-[900px]">
       <header
         style={light(last ? toneOf(last.work_id, last.tone) : "violet")}
-        className="relative flex h-[calc(var(--tall)*0.47)] min-h-[330px] flex-col justify-end overflow-hidden px-5 text-white"
+        className="relative flex h-[280px] flex-col justify-end overflow-hidden px-5 pb-4 text-white"
       >
         {last?.cover ? (
-          <Art id={last.cover} position="50% 0%" />
+          <Art id={last.cover} position="50% 12%" />
         ) : (
           <div aria-hidden className="mood-paper absolute inset-0" />
         )}
         <div
           aria-hidden
-          className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_38%,rgb(10_8_14/.78)_72%,#0A080E)]"
+          className="absolute inset-0 bg-[linear-gradient(to_bottom,rgb(10_8_14/.6),transparent_30%,transparent_45%,rgb(10_8_14/.8)_80%,#0A080E)]"
         />
-        {guest && (
+        <div className="absolute right-2 top-2.5 flex items-center">
+          {guest && (
+            <Link
+              href="/login"
+              className="flex h-11 items-center rounded-full bg-[image:var(--fever)] px-5 text-[14px] font-semibold"
+            >
+              로그인하기
+            </Link>
+          )}
           <Link
-            href="/login"
-            className="absolute right-4 top-4 flex h-11 items-center rounded-full bg-[image:var(--fever)] px-5 text-[14px] font-semibold shadow-[0_4px_18px_rgb(0_0_0/.5)]"
+            href="/me/settings"
+            aria-label="설정"
+            className="flex h-11 w-12 items-center justify-center"
           >
-            로그인하기
+            <Icon name="tune" size={24} />
           </Link>
-        )}
+        </div>
         <div className="relative">
-          <div className="flex items-center gap-1">
-            <h1 className="mood-title min-w-0 truncate text-[40px]">{name}</h1>
+          <div className="flex items-center">
+            <h1 className="min-w-0 truncate text-[26px] font-bold">{name}</h1>
             <button
               type="button"
               aria-label="이름과 소개 바꾸기"
-              className="flex h-11 w-11 shrink-0 items-center justify-center text-white/85"
+              className="flex h-11 w-11 shrink-0 items-center justify-center text-[#CBC4D2]"
               onClick={() => setSheet("name")}
             >
-              <Icon name="pen" size={18} />
+              <Icon name="pen" size={17} />
             </button>
           </div>
           {account.profile?.bio && (
-            <p className="truncate text-[14px] text-white/80">
+            <p className="truncate text-[15px] text-[#E9E4EE]">
               {account.profile.bio}
             </p>
           )}
-          <dl className="mood-glass mt-2.5 grid grid-cols-3 divide-x divide-white/15 rounded-[18px] py-3 text-center">
-            {facts.map(([k, v]) => (
-              <div key={k} className="flex flex-col-reverse">
-                <dt className="text-[12px] text-white/75">{k}</dt>
-                <dd className="font-serif text-[23px] font-bold leading-[1.3]">
-                  {v}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <p className="truncate text-[14px] text-[#E9E4EE]">
+            {facts.join(" · ")}
+          </p>
         </div>
       </header>
-      <div className="flex min-w-0 flex-col gap-3 px-5 pt-1">
-        <Names names={["나", "설정"]} at={part} go={setPart} />
-        {part === 0 ? (
-          <>
-            {last && (
-              <Link
-                href={"/play/" + last.id}
-                className={
-                  panel + " flex items-center gap-3 overflow-hidden pr-4"
-                }
-              >
-                <Pic
-                  id={last.last?.portrait ?? last.cover}
-                  alt=""
-                  position="50% 12%"
-                  className="h-[68px] w-[68px] bg-[#26222E]!"
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[12px] font-semibold text-[#FFB3CF]">
-                    이어서 읽기
-                  </span>
-                  <b className="block truncate text-[15px]">{last.title}</b>
-                  <span className="block truncate text-[13px] text-[#B4B4BD]">
-                    {last.last?.text ?? last.start}
-                  </span>
-                </span>
-                <Icon name="right" size={16} />
-              </Link>
-            )}
-            <div className="grid grid-cols-3 gap-2.5">
-              {places.map(([label, icon, to, note]) =>
-                go(
-                  to,
-                  panel +
-                    " flex h-[92px] flex-col items-center justify-center gap-1 text-center",
-                  <>
-                    <span className="text-[#FF8FB9]">
-                      <Icon name={icon} size={22} />
-                    </span>
-                    <span className="text-[14px] font-semibold">{label}</span>
-                    {note && (
-                      <span className="text-[12px] text-[#B4B4BD]">{note}</span>
-                    )}
-                  </>,
-                ),
-              )}
-            </div>
-          </>
-        ) : (
-          <>
-            <div className={panel + " divide-y divide-white/10"}>
-              {pick("글자 크기", size, (v) => setSize(v as Size), sizeNames)}
-              {pick(
-                "좋아하는 이야기",
-                taste || "둘 다",
-                setTaste,
-                tastes.map((t) => [t, t]),
-              )}
-            </div>
-            <div className={panel + " grid grid-cols-2 gap-x-2 p-1.5"}>
-              {settings.map(([label, icon, to]) =>
-                go(
-                  to,
-                  "flex h-[52px] items-center gap-2.5 rounded-xl px-3 text-left text-[15px] font-semibold hover:bg-white/5",
-                  <>
-                    <span className="text-[#B4B4BD]">
-                      <Icon name={icon} size={19} />
-                    </span>
-                    {label}
-                  </>,
-                ),
-              )}
-            </div>
-          </>
-        )}
+      <div className="px-5">
+        <Link
+          href="/me/credit"
+          aria-label="엠버와 플레어 내역"
+          className="block rounded-[18px]"
+        >
+          <Purse wallet={w} />
+        </Link>
+        <ul className="mt-2">
+          <Row
+            icon="bell"
+            label="알림"
+            note={unread ? unread + "개 안 읽음" : "모두 읽음"}
+            fresh={!!unread}
+            to="/notices"
+          />
+          {last && (
+            <Row
+              icon="chat"
+              label="이어서 읽기"
+              note={last.title}
+              to={"/play/" + last.id}
+            />
+          )}
+          <Row
+            icon="face"
+            label="이야기 속 나"
+            note={account.personas.length + "명"}
+            to={() => setSheet("self")}
+          />
+          <Row icon="heart" label="좋아한 작품" to="/search?shelf=liked" />
+          <Row icon="mark" label="찜한 작품" to="/search?shelf=bookmarked" />
+          {account.studio && (
+            <>
+              <Row icon="pen" label="스튜디오" to="/studio" />
+              <Row icon="gauge" label="작가 통계" to="/creator" />
+            </>
+          )}
+        </ul>
       </div>
       {sheet === "name" && (
         <Profile
@@ -274,63 +141,6 @@ export default function Me() {
           onSaved={reloadAccount}
         />
       )}
-      {sheet === "credit" && (
-        <Dialog title="엠버와 플레어" onClose={() => setSheet(null)}>
-          {!w ? (
-            <State error={wallet.error} retry={wallet.reload} />
-          ) : (
-            <>
-              <div className="grid grid-cols-2 gap-2.5">
-                {(
-                  [
-                    ["ember", "엠버", w.ember, "받은 것 · 대화에 먼저 써요"],
-                    ["flare", "플레어", w.flare, "충전한 것 · 월드를 열어요"],
-                  ] as const
-                ).map(([kind, name, n, note]) => (
-                  <div key={kind} className="rounded-2xl bg-[#F8F8FA] p-4">
-                    <span className="flex items-center gap-1.5 font-semibold">
-                      <Coin kind={kind} size={20} />
-                      {name}
-                    </span>
-                    <b className="mt-1 block text-[22px]">
-                      {n.toLocaleString()}
-                    </b>
-                    <span className="block break-keep text-[13px] text-[#71717A]">
-                      {note}
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <ul>
-                {w.ledger.map((l, i) => (
-                  <li
-                    key={i}
-                    className="flex items-center justify-between border-b border-[#F4F4F5] py-2.5"
-                  >
-                    <span>
-                      {{
-                        welcome: "가입 선물",
-                        grant: "받은 엠버",
-                        charge: "대화",
-                        topup: "플레어 충전",
-                        refund: "플레어 환불",
-                        unlock: "월드 열기",
-                      }[l.kind] ?? "변동"}
-                      <span className="block text-[12px] text-[#71717A]">
-                        {ago(l.created_at)}
-                      </span>
-                    </span>
-                    <b>
-                      {l.delta > 0 ? "+" : ""}
-                      {l.delta.toLocaleString()}
-                    </b>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </Dialog>
-      )}
       {sheet === "self" && (
         <Selves
           account={account}
@@ -338,32 +148,8 @@ export default function Me() {
           onSaved={reloadAccount}
         />
       )}
-      {sheet === "blocks" && (
-        <Blocks
-          account={account}
-          onClose={() => setSheet(null)}
-          onSaved={reloadAccount}
-        />
-      )}
     </div>
   );
-}
-type Part = { account: Account; onClose: () => void; onSaved: () => void };
-function useJob() {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const run = async (job: () => Promise<unknown>, done?: () => void) => {
-    setBusy(true);
-    try {
-      await job();
-      done?.();
-    } catch (e) {
-      toast(explain(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return [busy, run] as const;
 }
 function Profile({ account, onClose, onSaved }: Part) {
   const [nickname, setNickname] = useState(account.profile?.nickname ?? "");
@@ -523,40 +309,6 @@ function Selves({ account, onClose, onSaved }: Part) {
           )}
         </>
       )}
-    </Dialog>
-  );
-}
-function Blocks({ account, onClose, onSaved }: Part) {
-  const [busy, run] = useJob();
-  return (
-    <Dialog title="차단한 사람" onClose={onClose}>
-      {!account.blocks.length && (
-        <p className="text-[#71717A]">차단한 사람이 없어요.</p>
-      )}
-      <ul>
-        {account.blocks.map((b) => (
-          <li
-            key={b.target}
-            className="flex items-center justify-between gap-3 border-b border-[#F4F4F5] py-2"
-          >
-            <span className="truncate">{b.nickname ?? "이름 없는 사람"}</span>
-            <button
-              type="button"
-              disabled={busy}
-              className={plain}
-              onClick={() =>
-                void run(
-                  () =>
-                    call("account", "PATCH", { kind: "unblock", id: b.target }),
-                  onSaved,
-                )
-              }
-            >
-              차단 풀기
-            </button>
-          </li>
-        ))}
-      </ul>
     </Dialog>
   );
 }

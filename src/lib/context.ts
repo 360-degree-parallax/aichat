@@ -7,7 +7,7 @@ import { thinks } from "./thinking";
 import { spoken } from "./script";
 import { direction, script } from "./story";
 import { told, type Fate } from "./fate";
-import { label, type Effect, type Slot, type Values } from "./stats";
+import { label, near, type Effect, type Slot, type Values } from "./stats";
 import { searchFacts } from "./recall";
 import { activate, trigger, type Lore, type Relation } from "./character";
 import { cover } from "./hierarchy";
@@ -200,9 +200,11 @@ export async function context(
     : undefined;
   const { values } = state;
   // A speaker never sees a value that names something it must not know.
-  const stats = (settings?.stats ?? []).filter(
-    (s) => !scope?.denied(label(s) + " " + (values[s.id] ?? "")),
-  );
+  const stats = near(
+    settings?.stats ?? [],
+    [cast[0]?.name ?? "", scope?.speaker ?? "", ...(scope?.people ?? [])],
+    rows.length ? history : [...history, room.opening?.scenario.scene ?? ""],
+  ).filter((s) => !scope?.denied(label(s) + " " + (values[s.id] ?? "")));
   const event = activate(
     data?.events ?? [],
     relationship,

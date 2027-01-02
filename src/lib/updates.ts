@@ -4,6 +4,14 @@ export type Update = { date: string; title: string; lines: string[] };
 export const updates: Update[] = [
   {
     date: "2027-01-02",
+    title: "마이 화면이 한결 차분해졌어요",
+    lines: [
+      "알림, 이어서 읽기, 좋아한 작품을 한 줄씩 모았어요.",
+      "설정은 오른쪽 위에서, 엠버와 플레어 내역은 숫자를 누르면 볼 수 있어요.",
+    ],
+  },
+  {
+    date: "2027-01-02",
     title: "인물 이름으로도 찾을 수 있어요",
     lines: [
       "검색에 글자를 치는 동안 맞는 인물, 작품, 작가가 바로 보여요.",

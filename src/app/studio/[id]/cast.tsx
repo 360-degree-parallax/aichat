@@ -2,6 +2,7 @@
 import { useRef } from "react";
 import { lengthOf, leadText } from "../../../lib/budget";
 import { rewrite } from "../../../lib/script";
+import { castLimit } from "../../../lib/stats";
 import type { Full } from "../../../lib/upgrade";
 import {
   Area,
@@ -54,7 +55,11 @@ export function Cast() {
     return (
       <Empty
         title="캐릭터를 만들어 주세요"
-        note="처음 만든 캐릭터가 메인 캐릭터예요. 모두 21명까지 만들 수 있어요."
+        note={
+          "처음 만든 캐릭터가 메인 캐릭터예요. 모두 " +
+          castLimit +
+          "명까지 만들 수 있어요."
+        }
         action="캐릭터 추가"
         onAdd={add}
       />
@@ -64,7 +69,7 @@ export function Cast() {
       <Column
         title="캐릭터"
         total={d.cast.length}
-        max={21}
+        max={castLimit}
         selected={i}
         onSelect={select}
         onAdd={add}
@@ -93,7 +98,7 @@ export function Cast() {
           note="주인공에게는 이름, 이미지, 소개만 보여요."
         >
           <Button
-            disabled={d.cast.length >= 21}
+            disabled={d.cast.length >= castLimit}
             onClick={() => {
               change(
                 (d) =>
