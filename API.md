@@ -58,7 +58,7 @@ async function sendTurn(token: string, chatId: string, head: string | null,
 | DELETE /characters | id, version | 204 |
 | POST /lorebook | characterId 또는 workId, text, state?, history? | version, relationship, entries |
 | GET /assets | id? | assets 배열 또는 image/webp 바이너리 |
-| POST /assets | 쿼리 kind, name, alt. 본문은 Content-Type이 일치하는 PNG, JPEG, WebP 원본 | 201 id, kind, name, alt, width, height, transparent, bytes |
+| POST /assets | 쿼리 kind, name, alt. 본문은 Content-Type이 일치하는 PNG, JPEG, WebP 원본. kind=cover는 4MB 이하 GIF와 움직이는 WebP도 받아 움직이는 WebP로 저장 | 201 id, kind, name, alt, width, height, transparent, bytes |
 | PATCH /assets | id, name, alt | 변경된 메타데이터 |
 | DELETE /assets | id | 204. 참조 중이면 409 |
 | POST /assets/cutout | id(내 이미지) | 201 배경을 지운 새 이미지. 단색 배경이 아니면 422 |

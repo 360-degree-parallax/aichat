@@ -82,7 +82,8 @@ function Posters() {
       <Label text="통썸네일 4:5" note={list.length + " / " + most} />
       <p className="-mt-1 text-[13px] text-[#71717A]">
         제목까지 그려 넣은 완성 이미지예요. 올리면 로고와 글자를 얹지 않고
-        그대로 보여요. 맨 앞이 대표이고, 홈에서는 차례로 바뀌어요.
+        그대로 보여요. 맨 앞이 대표이고, 홈에서는 차례로 바뀌어요. GIF와
+        움직이는 WebP는 4MB까지 움직이는 그대로 올라가요.
       </p>
       <ol className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
         {list.map((id, i) => (
@@ -126,6 +127,7 @@ function Posters() {
           <li>
             <Files
               multiple
+              gif
               label="통썸네일 올리기"
               className="flex aspect-[4/5] flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#A1A1AA] text-[13px] font-semibold"
               onFiles={add}
@@ -150,6 +152,7 @@ export function Publish() {
           <div className="flex flex-col gap-2">
             <Label text="썸네일 3:4" required={!d.posters?.length} />
             <Files
+              gif
               label={d.cover ? "썸네일 바꾸기" : "썸네일 넣기"}
               className="aspect-[3/4] w-[182px] overflow-hidden rounded-[14px]"
               onFiles={async ([file]) => {
