@@ -9,14 +9,48 @@ import { useLoad } from "../../../session";
 import { Icon } from "../../../studio/ui";
 import type { Chat } from "../../../talk";
 
-// The two colours of each symbol, and what the model is good at.
-const looks: Record<Model, { from: string; to: string; fit: string[] }> = {
-  veil: { from: "#65CFE9", to: "#6551DA", fit: ["기억", "말투", "일상"] },
-  reve: { from: "#B989FA", to: "#6243D9", fit: ["감정", "관계", "오래"] },
-  lune: { from: "#30D7BC", to: "#2072C7", fit: ["모험", "전투", "선택"] },
-  rose: { from: "#FF9E87", to: "#EC3996", fit: ["설렘", "다정함", "약속"] },
-  rouge: { from: "#FF565F", to: "#B00853", fit: ["둘만의밤", "솔직함"] },
-  eclat: { from: "#FFBD3E", to: "#F14456", fit: ["심리", "긴장감", "매력"] },
+// The two colours of each symbol, what the model is good at, and the genres
+// it suits.
+const looks: Record<
+  Model,
+  { from: string; to: string; fit: string[]; genre: string }
+> = {
+  veil: {
+    from: "#65CFE9",
+    to: "#6551DA",
+    fit: ["기억", "말투", "일상"],
+    genre: "일상물, 현대 로맨스",
+  },
+  reve: {
+    from: "#B989FA",
+    to: "#6243D9",
+    fit: ["감정", "관계", "오래"],
+    genre: "순애물, 성장 로맨스",
+  },
+  lune: {
+    from: "#30D7BC",
+    to: "#2072C7",
+    fit: ["모험", "전투", "선택"],
+    genre: "모험 판타지, 전투물",
+  },
+  rose: {
+    from: "#FF9E87",
+    to: "#EC3996",
+    fit: ["설렘", "다정함", "약속"],
+    genre: "로맨틱 코미디, 달달한 로맨스",
+  },
+  rouge: {
+    from: "#FF565F",
+    to: "#B00853",
+    fit: ["둘만의밤", "솔직함"],
+    genre: "성인 로맨스, 비밀 연애",
+  },
+  eclat: {
+    from: "#FFBD3E",
+    to: "#F14456",
+    fit: ["심리", "긴장감", "매력"],
+    genre: "로맨스판타지, 심리극",
+  },
 };
 const names = (id: Model) => catalog[id].name.split(" ");
 
@@ -70,7 +104,7 @@ export function Models({
       <Flip flip={flip} label="대화 모델" className="relative min-h-0 flex-1">
         {list.map(({ id }) => {
           const [latin, korean] = names(id);
-          const { from, to, fit } = looks[id];
+          const { from, to, fit, genre } = looks[id];
           return (
             <div
               key={id}
@@ -101,6 +135,10 @@ export function Models({
                   </span>
                 ))}
               </p>
+              <p className="mt-2 break-keep text-[14px] text-white/75">
+                추천 장르{" "}
+                <b className="ml-1 font-semibold text-white">{genre}</b>
+              </p>
             </div>
           );
         })}
@@ -112,12 +150,12 @@ export function Models({
         >
           {seen.price ? (
             <>
-              대화 한 번에
+              한 턴에
               <b className="flex items-center gap-1 text-[16px] text-white">
                 <Coin kind="ember" size={17} />
                 {seen.price}
               </b>
-              {left !== null && <span>· 지금 {left}번 할 수 있어요</span>}
+              {left !== null && <span>· 지금 {left}턴 할 수 있어요</span>}
             </>
           ) : (
             "지금은 무료로 쓸 수 있어요"

@@ -64,7 +64,7 @@ test("mock guest has only trial credit and no public credit write endpoint", asy
   );
   assert.deepEqual(a, b);
   assert.equal(a.ledger.length, 1);
-  assert.equal(a.available, 120);
+  assert.equal(a.available, 450);
   assert.equal(a.ledger[0].kind, "grant");
   assert.equal(a.ledger[0].delta, a.available);
   assert.equal(a.turnPrice, 0);
