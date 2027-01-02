@@ -4,6 +4,14 @@ export type Update = { date: string; title: string; lines: string[] };
 export const updates: Update[] = [
   {
     date: "2027-01-02",
+    title: "화면이 안 열릴 때 이유를 알려 드려요",
+    lines: [
+      "답이 늦거나 인터넷이 끊기면 안내와 다시 시도하기 버튼이 나와요.",
+      "인터넷이 다시 이어지면 저절로 열려요.",
+    ],
+  },
+  {
+    date: "2027-01-02",
     title: "마이 화면이 한결 차분해졌어요",
     lines: [
       "알림, 이어서 읽기, 좋아한 작품을 한 줄씩 모았어요.",

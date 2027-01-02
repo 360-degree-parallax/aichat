@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
 import { type ReactNode } from "react";
-import { explain } from "../../lib/browser";
 import { keywords, type Lettering } from "../../lib/logo";
 import { short } from "../session";
 import { toneOf } from "../../lib/tone";
 import { light } from "../mood";
 import { FeverMark } from "../fever";
+import { Trouble, Wait } from "../trouble";
 import { Icon, Pic } from "../studio/ui";
 import { Title, type Titled } from "../title";
 
@@ -177,21 +177,13 @@ export function State({
   retry?: () => void;
   children?: ReactNode;
 }) {
+  if (error) return <Trouble error={error} retry={retry} />;
   return (
     <div
-      role={error ? "alert" : "status"}
+      role="status"
       className="flex flex-col items-center gap-3 px-6 py-20 text-center text-[#71717A]"
     >
-      {error ? explain(error) : (children ?? "불러오는 중이에요")}
-      {!!error && retry && (
-        <button
-          type="button"
-          onClick={retry}
-          className="h-11 rounded-full border border-white/30 px-5 font-semibold text-white"
-        >
-          다시 시도
-        </button>
-      )}
+      {children ?? <Wait />}
     </div>
   );
 }
