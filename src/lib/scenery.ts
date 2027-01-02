@@ -1,9 +1,12 @@
+import type { Sound } from "./cue";
 import type { Look } from "./script";
 
 // The pictures a work already has, for the screens where no one is speaking:
 // the place of the day, the faces of those in it, and the foe being fought.
 export type Scenery = {
   place?: string;
+  // What plays there.
+  music?: Sound;
   foe?: string;
   // The turn that brought the reader there.
   since?: number;
@@ -37,14 +40,17 @@ export function pictured(
   return named[0]?.id;
 }
 export function scenery(
-  look: Pick<Look, "cast" | "places" | "scenes"> | null,
+  look: Pick<Look, "cast" | "places" | "scenes" | "sounds"> | null,
   place?: string,
   foe?: string,
   since?: number,
 ): Scenery {
   const here = pictured(look, place);
+  const song = look?.places?.find((p) => here && p.assetId === here)?.music;
+  const track = look?.sounds?.find((s) => song && s.assetId === song);
   return {
     ...(here ? { place: here } : {}),
+    ...(track ? { music: { id: track.assetId, volume: track.volume } } : {}),
     ...(foe ? { foe } : {}),
     ...(since === undefined ? {} : { since }),
     people: Object.fromEntries(

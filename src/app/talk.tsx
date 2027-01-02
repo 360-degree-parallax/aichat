@@ -16,9 +16,15 @@ import { FateCard, type Draw } from "./fate";
 import { call, explain, Failure, request, useImage } from "../lib/browser";
 import type { News, stand } from "../lib/errands";
 import type { Detail } from "../lib/rooms";
-import { colors, type Moment, habit } from "../lib/cue";
-import { arrivals, split, type Leaf, type Shown } from "../lib/scene";
-import { Moving, shake, Swaying } from "./motion";
+import { colors, type Moment, type Spot, habit } from "../lib/cue";
+import {
+  arrivals,
+  split,
+  type Leaf,
+  type Person,
+  type Shown,
+} from "../lib/scene";
+import { Moving, placed, shake, Swaying } from "./motion";
 import { buzz, moment } from "./moment";
 import { music, play } from "./sound";
 import { usePref } from "./session";
@@ -118,6 +124,7 @@ export type Chat = {
   turns: { request_id: string; parent_id: string | null }[];
   reader: {
     openingFrames: Frame[];
+    faces?: { name: string; expressions: Look["expressions"] }[];
     turns: { turnId: string; frames: Frame[]; fate?: Fate }[];
     choices: string[];
     checks?: (Check | null)[];
@@ -173,14 +180,18 @@ export const Still = ({ id, alt }: { id: string; alt: string }) => (
   </>
 );
 // Remembers how everyone looked, so a streaming answer can be staged too.
-function lookFrom(frames: Frame[]): Look {
+function lookFrom(
+  frames: Frame[],
+  faces: { name: string; expressions: Look["expressions"] }[] = [],
+): Look {
   const cast = new Map<string, NonNullable<Look["cast"]>[number]>();
   for (const f of frames) {
     if (!f.portrait || !f.speaker) continue;
-    const c = cast.get(f.speaker) ?? { name: f.speaker, expressions: [] };
-    if (!f.mood || !c.portrait) c.portrait = f.portrait;
-    if (f.mood && !c.expressions.some((e) => e.mood === f.mood))
-      c.expressions.push({ mood: f.mood, assetId: f.portrait });
+    const c = cast.get(f.speaker) ?? {
+      name: f.speaker,
+      expressions: faces.find((x) => x.name === f.speaker)?.expressions ?? [],
+    };
+    c.portrait = f.portrait;
     cast.set(f.speaker, c);
   }
   const motions = Object.assign({}, ...frames.map((f) => f.motions ?? {}));
@@ -247,7 +258,10 @@ export function useTalk<S = undefined>({
     ],
     [chat, opening],
   );
-  const seen = useMemo(() => look ?? lookFrom(settled), [look, settled]);
+  const seen = useMemo(
+    () => look ?? lookFrom(settled, chat?.reader.faces),
+    [look, settled, chat],
+  );
   const frames = useMemo<Shown[]>(() => {
     if (!live) return settled;
     const turn = chat?.reader.turns.length ?? 0;
@@ -1051,13 +1065,17 @@ export function Lines({
   );
 }
 // The studio frames a picture exactly as the reader will see it.
-export const Picture = ({ url }: { url: string }) => (
+// Someone cut out stands lower, so their hair clears the row of buttons.
+export const Picture = ({ url, face }: { url: string; face?: boolean }) => (
   // eslint-disable-next-line @next/next/no-img-element
   <img
     src={url}
     alt=""
     draggable={false}
-    className="st-fade absolute inset-0 h-full w-full max-w-none object-cover object-[50%_12%]"
+    className={
+      "absolute inset-0 h-full w-full max-w-none object-cover " +
+      (face ? "top-[50px]! object-[50%_0%]" : "st-fade object-[50%_12%]")
+    }
   />
 );
 // The last one written wins, since two sets at once would only be noise.
@@ -1149,9 +1167,34 @@ function Telling({
     </>
   );
 }
+// What is said and what is done in a choice, each on its own line.
+const voiced = (c: string) =>
+  c
+    .split(/(["“][^"”]+["”])/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((text) => ({ text, said: /^["“]/.test(text) }));
+// Only a gamble is lit. What cannot fail says so quietly, after its words.
+function Odds({ check }: { check: Check }) {
+  return (
+    <span className="flex w-11 shrink-0 flex-col items-center gap-1 font-sans">
+      <span
+        className="mood-odds"
+        style={{ "--odds": check.chance + "%" } as CSSProperties}
+      >
+        <span className="sr-only">성공률 </span>
+        <b>{check.chance}%</b>
+      </span>
+      <span className="whitespace-nowrap text-[13px] leading-none text-[#E6D6E8]">
+        {check.ability}
+      </span>
+    </span>
+  );
+}
 // Screen commands and sounds of the page that just opened.
 function useCues(
   leaf: Leaf | undefined,
+  track: Leaf["music"],
   at: string,
   gains: Gain[],
   quiet?: boolean,
@@ -1167,7 +1210,6 @@ function useCues(
   const [soundLevel] = usePref<string>("soundVolume", "70");
   const loud = quiet || sound === "off" ? 0 : Number(soundLevel);
   const still = motion === "off";
-  const track = leaf?.music;
   const volume = quiet || song === "off" ? 0 : Number(songLevel);
   const [id, own] = [track?.id, track?.volume ?? 0];
   useEffect(() => {
@@ -1330,9 +1372,109 @@ function Plate({
     </div>
   );
 }
+// Whether a picture was cut out, so that the place can show around it.
+const cut = new Map<string, Promise<boolean>>();
+function useCut(url: string | null) {
+  const [state, set] = useState<{ url: string; cut: boolean }>();
+  useEffect(() => {
+    if (!url) return;
+    let on = true;
+    let ask = cut.get(url);
+    if (!ask) {
+      ask = (async () => {
+        const img = new window.Image();
+        img.src = url;
+        await img.decode();
+        const box = document.createElement("canvas");
+        box.width = box.height = 8;
+        const pen = box.getContext("2d")!;
+        pen.drawImage(img, 0, 0, 8, 8);
+        const { data } = pen.getImageData(0, 0, 8, 1);
+        return data[3] < 128 || data[31] < 128;
+      })().catch(() => false);
+      cut.set(url, ask);
+    }
+    ask.then((cut) => on && set({ url, cut }));
+    return () => {
+      on = false;
+    };
+  }, [url]);
+  return state?.url === url ? state?.cut : undefined;
+}
+type Pose = { name: string; url: string; clear: boolean; spot: Spot };
+// Whoever speaks stands in the place. One who leaves, and a look that passes,
+// fade out under the next. A picture never cut out fills the whole stage.
+function Standing({
+  who,
+  leaf,
+  still,
+}: {
+  who: Person | null;
+  leaf: Leaf;
+  still: boolean;
+}) {
+  const url = useImage(who?.id);
+  const clear = useCut(url);
+  const [now, setNow] = useState<Pose | null>(null);
+  const [past, setPast] = useState<Pose | null>(null);
+  // Until the next one has loaded, the last one stays.
+  const next = !who
+    ? null
+    : url && clear !== undefined
+      ? { name: who.name, url, clear, spot: leaf.spot }
+      : now;
+  if (next?.url !== now?.url || next?.name !== now?.name) {
+    setPast(now);
+    setNow(next);
+  }
+  const same = !!past && past.name === now?.name;
+  return (
+    <>
+      {past && !same && (
+        <div
+          key={"past " + past.name}
+          className="mood-gone absolute inset-0"
+          style={{ transform: placed(past.spot) }}
+        >
+          <Picture url={past.url} face={past.clear} />
+        </div>
+      )}
+      {now && (
+        <div
+          key={now.name}
+          data-person
+          data-shade={!!who?.shade}
+          className="mood-person absolute inset-0"
+        >
+          <Moving
+            motion={leaf.motion}
+            spot={leaf.spot}
+            first={leaf.first}
+            move={leaf.move}
+            still={still}
+          >
+            {same && (
+              <div key={past.url} className="mood-gone absolute inset-0">
+                <Picture url={past.url} face={past.clear} />
+              </div>
+            )}
+            <div
+              key={now.url}
+              className={"absolute inset-0" + (same ? " mood-come" : "")}
+            >
+              <Picture url={now.url} face={now.clear} />
+            </div>
+          </Moving>
+        </div>
+      )}
+    </>
+  );
+}
 // The scene way of reading: one picture stays on top, with the words under it.
+// Without a full picture it is the place, with the one who speaks in it.
 function Stage({
   cg,
+  who,
   place,
   leaf,
   nth,
@@ -1340,6 +1482,7 @@ function Stage({
   small,
 }: {
   cg: string | null;
+  who: Person | null;
   place?: string | null;
   leaf: Leaf;
   nth: number;
@@ -1380,6 +1523,11 @@ function Stage({
               </Swaying>
             )}
           </div>
+        </div>
+      )}
+      {!cg && (
+        <div data-picture className="mood-cut absolute inset-0 overflow-hidden">
+          <Standing who={who} leaf={leaf} still={still} />
         </div>
       )}
     </div>
@@ -1511,17 +1659,11 @@ export function Book(p: Common) {
   const asking = end && answer && !telling && !p.finish && !!leaf;
   // The next picture is fetched early, so it turns together with its words.
   useImage(list[now + 1]?.cg);
+  useImage(list[now + 1]?.who?.id);
   const to = (i: number) => {
     const next = list[Math.min(last, Math.max(0, i))];
     if (next) setAt(next.to);
   };
-  const { page, veil, still, chime, land, loud, shaken } = useCues(
-    leaf,
-    leaf ? leaf.turn + "." + now : "",
-    p.gains,
-    p.quiet,
-    p.fight,
-  );
   // The world knows where the reader went. The story may name a place later.
   const since = p.art?.place ? p.art.since : undefined;
   const ground =
@@ -1529,12 +1671,27 @@ export function Book(p: Common) {
     !(since !== undefined && leaf.turn >= since && leaf.named < since)
       ? leaf.back
       : p.art?.place;
-  // A full picture stays on the scene until they go somewhere else.
+  // The song goes with them, unless the story has put on another one since.
+  const before = list.findLast((l) => since !== undefined && l.turn < since);
+  const track =
+    leaf && ground !== leaf.back && leaf.music?.id === before?.music?.id
+      ? (p.art?.music ?? leaf.music)
+      : leaf?.music;
+  const { page, veil, still, chime, land, loud, shaken } = useCues(
+    leaf,
+    track,
+    leaf ? leaf.turn + "." + now : "",
+    p.gains,
+    p.quiet,
+    p.fight,
+  );
   const shown = comes.findLastIndex((id, i) => !!id && i <= now);
-  const cg =
-    leaf && ground === leaf.back && list[shown]?.back === leaf.back
-      ? (comes[shown] ?? null)
-      : null;
+  // It gives way to the next one who speaks, or after the time it was given.
+  // What belongs to the place they left does not follow them to the next one.
+  const here = (turn: number) =>
+    ground === leaf?.back || (since !== undefined && turn >= since);
+  const cg = leaf && here(leaf.came) ? leaf.cg : null;
+  const who = leaf && here(leaf.spoke) ? leaf.who : null;
   // A foe that was only just met waits until the words have introduced it.
   // Once it stands there it stays, also while the next answer is written.
   const [met, setMet] = useState(false);
@@ -1670,7 +1827,7 @@ export function Book(p: Common) {
     ? view
     : null;
   // A panel brings its own picture, so the scene steps aside for it.
-  const scene = scenic && !stage && !panel && !!leaf && !!(cg ?? ground);
+  const scene = scenic && !stage && !panel && !!leaf && !!(cg ?? ground ?? who);
   const over = panel === "week" || panel === "notes" || panel === "school";
   const openers = useRef<HTMLElement[]>([]);
   const leaving = useRef(false);
@@ -1871,6 +2028,7 @@ export function Book(p: Common) {
           {scene && (
             <Stage
               cg={cg}
+              who={who}
               place={ground}
               leaf={leaf}
               nth={comes.slice(0, shown).filter(Boolean).length}
@@ -2028,23 +2186,35 @@ export function Book(p: Common) {
                                 picked === null ? undefined : picked === i
                               }
                               onClick={() => pick(i)}
-                              className={
-                                "mood-choice font-serif text-[calc(16px*var(--say,1))] " +
-                                (p.judged ? "flex items-baseline gap-4" : "")
-                              }
+                              className="mood-choice mood-pick font-serif"
                             >
-                              {p.judged ? (
-                                <>
-                                  <span className="min-w-0 flex-1">{c}</span>
-                                  <span className="shrink-0 text-right font-sans text-[12px] leading-[1.35] text-[#D6C6D8]">
-                                    <b className="block text-[15px] tabular-nums text-white">
-                                      {p.checks?.[i]?.chance ?? 100}%
-                                    </b>
-                                    {p.checks?.[i]?.ability ?? "확정"}
+                              <span className="min-w-0 flex-1">
+                                {voiced(c).map((s, k, all) => (
+                                  <span
+                                    key={k}
+                                    className={
+                                      "flex items-baseline justify-between gap-3 " +
+                                      (all.length > 1 && !s.said
+                                        ? "mood-deed"
+                                        : "")
+                                    }
+                                  >
+                                    <span>{s.text}</span>
+                                    {p.judged &&
+                                      !p.checks?.[i] &&
+                                      k === all.length - 1 && (
+                                        <span className="shrink-0 font-sans text-[13px] tabular-nums text-[#CDBBD0]">
+                                          <span className="sr-only">
+                                            성공률{" "}
+                                          </span>
+                                          100%
+                                        </span>
+                                      )}
                                   </span>
-                                </>
-                              ) : (
-                                c
+                                ))}
+                              </span>
+                              {p.judged && p.checks?.[i] && (
+                                <Odds check={p.checks[i]} />
                               )}
                             </button>
                           ))}

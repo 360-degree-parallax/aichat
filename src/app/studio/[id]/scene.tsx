@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import {
   autocompletion,
   completionKeymap,
+  startCompletion,
   type Completion,
   type CompletionContext,
   type CompletionResult,
@@ -20,13 +21,13 @@ import {
 } from "@codemirror/view";
 import { assetUrl } from "../../../lib/browser";
 import { builtin, command, effect, moments, silence } from "../../../lib/cue";
-import { line, lookOf, tag } from "../../../lib/script";
+import { feeling, line, lookOf, tag, keeping, kept } from "../../../lib/script";
 import type { Full } from "../../../lib/upgrade";
 import { effectNames, fresh } from "./framing";
 
 type Mark = { image?: string; unknown?: boolean; effect?: boolean };
 // What a tag or a name in the script points at in this work.
-function find(d: Full, kind: string, name: string): Mark {
+function find(d: Full, kind: string, name: string, mood?: string): Mark {
   const look = lookOf(d);
   const has = (x: { name: string }) => x.name === name;
   const sound = d.sounds.items.some(has);
@@ -44,7 +45,11 @@ function find(d: Full, kind: string, name: string): Mark {
   if (kind === "music") return { unknown: name !== silence && !sound };
   if (kind === "fx") return { effect: true, unknown: !effect(name) };
   const who = look.cast?.find(has);
-  return { image: who?.portrait };
+  const face = feeling(who?.expressions ?? [], mood)?.assetId;
+  return {
+    image: face ?? who?.portrait,
+    unknown: !!who && !!mood && mood !== "기본" && !face,
+  };
 }
 class Token extends WidgetType {
   constructor(
@@ -69,7 +74,7 @@ class Token extends WidgetType {
       (this.mark.unknown ? " sc-unknown" : "");
     if (this.mark.unknown)
       box.title = this.person
-        ? "이 감정 이미지가 없어서 기본 이미지로 나와요"
+        ? "이 표정 그림이 없어서 기본 그림으로 나와요"
         : "등록되지 않은 이름이에요";
     else if (this.mark.effect) box.title = "눌러서 세기와 시간을 바꿔요";
     if (this.mark.image) {
@@ -130,7 +135,7 @@ function decorate(view: EditorView, d: Full): DecorationSet {
           widget: new Token(
             row.text.slice(t.from, t.to),
             !t.kind,
-            find(d, t.kind, t.name),
+            find(d, t.kind, t.name, t.mood),
           ),
         }),
       );
@@ -188,43 +193,106 @@ function suggest(d: Full) {
         detail,
         section: { name: section, rank },
       });
-    if (match("주인공{user}"))
-      add("주인공", 0, "{user}", says("{user}"), undefined, "주인공의 대사");
-    for (const c of look.cast ?? [])
-      if (c.name && match(c.name))
-        add("캐릭터", 1, c.name, says(c.name), c.portrait);
-    for (const p of look.places ?? [])
-      if (match("배경" + p.name))
-        add("배경", 2, p.name, whole("{bg::" + p.name + "}"), p.assetId);
-    for (const m of look.media ?? [])
-      if (match("상황" + m.name))
-        add("상황", 3, m.name, whole("{media::" + m.name + "}"), m.assetId);
-    const noises = d.sounds.items
-      .filter((s) => s.kind === "effect")
-      .map((s) => s.name);
-    for (const s of new Set([...noises, ...Object.keys(builtin)]))
-      if (match("효과음" + s)) add("효과음", 4, s, whole("{media::" + s + "}"));
-    const songs = d.sounds.items.filter((s) => s.kind === "music");
-    if (songs.length)
-      for (const s of [...songs.map((s) => s.name), silence])
-        if (match("음악" + s))
+    // Once a character is chosen, their feelings are offered.
+    const who = look.cast?.find((c) => c.name && word.startsWith(c.name + "_"));
+    // Then how long the picture stays.
+    const shot = look.media?.find(
+      (m) => m.name && word.startsWith(m.name + "|"),
+    );
+    if (shot) {
+      const own = plain(word.slice(shot.name.length + 1)).trim();
+      const typed = kept(keeping(own.normalize("NFC")));
+      const times = ["", "1턴", "3턴", "5턴", "3줄", "5줄"];
+      if (typed && !times.includes(typed)) times.unshift(typed);
+      for (const t of times)
+        if (plain(t || "다음 대사까지").includes(own))
           add(
-            "음악",
-            5,
-            s === silence ? "음악 끄기" : s,
-            whole("{music::" + s + "}"),
+            shot.name + " 유지",
+            0,
+            t || "다음 대사까지",
+            whole("{media::" + shot.name + (t ? "|" + t : "") + "}"),
+            shot.assetId,
           );
-    for (const name of Object.keys(moments))
-      if (match("연출 장면 세트" + name))
-        add("장면 세트", 6, name, whole("{fx::세트 " + name + " 보통}"));
-    for (const [k, name] of Object.entries(effectNames))
-      if (k !== "set" && match("연출" + name))
-        add(
-          "연출",
-          7,
-          name,
-          whole("{fx::" + command(fresh[k as keyof typeof fresh]) + "}"),
-        );
+    } else if (who) {
+      const mood = plain(word.slice(who.name.length + 1));
+      for (const m of ["", ...d.emotions])
+        if (plain(m || "기본").includes(mood))
+          add(
+            who.name,
+            0,
+            m || "기본",
+            says(who.name + (m ? "_" + m : "")),
+            feeling(who.expressions, m)?.assetId ?? who.portrait,
+            m && !feeling(who.expressions, m) ? "이미지 없음" : undefined,
+          );
+    } else {
+      if (match("주인공{user}"))
+        add("주인공", 0, "{user}", says("{user}"), undefined, "주인공의 대사");
+      for (const c of look.cast ?? [])
+        if (c.name && match(c.name))
+          add(
+            "캐릭터",
+            1,
+            c.name,
+            d.emotions.length
+              ? (view, _, from, to) => {
+                  const insert = "@" + c.name + "_";
+                  view.dispatch({
+                    changes: { from, to, insert },
+                    selection: { anchor: from + insert.length },
+                  });
+                  setTimeout(() => startCompletion(view));
+                }
+              : says(c.name),
+            c.portrait,
+          );
+      for (const p of look.places ?? [])
+        if (match("배경" + p.name))
+          add("배경", 2, p.name, whole("{bg::" + p.name + "}"), p.assetId);
+      for (const m of look.media ?? [])
+        if (match("상황" + m.name))
+          add(
+            "상황",
+            3,
+            m.name,
+            (view, _, from, to) => {
+              const insert = "@" + m.name + "|";
+              view.dispatch({
+                changes: { from, to, insert },
+                selection: { anchor: from + insert.length },
+              });
+              setTimeout(() => startCompletion(view));
+            },
+            m.assetId,
+          );
+      const noises = d.sounds.items
+        .filter((s) => s.kind === "effect")
+        .map((s) => s.name);
+      for (const s of new Set([...noises, ...Object.keys(builtin)]))
+        if (match("효과음" + s))
+          add("효과음", 4, s, whole("{media::" + s + "}"));
+      const songs = d.sounds.items.filter((s) => s.kind === "music");
+      if (songs.length)
+        for (const s of [...songs.map((s) => s.name), silence])
+          if (match("음악" + s))
+            add(
+              "음악",
+              5,
+              s === silence ? "음악 끄기" : s,
+              whole("{music::" + s + "}"),
+            );
+      for (const name of Object.keys(moments))
+        if (match("연출 장면 세트" + name))
+          add("장면 세트", 6, name, whole("{fx::세트 " + name + " 보통}"));
+      for (const [k, name] of Object.entries(effectNames))
+        if (k !== "set" && match("연출" + name))
+          add(
+            "연출",
+            7,
+            name,
+            whole("{fx::" + command(fresh[k as keyof typeof fresh]) + "}"),
+          );
+    }
     return options.length
       ? {
           from: at.from,

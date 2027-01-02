@@ -20,6 +20,13 @@ type Base = {
 // Sample lines of the lead travel with every turn, like the description.
 export const leadText = (c?: { description: string; examples?: string[] }) =>
   (c?.description ?? "") + (c?.examples ?? []).join("");
+// The first of the cast is always a main character. The author may name any
+// number of others.
+export const mains = <T extends { main?: boolean }>(cast: T[]) =>
+  cast.filter((c, i) => !i || c.main);
+export const mainText = (
+  cast: { main?: boolean; description: string; examples?: string[] }[],
+) => mains(cast).map(leadText).join("");
 export function usage(base: Base, lead: string) {
   const used = [
     base.world ?? "",

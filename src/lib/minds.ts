@@ -387,6 +387,9 @@ export function recallOwn(
     .slice(0, 4)
     .map((x) => "과거 대화 인용 (사실 확인 전) " + x.text);
 }
+// A feeling after the name only picks a picture.
+const bare = (s: string) =>
+  s.replace(/\[(대사|독백)\|([^|\[\]\n]+)\|[^|\[\]\n]*\]/gu, "[$1|$2]");
 export function permittedSpeech(raw: string, scope: Scope) {
   // A speaker named in the author's spelling is checked like any other.
   raw = raw.replace(/^.*::.*$/gm, (line) => spoken(line) || line);
@@ -394,9 +397,9 @@ export function permittedSpeech(raw: string, scope: Scope) {
   if (scope.people && scope.people.length > 1) {
     const heard = new Set<string>();
     for (const line of raw.split(/\r?\n/)) {
-      const tags = [...line.matchAll(/\[(?:대사|독백)\|([^\]\n]+)\]/gu)];
+      const tags = [...bare(line).matchAll(/\[(?:대사|독백)\|([^\]\n]+)\]/gu)];
       if (!tags.length && !/\[\s*(대사|독백)/u.test(line)) continue;
-      const m = /^\[대사\|([^|\[\]]+)\]\s*(.+)$/u.exec(line.trim());
+      const m = /^\[대사\|([^|\[\]]+)\]\s*(.+)$/u.exec(bare(line).trim());
       if (
         !m ||
         !m[2].trim() ||
@@ -410,7 +413,7 @@ export function permittedSpeech(raw: string, scope: Scope) {
     }
     return heard.size >= 2;
   }
-  return Array.from(raw.matchAll(/\[(?:대사|독백)\|([^\]\n]+)\]/gu)).every(
-    (m) => m[1].trim() === scope.speaker,
-  );
+  return Array.from(
+    bare(raw).matchAll(/\[(?:대사|독백)\|([^\]\n]+)\]/gu),
+  ).every((m) => m[1].trim() === scope.speaker);
 }

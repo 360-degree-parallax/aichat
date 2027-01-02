@@ -136,7 +136,7 @@ available은 balance에서 held를 제외한 값이다. 비용 집계의 known_n
 
 ## B안 제작 한도
 
-작품 draft와 개인 캐릭터 profile의 world, secretPrompt, style, examples(문자열 최대 10개), 주인공 설명을 합산한다. 작품은 cast[0].description, 개인 캐릭터는 description을 사용한다. 각 값의 양끝 공백을 제거한 뒤 유니코드 코드 포인트로 총 20,000자까지 허용한다. 이름과 공개 소개는 별도다. 작품 상세 GET과 캐릭터 생성·편집 응답의 budget은 used, limit, remaining을 제공한다. 기존 방에는 생성 당시 판본을 유지한다.
+작품 draft와 개인 캐릭터 profile의 world, secretPrompt, style, examples(문자열 최대 10개), 주인공 설명을 합산한다. 작품은 cast[0]과 main이 true인 인물의 description을 모두, 개인 캐릭터는 description을 사용한다. 각 값의 양끝 공백을 제거한 뒤 유니코드 코드 포인트로 총 20,000자까지 허용한다. 이름과 공개 소개는 별도다. 작품 상세 GET과 캐릭터 생성·편집 응답의 budget은 used, limit, remaining을 제공한다. 기존 방에는 생성 당시 판본을 유지한다.
 
 - 작품은 조연 최대 20명(각 3,000자), prologue 5,000자, starts 10개(각 scene 3,000자)를 별도로 저장한다. 최근 두 턴과 현재 입력에 이름이 등장한 조연 중 등록 순서로 최대 3명의 설명을 넣는다.
 - lorebook은 최대 50개다. key는 고유하고 keywords는 1~10개(각 50자), content는 500자까지다. 기존 한도 초과 개인 카드에서 다른 필드만 변경할 때는 changes에서 lorebook을 생략한다. 교체 시 새 한도가 적용된다.

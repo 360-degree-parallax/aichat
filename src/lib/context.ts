@@ -1,3 +1,4 @@
+import { mains } from "./budget";
 import { chatBoundary } from "./chatGuard";
 import { compactScene, uniqueFacts } from "./compactScene";
 import { lucidStyle, style54, style57, style65 } from "./prose";
@@ -91,7 +92,7 @@ export type PrivateContext = {
   lorebook: Lore;
   events: (Lore[number] & { effects?: Effect[] })[];
   settings?: Settings | Record<string, never>;
-  cast_data: { name: string; description: string }[];
+  cast_data: { name: string; main?: boolean; description: string }[];
 };
 export async function fitLore(
   entries: Lore,
@@ -197,6 +198,8 @@ export async function context(
     : secret;
   const supporting = cast
     .slice(1)
+    // Main characters are already among the settings of every turn.
+    .filter((c) => !c.main)
     .filter((c) => history.some((line) => line.includes(c.name)))
     .slice(0, 3);
   const settings = data?.settings?.stats
@@ -206,7 +209,11 @@ export async function context(
   // A speaker never sees a value that names something it must not know.
   const stats = near(
     settings?.stats ?? [],
-    [cast[0]?.name ?? "", scope?.speaker ?? "", ...(scope?.people ?? [])],
+    [
+      ...mains(cast).map((c) => c.name),
+      scope?.speaker ?? "",
+      ...(scope?.people ?? []),
+    ],
     rows.length ? history : [...history, room.opening?.scenario.scene ?? ""],
   ).filter((s) => !scope?.denied(label(s) + " " + (values[s.id] ?? "")));
   const event = activate(

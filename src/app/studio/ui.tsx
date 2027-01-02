@@ -20,6 +20,7 @@ const shapes = {
   left: "M15 5l-7 7 7 7",
   down: "M6 9l6 6 6-6",
   up: "M12 19V5M6 11l6-6 6 6",
+  cut: "M4 4h6v6H4zM14 14h6v6h-6zM10 14l-6 6M14 10l6-6",
   play: "M7 5l12 7-12 7z",
   pause: "M8 5v14M16 5v14",
   grip: "M9 6v.01M9 12v.01M9 18v.01M15 6v.01M15 12v.01M15 18v.01",

@@ -20,6 +20,8 @@ export type Look = {
   sounds?: { name: string; assetId: string; volume: number }[];
   music?: string;
 };
+// In answers, or in lines read. The answer it comes with is the first.
+export type Keep = { turns: number } | { lines: number };
 export type Block = {
   kind:
     | "narration"
@@ -34,17 +36,24 @@ export type Block = {
   speaker: string | null;
   text: string;
   mood?: string;
+  // How long a full picture stays, when the author says so.
+  keep?: Keep;
 };
 export type Frame = Block & {
   portrait: string | null;
   background: string | null;
   media?: string;
+  // How the speaker looks while saying this, when it was drawn. Only the scene
+  // way of reading shows it. Lists and names keep the portrait.
+  face?: string;
   // How each picture on this line moves, by its id.
   motions?: Record<string, Motion>;
   effects?: Effect[];
   sounds?: Sound[];
   // null is a wanted silence.
   music?: Sound | null;
+  // The script named the place right before this line, even the same one again.
+  placed?: boolean;
 };
 const cues = {
   배경: "background",
@@ -62,7 +71,15 @@ const tags = {
   music: "music",
   fx: "effect",
 } as const;
-export const tag = /^\{(bg|media|music|fx)::([^{}|\[\]]{1,60})\}/;
+export const tag =
+  /^\{(bg|media|music|fx)::([^{}|\[\]]{1,60})(?:\|([^{}|\[\]]{1,10}))?\}/;
+export function keeping(s?: string): Keep | undefined {
+  const m = /^\s*(\d{1,2})\s*(턴|줄)\s*$/.exec(s ?? "");
+  const n = Number(m?.[1]);
+  return n ? (m![2] === "턴" ? { turns: n } : { lines: n }) : undefined;
+}
+export const kept = (k?: Keep) =>
+  k ? ("turns" in k ? k.turns + "턴" : k.lines + "줄") : "";
 // The name ends at the first _, the rest is the feeling.
 export const line =
   /^(\{user\}|[^:_{}\[\]|"“`]{1,40})(?:_([^:{}\[\]|]{1,40}))?::\s*(.*)$/;
@@ -71,12 +88,15 @@ const same = (a: string, b: string) =>
 
 export function parse(text: string): Block {
   const own = tag.exec(text);
-  if (own?.[2].trim() && own[0].length === text.length)
+  if (own?.[2].trim() && own[0].length === text.length) {
+    const keep = own[1] === "media" ? keeping(own[3]) : undefined;
     return {
       kind: tags[own[1] as keyof typeof tags],
       speaker: null,
       text: own[2].trim(),
+      ...(keep ? { keep } : {}),
     };
+  }
   const said = line.exec(text);
   if (said?.[1].trim()) {
     const thought = /^['‘](.*)['’]$/.exec(said[3]);
@@ -90,13 +110,19 @@ export function parse(text: string): Block {
           ...(said[2]?.trim() ? { mood: said[2].trim() } : {}),
         };
   }
-  const cue = /^\[(배경|상황|연출|음악|효과음)\|([^|\[\]]{1,60})\]$/.exec(text);
-  if (cue?.[2].trim())
+  const cue =
+    /^\[(배경|상황|연출|음악|효과음)\|([^|\[\]]{1,60})(?:\|([^|\[\]]{1,10}))?\]$/.exec(
+      text,
+    );
+  if (cue?.[2].trim()) {
+    const keep = cue[1] === "상황" ? keeping(cue[3]) : undefined;
     return {
       kind: cues[cue[1] as keyof typeof cues],
       speaker: null,
       text: cue[2].trim(),
+      ...(keep ? { keep } : {}),
     };
+  }
   const match =
     /^\[(대사|독백)\|([^|\[\]]{1,60})(?:\|([^|\[\]]{0,40}))?\]\s*(.+)$/.exec(
       text,
@@ -129,7 +155,10 @@ export function write(b: Block) {
   const text = flat(b);
   if (b.kind === "sound") return "{media::" + text + "}";
   const own = Object.entries(tags).find(([, kind]) => kind === b.kind);
-  if (own) return "{" + own[0] + "::" + text + "}";
+  if (own)
+    return (
+      "{" + own[0] + "::" + text + (b.keep ? "|" + kept(b.keep) : "") + "}"
+    );
   if (b.kind === "player") return '{user}::"' + text + '"';
   if (!b.speaker || b.kind === "narration") return text;
   // A name this spelling cannot hold keeps the older one.
@@ -192,10 +221,11 @@ export function stage(
       track(look?.music);
   let effects: Effect[] = [];
   let sounds: Sound[] = [];
+  let placed = false;
   // Commands written between two lines belong to the line after them.
   const show = (f: Frame) => {
     const motions = Object.fromEntries(
-      [f.media, f.portrait, f.background].flatMap((id) =>
+      [f.media, f.face, f.portrait, f.background].flatMap((id) =>
         id && look?.motions?.[id] ? [[id, look.motions[id]]] : [],
       ),
     );
@@ -205,7 +235,9 @@ export function stage(
       ...(effects.length ? { effects } : {}),
       ...(sounds.length ? { sounds } : {}),
       ...(music === undefined ? {} : { music }),
+      ...(placed ? { placed } : {}),
     });
+    placed = false;
     effects = [];
     sounds = [];
   };
@@ -215,6 +247,7 @@ export function stage(
       if (place && place.assetId !== background)
         music = track(place.music) ?? music;
       background = place?.assetId ?? background;
+      placed ||= !!place;
       continue;
     }
     if (b.kind === "effect") {
@@ -253,7 +286,8 @@ export function stage(
     )?.assetId;
     show({
       ...b,
-      portrait: face || who?.portrait || null,
+      portrait: who?.portrait ?? null,
+      ...(face && face !== who?.portrait ? { face } : {}),
       background,
     });
   }
@@ -285,9 +319,7 @@ export function lookOf(d: {
   const cast = d.cast.map((c) => ({
     name: c.name,
     portrait: c.visuals?.portrait,
-    // Faces per feeling were drawn for people standing on a stage. No screen
-    // has one now, so they stay in old works unseen.
-    expressions: [],
+    expressions: c.visuals?.expressions ?? [],
   }));
   const places = (d.backgrounds ?? []).flatMap((b) =>
     b.assetId ? [{ ...b, assetId: b.assetId }] : [],

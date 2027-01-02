@@ -341,7 +341,8 @@ function Write({
       {opened && (
         <EffectDialog
           value={opened}
-          id={leaf?.cg ?? null}
+          id={leaf?.cg ?? leaf?.who?.id ?? null}
+          face={!leaf?.cg && !!leaf?.who}
           spot={leaf?.move?.to ?? leaf?.spot ?? rest}
           onChange={edit}
           onRemove={() => edit(null)}

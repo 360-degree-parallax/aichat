@@ -49,6 +49,8 @@ async function handleGET(req: Request) {
   const [row] = await database().execute<{ kind: string; data: string }>(
     sql`select kind,encode(content,'base64') as data from assets a where id=${id} and (owner_id=${user}
  or exists(select 1 from chats where owner_id=${user} and media @> to_jsonb(a.id::text))
+ or exists(select 1 from chats c join works w on w.id::text=lower(c.opening->>'workId') join editions e on e.work_id=w.id and e.version=w.published
+  where c.owner_id=${user} and e.content->'plot'->'world'->'combat'->'foes' @> jsonb_build_array(jsonb_build_object('assetId',a.id::text)))
  or exists(select 1 from sns s join chats c on lower(c.opening->>'workId')=s.work_id::text join works w on w.id=s.work_id
  where c.owner_id=${user} and s.pictures @> to_jsonb(a.id::text) and ${catalog(sql`w.owner_id`)} and not w.suspended)
  or exists(select 1 from editions e join works w on w.id=e.work_id and w.published=e.version

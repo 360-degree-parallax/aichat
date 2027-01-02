@@ -7,6 +7,7 @@ const routes = {
   "admin/operations": "GET PATCH",
   "admin/simulate": "POST",
   "admin/settings": "GET POST",
+  "assets/cutout": "POST",
   assets: "GET POST PATCH DELETE",
   characters: "GET POST PATCH DELETE",
   chat: "GET POST",

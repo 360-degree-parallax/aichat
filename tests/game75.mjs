@@ -86,3 +86,31 @@ test("chat effort does not raise judge or non-thinking models", () => {
     else process.env.CLAUDE_CHAT_EFFORT = old;
   }
 });
+test("every main character is part of the settings of each turn", () => {
+  const r = brief(
+    {
+      world: "",
+      lead: { description: "의사", name: "진" },
+      mains: [
+        { description: "기사", name: "윤" },
+        { description: "가".repeat(3000), name: "한" },
+      ],
+      secretPrompt: "",
+      style: "",
+      examples: [],
+    },
+    { prologue: "", scenario: { scene: "" } },
+    "",
+    "",
+    "",
+  );
+  assert.deepEqual(
+    r.core.settings.map((c) => [c.field, c.content.length]),
+    [
+      ["주인공", 2],
+      ["윤", 2],
+      ["한", 500],
+      ["한", 500],
+    ],
+  );
+});

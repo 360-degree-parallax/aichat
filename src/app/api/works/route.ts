@@ -1,7 +1,7 @@
 import { writer } from "../../../lib/originals";
 import { protectedRoute } from "../../../lib/security";
 import { gatePolicy, reader } from "../../../lib/safety";
-import { usage, leadText } from "../../../lib/budget";
+import { usage, mainText } from "../../../lib/budget";
 import { lock, type Tx } from "../../../lib/rooms";
 import { publicModel } from "../../../lib/models";
 import { quote } from "../../../lib/pricing";
@@ -54,7 +54,7 @@ async function handleGET(req: Request) {
               ai: { ...work.draft.ai, model: publicModel(work.draft.ai.model) },
             }
           : work.draft,
-        budget: usage(work.draft, leadText(work.draft.cast[0])),
+        budget: usage(work.draft, mainText(work.draft.cast)),
         problems: unready(work.draft),
         // What the first answer costs, shown before anything is sent.
         prices: quote([]).prices,
