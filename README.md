@@ -201,7 +201,7 @@ PATCH /api/works에 id와 조회한 version을 포함한다. 아래는 초안 �
 ```
 
 - 변경마다 version이 증가한다. 오래된 요청은 409를 반환한다. 저장은 최신 초안을 덮어쓰며 발행본은 별도로 보존한다.
-- publish에는 summary와 rightsConfirmed=true가 필요하다. 발행 직전 version이 공개판 번호가 된다. 기본 설정, 등장인물 1~21명, 시작점 1~10개를 검사한다. 이름이나 시작점 제목 중복 등은 422로 반환한다.
+- publish에는 summary와 rightsConfirmed=true가 필요하다. 발행 직전 version이 공개판 번호가 된다. 기본 설정, 등장인물 1~50명, 시작점 1~10개를 검사한다. 이름이나 시작점 제목 중복 등은 422로 반환한다.
 - rollback과 edition으로 공개판을 교체한다. withdraw는 신규 입장을 중지한다. 비공개 상태에서만 DELETE /api/works에 id와 version을 보내 작품과 판본을 삭제할 수 있다.
 - GET /api/works?scope=public에서 공개판 번호와 시작점 목록을 읽는다. POST /api/works/play에 id, version, start(0부터 시작)를 보내 독자 방을 만든다. 작가는 preview=true와 초안 version으로 테스트 방을 만든다. 대화 생성에는 기존 요금 및 한도가 적용된다.
 - 방의 id로 기존 채팅 API를 사용한다. reader.opening에 프롤로그와 선택한 장면이 들어 있다. **프롤로그와 선택한 장면은 독자가 볼 수 있다. 세계관과 인물 설명은 독자용 응답에 포함되지 않지만 모델의 답변에 반영될 수 있다. 모두 작품 삭제 이후에도 기존 방에 남는다.** 비밀 설정이나 개인정보를 넣지 않는다. 작가의 개인 캐릭터와 이미지는 연결하지 않는다.

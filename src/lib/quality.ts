@@ -2,6 +2,7 @@ import { agency, feedback, premature } from "./prose";
 import { z } from "zod";
 import type { Relation } from "./character";
 import { normalize } from "./minds";
+import { castLimit } from "./stats";
 
 const line = (max: number) =>
   z
@@ -28,7 +29,7 @@ export const quality = z.strictObject({
     .default([]),
   voices: z
     .array(z.strictObject({ who: key, guide: line(120), avoid: banned }))
-    .max(21)
+    .max(castLimit)
     .default([]),
   threads: z
     .array(
@@ -39,7 +40,7 @@ export const quality = z.strictObject({
         open: trigger,
         close: trigger,
         after: z.int().min(0).max(1000).default(3),
-        audience: z.array(key).min(1).max(21).optional(),
+        audience: z.array(key).min(1).max(castLimit).optional(),
       }),
     )
     .max(64)

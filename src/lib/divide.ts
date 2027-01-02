@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { kinds, type Part } from "./plan";
+import { castLimit } from "./stats";
 // Pasted notes are never rewritten: only line ranges are labelled, then the
 // original text is placed into the draft.
 export const section = z.object({
@@ -160,7 +161,7 @@ export function assemble(lines: string[], sections: Section[]) {
     if (s.kind === "character") {
       const person = cast.find((c) => c.name === name);
       if (person) person.description += "\n" + body;
-      else if (cast.length < 21)
+      else if (cast.length < castLimit)
         cast.push({
           name: (name || "이름 없음").replace(/[\r\n|\[\]]/g, "").slice(0, 40),
           description: body,

@@ -27,7 +27,7 @@ function readDrafts(d: unknown) {
 import { advance, relation } from "./character";
 import { current, values, type Room, type Step } from "./rooms";
 import { bonds } from "./bonds";
-import { apply, label, type Slot, type Values } from "./stats";
+import { apply, label, near, type Slot, type Values } from "./stats";
 import type { Settings } from "./context";
 
 type Action = { id: number; intent: string };
@@ -124,7 +124,15 @@ export async function judgeStats(
     opening: rows.length ? undefined : room.opening?.scenario.scene,
     moods: settings.emotions,
     mood: prev.mood,
-    stats: settings.stats.map(describe),
+    stats: near(
+      settings.stats,
+      [lead.name],
+      [
+        text,
+        ...rows.slice(-2).flatMap((r) => [r.question, r.answer]),
+        ...(rows.length ? [] : [room.opening?.scenario.scene ?? ""]),
+      ],
+    ).map(describe),
     recent: rows.slice(-2).map((r) => [r.question, r.answer]),
     input: text,
     // How the input went, so nothing rises as if a failure had worked.
