@@ -24,7 +24,7 @@ import { splitStory, readStory } from "../../../lib/story";
 import { scene } from "../../../lib/character";
 import { indexFacts } from "../../../lib/recall";
 import { wallet, settle, recordCost } from "../../../lib/wallet";
-import { engines, guide } from "../../../lib/generation93";
+import { deniesWithdrawal, engines, guide } from "../../../lib/generation93";
 import { models, first, quote } from "../../../lib/pricing";
 import { after } from "next/server";
 import { authorize, gate, network } from "../../../lib/guard";
@@ -1043,6 +1043,7 @@ async function handlePOST(req: Request) {
           // A rejected generation releases the hold without a second model call.
           if (
             usage.outputTruncated ||
+            deniesWithdrawal(selected, answer) ||
             unsafeResponse(
               answer,
               system.map((s) => s.content),
