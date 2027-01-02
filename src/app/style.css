@@ -348,25 +348,40 @@ dialog.sheet-up::backdrop {
 .mood-line {
   transition: opacity 0.45s;
 }
-.fight-move {
-  color: #f3ecf4;
-  background: linear-gradient(
-    160deg,
-    rgb(255 255 255 / 0.1),
-    rgb(255 255 255 / 0.045)
-  );
-  border: 1px solid rgb(255 255 255 / 0.13);
+.fight-key i {
+  color: #f4d6f4;
+  background: rgb(18 13 24 / 0.6);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2);
 }
-.fight-move svg {
-  flex-shrink: 0;
-  color: var(--high);
+.fight-key:not(:disabled):is([aria-expanded="true"], :active) i {
+  color: #fff;
+  background: linear-gradient(135deg, #dc397d, #9b3bd6);
 }
-.fight-move:not(:disabled):is(:hover, :active) {
-  background: linear-gradient(
-    100deg,
-    rgb(220 57 125 / 0.42),
-    rgb(155 59 214 / 0.42)
-  );
+.fight-menu {
+  background: rgb(21 16 27 / 0.93);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+}
+.fight-row + .fight-row {
+  border-top: 1px solid rgb(255 255 255 / 0.09);
+}
+.fight-row:not(:disabled):is(:hover, :active) b {
+  color: #ffb3d6;
+}
+/* The picture stays clear in the middle, and dark where words stand. */
+.fight-shade {
+  background:
+    linear-gradient(
+      to top,
+      #0b080f 190px,
+      rgb(11 8 15 / 0.84) 300px,
+      rgb(11 8 15 / 0.5) 400px,
+      transparent 500px
+    ),
+    linear-gradient(
+      rgb(11 8 15 / 0.72),
+      rgb(11 8 15 / 0.5) 150px,
+      transparent 270px
+    );
 }
 @media (prefers-reduced-motion: no-preference) {
   .fight-hit {
@@ -513,18 +528,11 @@ dialog.sheet-up::backdrop {
   overflow: hidden;
   mask-image: linear-gradient(transparent, #000 22%, #000 52%, transparent);
 }
-.fight-stage .backdrop {
-  mask-image: linear-gradient(#000 48%, rgb(0 0 0 / 0.5) 78%, transparent);
-}
 .backdrop-who {
   filter: drop-shadow(-10px 6px 22px rgb(0 0 0 / 0.55));
 }
 .fight-stage :is(b, span) {
   text-shadow: 0 1px 8px rgb(0 0 0 / 0.9);
-}
-.fight-stage[data-over] .backdrop {
-  filter: grayscale(0.85) brightness(0.6);
-  transition: filter 1.2s;
 }
 .fight-bare {
   color: rgb(255 92 127 / 0.28);
@@ -543,7 +551,7 @@ dialog.sheet-up::backdrop {
   }
   @keyframes fight-struck-0 {
     0% {
-      filter: brightness(2.1) contrast(1.15);
+      filter: brightness(1.45) contrast(1.15);
       transform: scale(1.07) translateX(7px);
     }
     35% {
@@ -552,7 +560,7 @@ dialog.sheet-up::backdrop {
   }
   @keyframes fight-struck-1 {
     0% {
-      filter: brightness(2.1) contrast(1.15);
+      filter: brightness(1.45) contrast(1.15);
       transform: scale(1.07) translateX(7px);
     }
     35% {
@@ -674,51 +682,56 @@ dialog.sheet-up::backdrop {
   opacity: 0.25;
 }
 /* A value that has just moved. */
-.mood-gain {
-  position: absolute;
-  inset: auto 0 0;
-  display: flex;
-  justify-content: center;
-  gap: 26px;
-  padding: 70px 24px 10px;
+.fight-log {
+  text-shadow: 0 1px 8px #000;
+}
+.fight-stage .fight-hit,
+.fight-stage .fight-hit span {
+  text-shadow:
+    0 2px 22px #000,
+    0 0 10px rgb(0 0 0 / 0.8),
+    0 0 3px #000;
+}
+.fight-line {
   color: #fff;
-  background: radial-gradient(
-    62% 50% at 50% 50%,
-    rgb(10 6 16 / 0.86),
-    transparent
-  );
-  pointer-events: none;
+  text-shadow:
+    0 1px 10px #000,
+    0 0 3px #000;
 }
-.mood-gain .down {
-  --high: #c3cede;
-  --key: #5b6b86;
+.mood-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  padding: 2px 0;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+  word-break: keep-all;
+  color: #d9ccdd;
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.9);
 }
-.mood-fill {
-  background: #fff;
-  box-shadow: 0 0 10px 2px var(--high);
+.mood-note b {
+  flex: none;
+  font-size: 15px;
+  color: #ffb3d6;
+}
+.mood-note::before,
+.mood-note::after {
+  content: "";
+  flex: none;
+  width: 20px;
+  height: 1px;
+  margin: 0 6px;
+  background: rgb(255 255 255 / 0.26);
 }
 .mood-glow {
   color: var(--high);
   text-shadow: 0 0 12px var(--key);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .mood-gain {
-    animation: mood-gain 4.8s ease-in-out both;
-  }
-  .mood-gain > * {
-    animation: mood-rise 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) both;
-    animation-delay: calc(0.15s + var(--i, 0) * 180ms);
-  }
-  .mood-gain > .down {
-    animation-name: mood-fall;
-  }
-  .mood-fill {
-    transform-origin: left;
-    animation: mood-fill 1.1s 0.5s ease-out both;
-  }
-  .mood-gain .down .mood-fill {
-    animation-direction: reverse;
-    transform-origin: left;
+  .mood-note {
+    animation: mood-ink 0.6s 0.15s ease-out backwards;
   }
   .mood-glow {
     animation: mood-glow 1.2s ease-in-out 3;
@@ -726,33 +739,6 @@ dialog.sheet-up::backdrop {
   .mood-choice {
     animation: mood-ink 0.5s ease-out backwards;
     animation-delay: calc(0.2s + var(--i, 0) * 110ms);
-  }
-}
-@keyframes mood-gain {
-  from,
-  to {
-    opacity: 0;
-  }
-  8%,
-  86% {
-    opacity: 1;
-  }
-}
-@keyframes mood-rise {
-  from {
-    opacity: 0;
-    transform: translateY(26px) scale(0.82);
-  }
-}
-@keyframes mood-fall {
-  from {
-    opacity: 0;
-    transform: translateY(-22px) scale(1.12);
-  }
-}
-@keyframes mood-fill {
-  from {
-    transform: scaleX(0);
   }
 }
 @keyframes mood-glow {

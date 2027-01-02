@@ -164,6 +164,7 @@ export function Talk({ id }: { id: string }) {
     meters: chat.play.stats,
     choices: busy ? [] : chat.reader.choices,
     gains: talk.gains,
+    notes: talk.notes,
     text: talk.text,
     setText: talk.setText,
     sendText: () => {

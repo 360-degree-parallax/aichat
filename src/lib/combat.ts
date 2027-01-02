@@ -3,6 +3,20 @@ import { roll } from "./narrative";
 import type { world } from "./world";
 import { used, type possessions } from "./inventory";
 import type { develop } from "./growth";
+import {
+  clash,
+  coming,
+  deed,
+  hushed,
+  knows,
+  plain,
+  skill,
+  state,
+  told,
+  type Beat,
+  type Body,
+  type Order,
+} from "./tactics";
 
 const key = z
   .string()
@@ -24,6 +38,8 @@ const fighter = z.strictObject({
   attack: n,
   defense: n.default(0),
   speed: n.default(1),
+  // Force behind magic, and half of the guard against it.
+  mind: n.optional(),
   weak: key.optional(),
   resist: key.optional(),
   tactic: z.enum(["first", "weakest", "strongest"]).default("first"),
@@ -36,6 +52,11 @@ export const foe = npc.extend({
     .trim()
     .regex(/^[\p{L}\p{N} ·-]{1,20}$/u),
   about: z.string().trim().max(200).optional(),
+  // What it does and when, states it never falls into, and how often it
+  // comes at the reader first. Used with tactics.
+  acts: z.array(deed).max(8).optional(),
+  immune: z.array(key).max(12).optional(),
+  surprise: pct.optional(),
   // What the reader sees while fighting it.
   assetId: z.uuid().toLowerCase().optional(),
   boss: z.boolean().optional(),
@@ -67,6 +88,11 @@ export const combat = z.strictObject({
   foes: z.array(foe).max(50).optional(),
   // The story model may use only the foes on the list.
   foesOnly: z.boolean().optional(),
+  // The fuller rules in tactics.ts.
+  tactics: z.boolean().optional(),
+  critical: pct.optional(),
+  skills: z.array(skill).max(40).optional(),
+  states: z.array(state).max(20).optional(),
   controller: key.optional(),
   formation: z.enum(["단독", "파티"]).optional(),
   leveling: z
@@ -127,6 +153,7 @@ export const challenge = z
     move.extend({ kind: z.literal("attack"), target: key.optional() }),
     z.strictObject({ kind: z.enum(["guard", "flee", "surrender"]) }),
     z.strictObject({ kind: z.enum(["use", "grow"]), item: key }),
+    z.strictObject({ kind: z.literal("skill"), skill: key }),
   ])
   .optional();
 export const verdict = z
@@ -145,16 +172,10 @@ export const verdict = z
 type Config = z.infer<typeof combat>;
 type Action = NonNullable<z.infer<typeof challenge>>;
 type Verdict = NonNullable<z.infer<typeof verdict>>;
-type Unit = z.infer<typeof npc> & {
-  hpMax: number;
-  mpMax: number;
-  element?: string;
-  poison: number;
-  stun: boolean;
-  enemy: boolean;
-};
+type Unit = z.infer<typeof npc> & Body;
 export const roundAction = (a: Action | undefined) =>
-  !!a && ["attack", "guard", "flee", "surrender", "use"].includes(a.kind);
+  !!a &&
+  ["attack", "guard", "flee", "surrender", "use", "skill"].includes(a.kind);
 const unique = (a: string[]) => a.length === new Set(a).size;
 export function validCombat(w: z.infer<typeof world>) {
   const c = w.combat;
@@ -180,6 +201,31 @@ export function validCombat(w: z.infer<typeof world>) {
             !w.rules.some((r) => r.command === f.action && !r.challenge)) ||
           !unique(f.drops.map((x) => x.item)) ||
           f.drops.some((x) => !w.inventory?.items.some((i) => i.id === x.item)),
+      )
+    )
+      return false;
+    const skills = c.skills ?? [],
+      states = c.states ?? [];
+    const felt = new Set([...Object.keys(plain), ...states.map((s) => s.id)]);
+    if (
+      !unique(skills.map((s) => s.id)) ||
+      felt.size !== states.length + 2 ||
+      skills.some(
+        (s) =>
+          ["공격", "방어", "도주", "항복"].includes(s.id) ||
+          w.rules.some((r) => r.command === s.id || r.alias === s.id) ||
+          s.states.some((x) => !felt.has(x.id)) ||
+          s.cures.some((x) => !felt.has(x)) ||
+          s.users.some((u) => !w.actors.some((a) => a.id === u)),
+      ) ||
+      foes.some(
+        (f) =>
+          f.immune?.some((x) => !felt.has(x)) ||
+          f.acts?.some(
+            (a) =>
+              (a.do === "skill") !== !!a.skill ||
+              (a.skill && !skills.some((s) => s.id === a.skill)),
+          ),
       )
     )
       return false;
@@ -281,6 +327,7 @@ export function validCombat(w: z.infer<typeof world>) {
     if (a.kind === "recruit" || a.kind === "dismiss")
       return c.allies.some((x) => x.id === a.actor);
     if (r.minutes) return false;
+    if (a.kind === "skill") return !!c.skills?.some((s) => s.id === a.skill);
     return (
       a.kind !== "attack" ||
       !a.target ||
@@ -310,12 +357,18 @@ export function referee(
     },
     units: Unit[] = [],
     round = 0,
-    attempt = 0;
+    attempt = 0,
+    tries = 0,
+    rolled = 0;
+  let beats: Beat[] = [];
+  const states = c?.states ?? [],
+    skills = (c?.tactics && c.skills) || [];
   let result: Verdict | undefined;
   const lead = c?.controller ?? "player";
   const levels = c?.leveling,
     points = new Map<string, number>();
-  let gains: { id: string; xp: number; levels: number }[] = [];
+  let gains: { id: string; xp: number; levels: number; learned?: string[] }[] =
+    [];
   function progress(id: string) {
     const xp = points.get(id) ?? 0,
       step = levels!.xpPerLevel;
@@ -328,6 +381,7 @@ export function referee(
       next: level === levels!.cap ? null : step,
     };
   }
+  const rank = (id: string) => (levels ? progress(id).level : 1);
   let earned = 0;
   let log: string[] = [];
   const live = (enemy: boolean) =>
@@ -362,6 +416,16 @@ export function referee(
           units[0].mp >= a.mana &&
           (!a.target || live(true).some((u) => u.id === a.target))
         );
+      case "skill": {
+        const s = skills.find((s) => s.id === a.skill);
+        return (
+          !!s &&
+          units[0].hp > 0 &&
+          units[0].mp >= s.mana &&
+          knows(s, lead, lead, rank(lead)) &&
+          !hushed(units[0], states)
+        );
+      }
       case "use":
       case "grow":
         return !!bag?.amount("player", a.item);
@@ -394,6 +458,11 @@ export function referee(
         u.defense += i.defense ?? 0;
         u.speed += i.speed ?? 0;
         if (i.element && i.kind === "무기") u.element = i.element;
+        if (!c?.tactics) continue;
+        if (i.mind) u.mind = (u.mind ?? 0) + i.mind;
+        u.critical = (u.critical ?? 0) + (i.critical ?? 0);
+        u.twice ||= i.twice;
+        u.wards = [...(u.wards ?? []), ...(i.wards ?? [])];
       }
     }
     if (!enemy && levels) {
@@ -446,12 +515,44 @@ export function referee(
               (levels.cap - 1) * levels.xpPerLevel - before.xp,
             );
             points.set(id, before.xp + xp);
-            return { id, xp, levels: progress(id).level - before.level };
+            const now = progress(id).level;
+            const learned = skills
+              .filter((s) => s.level > before.level && knows(s, id, lead, now))
+              .map((s) => s.id);
+            return {
+              id,
+              xp,
+              levels: now - before.level,
+              ...(learned.length ? { learned } : {}),
+            };
           });
         earned = gains[0].xp;
       } else earned = e.xp ? training!.award(e.xp) : 0;
     }
     fight = undefined;
+  }
+  // One round by the fuller rules. No order means the foes came first.
+  function exchange(order?: Order, aim?: string) {
+    if (order) round++;
+    const f = fight!;
+    const scene = {
+      units,
+      states,
+      skills,
+      critical: c!.critical ?? 4,
+      escape: f.escape,
+      tries,
+      round: Math.max(1, round),
+      dice: () =>
+        roll(seed, JSON.stringify(["tactics", f.id, attempt]), ++rolled),
+      level: rank,
+      bag,
+      beats,
+    };
+    const end = clash(scene, order, aim);
+    tries = scene.tries;
+    log = beats.map(told);
+    if (end) finish(end);
   }
   function turn(a: Action) {
     round++;
@@ -559,8 +660,15 @@ export function referee(
       [item, player.id, "회복 HP+" + hp + (mp ? " MP+" + mp : "")].join("→"),
     );
   }
-  function run(a: Action, command: string) {
+  // Whom the reader named. The longest name wins: "늑대 B" over "늑대".
+  const aimed = (said?: string) =>
+    said &&
+    units
+      .filter((u) => u.hp > 0 && said.includes(u.id))
+      .sort((a, b) => b.id.length - a.id.length)[0]?.id;
+  function run(a: Action, command: string, said?: string) {
     log = [];
+    beats = [];
     if (a.kind === "grow") {
       const i = bag!.spec(a.item)!;
       bag!.spend(a.item);
@@ -606,9 +714,23 @@ export function referee(
         ),
         ...fight.enemies.map((f) => spawn(f.id, f, true)),
       ];
+      if (!c!.tactics) return;
+      [tries, rolled] = [0, 0];
+      const f = foes.get(fight.id);
+      for (const u of units)
+        if (u.enemy) {
+          u.acts = f?.acts;
+          u.wards = f?.immune;
+        }
+      if (
+        f?.surprise &&
+        roll(seed, JSON.stringify(["surprise", f.id, attempt]), 1) < f.surprise
+      )
+        exchange();
       return;
     }
-    turn(a);
+    if (c!.tactics) exchange(a, aimed(said));
+    else turn(a);
   }
   function companions() {
     if (c?.formation === "단독") return [];
@@ -646,7 +768,9 @@ export function referee(
       foe: foes.get(fight?.id ?? result?.encounter ?? "")?.id,
       ...(fight
         ? {
-            escape: fight.escape,
+            escape: c?.tactics
+              ? fight.escape && Math.min(100, fight.escape + tries * 10)
+              : fight.escape,
             ...(foes.get(fight.id)?.boss ? { boss: true } : {}),
           }
         : {}),
@@ -663,9 +787,30 @@ export function referee(
               enemy: u.enemy,
               poison: u.poison,
               stun: u.stun,
+              ...(c?.tactics
+                ? {
+                    states: states.flatMap((s) => {
+                      const left = u.marks?.get(s.id) ?? 0;
+                      return left > 0
+                        ? [
+                            {
+                              id: s.id,
+                              left,
+                              ...(s.good ? { good: true } : {}),
+                            },
+                          ]
+                        : [];
+                    }),
+                    ...(u.charged ? { charged: true } : {}),
+                    ...(u.guard ? { guard: true } : {}),
+                    ...(u.gone ? { gone: true } : {}),
+                    next: fight ? coming(u, units[0], states) : 1,
+                  }
+                : {}),
             }))
           : undefined,
       log,
+      ...(c?.tactics ? { beats } : {}),
       reward: victory
         ? {
             xp: earned,
@@ -758,13 +903,36 @@ export function referee(
     run,
     view,
     active: () => !!fight,
+    tactical: () => !!c?.tactics,
+    art: (id: string) => skills.find((s) => s.id === id),
+    off: (id: string) => {
+      const s = skills.find((s) => s.id === id);
+      if (!fight || !s || !knows(s, lead, lead, rank(lead))) return;
+      return hushed(units[0], states)
+        ? "침묵"
+        : units[0].mp < s.mana
+          ? "마력 부족"
+          : undefined;
+    },
     // What the writer said about the foe being fought, for the model alone.
     about: () => fight && foes.get(fight.id)?.about,
     begin: () => {
       result = undefined;
       log = [];
+      beats = [];
     },
     failed: () => result?.result === "failure",
+    // How the fight of this very turn ended, kept for the story's pages.
+    ending: () => {
+      if (!result?.encounter) return;
+      const { reward } = view();
+      return {
+        result: result.result,
+        ...(units.some((u) => u.gone) ? { ran: true } : {}),
+        ...(reward ? { reward } : {}),
+        ...(result.result === "victory" ? { gains } : {}),
+      };
+    },
     matches: (v: Verdict) =>
       result?.result === v.result &&
       (!v.encounter || result.encounter === v.encounter),

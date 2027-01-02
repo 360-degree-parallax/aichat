@@ -421,7 +421,8 @@ test("everything a prologue shows or plays is open before there is an account", 
   for (const id of [face, place, song]) assert.ok(open.includes(id));
   // What only an answer could bring up stays closed, and so do mood pictures,
   // which no screen shows.
-  for (const id of [far, angry]) assert.ok(all.includes(id) && !open.includes(id));
+  for (const id of [far, angry])
+    assert.ok(all.includes(id) && !open.includes(id));
   assert.equal(prologueOf(d, 0).at(-1).text, "당신!");
 });
 test("B plan isolates the prompt prefix and selects only relevant lore, event and supporting roles", async (t) => {

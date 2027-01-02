@@ -137,6 +137,7 @@ async function handleGET(req: Request) {
         romance: scene.romance,
         ended: scene.ended,
         world: scene.world,
+        endings: scene.endings,
         story: scene.story,
         art: scenery(
           r.visuals,

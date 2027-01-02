@@ -37,6 +37,11 @@ export const inventory = z.strictObject({
         attack: power.optional(),
         defense: power.optional(),
         speed: power.optional(),
+        // Lent by what is worn, where a fight uses the fuller rules.
+        mind: power.optional(),
+        critical: z.int().min(0).max(100).optional(),
+        twice: z.boolean().optional(),
+        wards: z.array(key).max(6).optional(),
         // Dealt by a thrown item. A weapon only lends its element.
         power: power.optional(),
         element: key.optional(),

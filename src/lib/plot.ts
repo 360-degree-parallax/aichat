@@ -413,6 +413,9 @@ export function direct(
     stood = state?.where();
     arrived = at;
   };
+  const endings: ({ turn: number } & NonNullable<
+    ReturnType<NonNullable<typeof state>["ending"]>
+  >)[] = [];
   for (const [at, row] of rows.entries()) {
     moved(at - 1);
     values = (at ? rows[at - 1].stats : undefined) ?? values;
@@ -430,6 +433,8 @@ export function direct(
     }
     const result = state?.act(current.id, row.question, row.action_id);
     if (result?.status === "blocked") continue;
+    const fought = state?.ending();
+    if (fought) endings.push({ turn: at, ...fought });
     if (!result?.failed)
       contacts.set(current.speaker, (contacts.get(current.speaker) ?? 0) + 1);
     const resolved = hold(result) ? undefined : resolveAction(result, rel);
@@ -677,7 +682,9 @@ export function direct(
         f.xp,
       ]),
       전투성장결과: contest?.gains?.length ? contest.gains : undefined,
-      "전투선택(명,MP)": contest?.moves?.map((x) => [x.command, x.mana]),
+      "전투선택(명,MP)": contest?.moves
+        ?.filter((x) => !("off" in x && x.off))
+        .map((x) => [x.command, x.mana]),
       라운드: contest?.round,
       "참가(명,적,HP,MP,독,기절)": contest?.units?.map((x) => [
         x.id,
@@ -686,6 +693,7 @@ export function direct(
         x.mp,
         x.poison,
         x.stun,
+        ...(x.states?.length ? [x.states.map((s) => s.id).join()] : []),
       ]),
       "행동자→대상→피해(→약점)": contest?.log,
       확정판정: contest?.result,
@@ -892,6 +900,7 @@ export function direct(
     action,
     world: visible,
     arrived,
+    endings,
     privateWorld: state?.view(true, current.id),
     current,
     turn,

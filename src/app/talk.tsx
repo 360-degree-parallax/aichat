@@ -24,7 +24,17 @@ import { DayPanel, Week, type Agenda } from "./day";
 import type { Scenery } from "../lib/scenery";
 import { Face } from "./backdrop";
 import { BagPanel, GiftNotes, type Bag } from "./bag";
-import { dealt, Health, Moves, type Fight } from "./fight";
+import {
+  dealt,
+  ended as settle,
+  Arena,
+  Foes,
+  Moves,
+  Ours,
+  usePlayback,
+  type Ending,
+  type Fight,
+} from "./fight";
 
 export type { Shown };
 export type Meter = {
@@ -61,6 +71,7 @@ export type Chat = {
       challenge?: Fight;
     };
     art?: Scenery;
+    endings?: Ending[];
   };
   prices: { id: string; name: string; price: number }[];
   room: {
@@ -193,6 +204,10 @@ export function useTalk<S = undefined>({
   );
   const [error, setError] = useState("");
   const [gains, setGains] = useState<Gain[]>([]);
+  const notes = useMemo(
+    () => tellings(chat, announce ?? chat?.play.announce ?? false),
+    [chat, announce],
+  );
   const abort = useRef<AbortController | null>(null);
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => () => abort.current?.abort(), []);
@@ -432,6 +447,7 @@ export function useTalk<S = undefined>({
     error,
     setError,
     gains,
+    notes,
     frames,
     pos,
     frame,
@@ -443,6 +459,53 @@ export function useTalk<S = undefined>({
     send,
     back,
   };
+}
+const closed = (s: string) => {
+  const c = s.charCodeAt(s.length - 1) - 0xac00;
+  return c >= 0 && c < 11172 && c % 28 > 0;
+};
+// What each answer changed, told in a line of its own after the words.
+function tellings(chat: Chat | null, values: boolean) {
+  const notes: Record<number, string[]> = {};
+  const add = (turn: number, line: string) => (notes[turn] ??= []).push(line);
+  for (const e of chat?.progress?.endings ?? [])
+    add(
+      e.turn,
+      settle(e, chat!.progress!.world?.inventory?.currency).join(" · "),
+    );
+  if (!chat || !values) return notes;
+  const put = new Map(chat.play.stats.map((s) => [s.id, s]));
+  const rank = (id: string) => (put.get(id)!.pinned + 99) % 99;
+  for (const { turn, moves } of chat.play.history) {
+    const told = moves
+      .filter((m) => put.get(m.id)?.visible && m.from !== m.to)
+      .sort((a, b) => rank(a.id) - rank(b.id))
+      .slice(0, 3)
+      .map((m) => {
+        const s = put.get(m.id)!;
+        const name = (s.who ? s.who.split(" ")[0] + " " : "") + s.name;
+        if (s.type !== "number") return { name, by: "" };
+        const by = Number(m.to) - Number(m.from ?? 0);
+        return {
+          name,
+          up: by > 0,
+          by: (by > 0 ? "+" : "−") + Math.abs(by).toLocaleString("ko"),
+        };
+      });
+    if (!told.length) continue;
+    const [one] = told;
+    add(
+      turn - 1,
+      told.length > 1
+        ? told.map((x) => x.name + " " + (x.by || "바뀜")).join(" · ")
+        : one.name +
+            (closed(one.name) ? "이 " : "가 ") +
+            (one.by
+              ? (one.up ? "올랐어요 " : "내렸어요 ") + one.by
+              : "바뀌었어요"),
+    );
+  }
+  return notes;
 }
 // "DAY 3 (수) · 아침 점검", and what the reader can do to move on.
 export function today(
@@ -525,6 +588,8 @@ export type Common = {
   offer?: { title: string; phase: string; feature: string };
   onPass?: (command: string, free?: true) => void;
   gains: Gain[];
+  // What each turn changed, by turn.
+  notes?: Record<number, string[]>;
   // The studio preview stays silent until it is really played.
   quiet?: boolean;
   text: string;
@@ -630,74 +695,6 @@ function Tick({ value }: { value: number }) {
     return () => cancelAnimationFrame(id);
   }, [value]);
   return now.toLocaleString("ko");
-}
-// The moment a value moves, written over the picture.
-function Gains({ gains, art }: { gains: Gain[]; art?: Scenery }) {
-  const list = gains
-    .filter((g) => g.meter.visible)
-    // What the work put on top is told first.
-    .sort((a, b) => ((a.meter.pinned + 99) % 99) - ((b.meter.pinned + 99) % 99))
-    .slice(0, 3);
-  const one = list.length === 1;
-  if (!list.length) return null;
-  return (
-    <div role="status" className="mood-gain">
-      {list.map(({ meter: m, from }, i) => {
-        const moved =
-          m.type === "number" ? Number(m.value) - Number(from ?? 0) : null;
-        const before = share(m, from);
-        const after = share(m, m.value);
-        const less = moved !== null && moved < 0;
-        const down = moved !== null && (m.bad ? moved > 0 : less);
-        return (
-          <div
-            key={m.id}
-            className={
-              "flex min-w-0 flex-col items-center " + (down ? "down" : "")
-            }
-            style={{ "--i": i } as CSSProperties}
-          >
-            <span
-              className={
-                "mood-over max-w-full text-[14px]! " +
-                (one ? "" : "before:hidden after:hidden")
-              }
-            >
-              {m.who && <Face id={art?.people[m.who]} size={one ? 52 : 34} />}
-              <span className="truncate">
-                {m.who ? m.who.split(" ")[0] + " " + m.name : m.name}
-              </span>
-            </span>
-            <span
-              className={"mood-title " + (one ? "text-[62px]" : "text-[42px]")}
-            >
-              {moved === null
-                ? show(m)
-                : (less ? "−" : "+") + Math.abs(moved).toLocaleString("ko")}
-            </span>
-            {before !== null && after !== null && (
-              <span
-                aria-hidden
-                className="relative mt-1 block h-1 w-24 overflow-hidden rounded-full bg-white/25"
-              >
-                <i
-                  className="absolute inset-y-0 left-0 bg-[linear-gradient(90deg,#FF5C93,#B45CF0)]"
-                  style={{ width: Math.min(before, after) + "%" }}
-                />
-                <i
-                  className="mood-fill absolute inset-y-0"
-                  style={{
-                    left: Math.min(before, after) + "%",
-                    width: Math.max(2, Math.abs(after - before)) + "%",
-                  }}
-                />
-              </span>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
 }
 // A few numbers in the title row. A tap shows all of them.
 function Gauges({
@@ -1039,13 +1036,16 @@ function useCues(
     const before = blow.current;
     blow.current = round ?? "";
     const now = struck.current;
-    if (before === undefined || !now?.log?.length) return;
-    const { loud, k, shaken } = latest.current;
+    // The fuller rules land blow by blow, as the stage plays them.
+    if (before === undefined || !now?.log?.length || now.beats) return;
     const ours = now.units!.filter((u) => !u.enemy);
     const hurt = ours.some((u) => dealt(now, u.id).sum < 0);
     const weak = now.units!.some((u) => u.enemy && dealt(now, u.id).weak);
     const hit = now.units!.some((u) => dealt(now, u.id).sum < 0);
-    if (!hit) return;
+    if (hit) return land(hurt, weak);
+  }, [round]);
+  function land(hurt: boolean, weak: boolean) {
+    const { loud, k, shaken } = latest.current;
     play("hit", loud);
     if (shaken) buzz(page.current!, hurt ? [60, 40, 90] : [50]);
     if (!k || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -1064,15 +1064,15 @@ function useCues(
     if (weak || hurt) {
       veil.current!.style.background = hurt ? "#c2244f" : "#fff";
       running.push(
-        veil.current!.animate([{ opacity: 0.38 * k }, { opacity: 0 }], {
+        veil.current!.animate([{ opacity: 0.22 * k }, { opacity: 0 }], {
           duration: 420,
           easing: "ease-out",
         }),
       );
     }
     return () => running.forEach((a) => a.cancel());
-  }, [round]);
-  return { page, veil, still, chime: () => play("pick", loud) };
+  }
+  return { page, veil, still, land, chime: () => play("pick", loud) };
 }
 // A full picture, set between the lines.
 function Plate({
@@ -1144,7 +1144,7 @@ const said = (f: Shown) =>
       ? "“" + f.text.replace(/^["“]|["”]$/g, "") + "”"
       : f.text;
 // The newest line is bright. The ones before it sink back as they rise.
-const faded = [1, 0.5, 0.3, 0.19, 0.12];
+const faded = [1, 0.8, 0.72, 0.66, 0.6];
 const Line = memo(function Line({
   f,
   i,
@@ -1180,6 +1180,12 @@ const Line = memo(function Line({
     </p>
   );
 });
+// What changed, as quiet as a stage direction.
+const Note = ({ text }: { text: string }) => (
+  <p role="status" className="mood-note">
+    {text.split(/([+−][\d,]+)/).map((s, i) => (i % 2 ? <b key={i}>{s}</b> : s))}
+  </p>
+);
 // The talk: one line for each tap, with full pictures between the lines.
 // Earlier lines rise and fade, and come back when the reader scrolls up.
 export function Book(p: Common) {
@@ -1203,7 +1209,7 @@ export function Book(p: Common) {
     const next = list[Math.min(last, Math.max(0, i))];
     if (next) setAt(next.to);
   };
-  const { page, veil, still, chime } = useCues(
+  const { page, veil, still, chime, land } = useCues(
     leaf,
     leaf ? leaf.turn + "." + now : "",
     p.gains,
@@ -1218,8 +1224,16 @@ export function Book(p: Common) {
       ? leaf.back
       : p.art?.place;
   // A foe that was only just met waits until the words have introduced it.
-  const fight = p.fight?.round || (asking && p.fight) ? p.fight : undefined;
+  // Once it stands there it stays, also while the next answer is written.
+  const [met, setMet] = useState(false);
+  const faced = !!p.fight && (met || asking || !!p.fight.round);
+  if (met !== faced) setMet(faced);
+  const fight = faced ? p.fight : undefined;
   const battle = asking && !!p.fight?.active;
+  // Once it is over and told, the words take the whole page again.
+  const stage = fight && (fight.active || !asking) ? fight : undefined;
+  const play = usePlayback(stage, land);
+  const [choosing, setChoosing] = useState(false);
   const asked = useRef(0);
   useEffect(() => {
     asked.current = performance.now();
@@ -1243,6 +1257,9 @@ export function Book(p: Common) {
   const [looking, setLooking] = useState(false);
   const look = useRef(false);
   const top = useRef(0);
+  const room = useRef("");
+  const size = () =>
+    log.current!.clientHeight + ":" + log.current!.scrollHeight;
   // Where the newest line stood, so the next one can push it up from there.
   const stood = useRef<{ i: number; y: number } | null>(null);
   const turnTo = (on: boolean) => {
@@ -1269,6 +1286,7 @@ export function Book(p: Common) {
     const line = lineAt(i);
     const el = log.current!;
     top.current = el.scrollTop;
+    room.current = size();
     hint(el);
     if (line) stood.current = { i, y: line.offsetTop - el.scrollTop };
   };
@@ -1373,7 +1391,11 @@ export function Book(p: Common) {
         aria-hidden
         className="pointer-events-none absolute inset-0 z-20 opacity-0"
       />
-      <Ground id={ground} />
+      {stage && !panel ? (
+        <Arena fight={stage} play={play} art={p.art} />
+      ) : (
+        <Ground id={ground} />
+      )}
       <Layers />
       <div
         inert={over}
@@ -1430,20 +1452,12 @@ export function Book(p: Common) {
           forward();
         }}
       >
-        {leaf && (
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-[5] h-[54%]">
-            {/* A fight tells its own numbers, and its spoils. */}
-            <Gains gains={open || p.fight ? [] : p.gains} art={p.art} />
-          </div>
-        )}
         <div
           className={
             "relative flex min-h-0 flex-1 flex-col " + (leaf ? "mt-[58px]" : "")
           }
         >
-          {fight && !panel && (
-            <Health fight={fight} done={asking} art={p.art} />
-          )}
+          {stage && !panel && <Foes fight={stage} play={play} />}
           {!leaf ? (
             <p className="p-6 pt-20 font-serif">{p.empty}</p>
           ) : (
@@ -1451,27 +1465,29 @@ export function Book(p: Common) {
               ref={log}
               inert={!!panel}
               className={
-                "mood-log st-strip min-h-0 flex-1 overflow-y-auto overscroll-contain " +
-                (panel ? "opacity-60" : "")
+                "mood-log st-strip min-h-0 overflow-y-auto overscroll-contain transition-opacity " +
+                (stage && !panel
+                  ? "fight-log mb-3 mt-auto max-h-[calc(var(--tall)*.21)] text-center "
+                  : "flex-1 ") +
+                (panel ? "opacity-60" : stage && choosing ? "opacity-0" : "")
               }
               onScroll={(e) => {
                 const y = e.currentTarget.scrollTop;
                 if (y >= home(now) - 24) turnTo(false);
-                else if (y < top.current) turnTo(true);
+                // Room that changed moves the page too. That is not the reader.
+                else if (y < top.current && room.current === size())
+                  turnTo(true);
                 top.current = y;
                 hint(e.currentTarget);
               }}
             >
-              <div
-                ref={body}
-                className="relative flex min-h-full flex-col justify-end"
-              >
+              <div ref={body} className="relative flex min-h-full flex-col">
                 <div
                   role="log"
                   className={
                     "flex flex-col gap-[14px] px-7 pt-8 leading-[1.8] " +
                     say +
-                    (asking || !end ? "pb-1" : "pb-[72px]")
+                    (asking || !end || stage ? "pb-1" : "pb-[72px]")
                   }
                 >
                   {list.slice(0, now + 1).flatMap((l, i) => {
@@ -1495,6 +1511,10 @@ export function Book(p: Common) {
                         />
                       );
                     });
+                    // The turn's own account, once its words are all read.
+                    if (list[i + 1]?.turn !== l.turn && (i < last || answer))
+                      for (const n of p.notes?.[l.turn] ?? [])
+                        words.push(<Note key={i + n} text={n} />);
                     const id = comes[i];
                     if (!id) return words;
                     let to = i;
@@ -1521,7 +1541,10 @@ export function Book(p: Common) {
                 {!end && (
                   <div
                     aria-hidden
-                    className="flex h-[68px] shrink-0 justify-center pt-6"
+                    className={
+                      "flex shrink-0 justify-center " +
+                      (stage ? "h-7 pt-1" : "h-[68px] pt-6")
+                    }
                   >
                     <i className="mood-next" />
                   </div>
@@ -1530,29 +1553,15 @@ export function Book(p: Common) {
                   <div
                     className={
                       "flex flex-col gap-2.5 px-5 pb-1 pt-3 " +
+                      (battle && own !== leaf.turn && !p.receipt && !p.offer
+                        ? "hidden "
+                        : "") +
                       (panel ? "hidden" : "")
                     }
                   >
                     {p.finish ?? (
                       <>
                         <div className="flex flex-col px-2 empty:hidden">
-                          {battle && (
-                            <Moves
-                              key={p.fight!.round}
-                              fight={p.fight!}
-                              onMove={(c) => {
-                                if (performance.now() - asked.current < 800)
-                                  return;
-                                chime();
-                                p.onPass?.(c);
-                              }}
-                              onWrite={
-                                own === leaf.turn
-                                  ? undefined
-                                  : () => setOwn(leaf.turn)
-                              }
-                            />
-                          )}
                           {(battle ? [] : p.choices).map((c, i) => (
                             <button
                               key={c}
@@ -1665,6 +1674,22 @@ export function Book(p: Common) {
               </div>
             </div>
           )}
+          {stage && !panel && (
+            <>
+              <Ours fight={stage} play={play} art={p.art} />
+              <Moves
+                key={stage.round}
+                fight={stage}
+                ready={battle && !play.beat}
+                onOpen={setChoosing}
+                onMove={(c) => {
+                  if (performance.now() - asked.current < 800) return;
+                  chime();
+                  p.onPass?.(c);
+                }}
+              />
+            </>
+          )}
           {panel && carried && (
             <BagPanel
               bag={p.bag!}
@@ -1712,7 +1737,19 @@ export function Book(p: Common) {
           </button>
         ) : (
           <span aria-live="polite">
-            {p.agenda ? (
+            {stage ? (
+              battle && (
+                <button
+                  type="button"
+                  aria-expanded={own === leaf?.turn}
+                  className="flex min-h-9 items-center gap-1.5 px-3 text-[var(--high)]"
+                  onClick={() => setOwn(own === leaf!.turn ? null : leaf!.turn)}
+                >
+                  <Icon name="pen" size={13} />
+                  {own === leaf?.turn ? "그만 쓰기" : "직접 쓰기"}
+                </button>
+              )
+            ) : p.agenda ? (
               <button
                 type="button"
                 aria-expanded={!!panel}

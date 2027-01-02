@@ -4,6 +4,16 @@ export type Update = { date: string; title: string; lines: string[] };
 export const updates: Update[] = [
   {
     date: "2027-01-02",
+    title: "전투가 깊어졌어요",
+    lines: [
+      "기술을 배우고, 노릴 적을 직접 고를 수 있어요.",
+      "출혈이나 침묵 같은 상태 이상이 생기고, 적마다 싸우는 방식이 달라요.",
+      "호감도와 승패는 이야기 속 한 줄로 조용히 남아요.",
+      "새로 시작한 이야기부터 적용돼요.",
+    ],
+  },
+  {
+    date: "2027-01-02",
     title: "가방과 상점이 생겼어요",
     lines: [
       "상인을 만나면 물건을 사고팔 수 있어요. 크레딧은 들지 않아요.",
