@@ -17,6 +17,7 @@ import {
 } from "../ui";
 import { useEditor } from "./editor";
 import { another, Column, Main } from "./parts";
+import { Pattern, Skills, States } from "./skills";
 import {
   Begin,
   elementOptions,
@@ -29,6 +30,8 @@ import {
   Wrong,
 } from "./rules";
 
+// Pages in front of the foes.
+const front = 3;
 type Combat = NonNullable<World["combat"]>;
 const bodies: [
   keyof Pick<Foe, "hp" | "attack" | "defense" | "speed">,
@@ -94,14 +97,40 @@ function Base({
           ]}
         />
         <Numbers
-          fields={[...bodies, ["mp", "MP"]]}
+          fields={[
+            ...bodies,
+            ["mp", "MP"],
+            ...(c.tactics ? [["mind", "정신력"] as ["mind", string]] : []),
+          ]}
           value={c.player}
           onChange={(k, n) => edit((c) => void (c.player[k] = n))}
         />
         <p className="text-[13px] text-[#71717A]">
-          한 번 때릴 때 피해는 공격력에서 상대 방어력을 뺀 값이에요. 속도가 높은
-          쪽이 먼저 움직여요.
+          {c.tactics
+            ? "피해는 공격력에서 상대 방어력을 뺀 값에서 10% 안팎으로 달라져요. 속도가 두 배인 쪽은 한 턴에 두 번, 절반인 쪽은 두 턴에 한 번 움직여요."
+            : "한 번 때릴 때 피해는 공격력에서 상대 방어력을 뺀 값이에요. 속도가 높은 쪽이 먼저 움직여요."}
         </p>
+      </Group>
+      <Group title="전투 방식">
+        <Switch
+          label="기술과 상태 이상이 있는 턴제 전투"
+          note="RPG 만들기 2003처럼 속도에 따라 차례가 돌아오고, 기술, 상태 이상, 적의 행동 패턴, 치명타를 써요. 새로 시작하는 대화부터 적용돼요."
+          on={!!c.tactics}
+          onChange={(on) => edit((c) => void (c.tactics = on))}
+        />
+        {c.tactics && (
+          <div className="sm:max-w-[260px]">
+            <NumberInput
+              label="치명타 확률 (%), 피해 2배"
+              value={c.critical ?? 4}
+              onChange={(n) =>
+                edit(
+                  (c) => void (c.critical = Math.max(0, Math.min(100, n ?? 0))),
+                )
+              }
+            />
+          </div>
+        )}
       </Group>
       <Group title="적이 나오는 방식">
         <Choice<(typeof modes)[number]>
@@ -370,7 +399,15 @@ function One({
       </Group>
       <Group title="얼마나 센가요">
         <Numbers
-          fields={bodies}
+          fields={[
+            ...bodies,
+            ...(c.tactics
+              ? ([
+                  ["mp", "MP"],
+                  ["mind", "정신력"],
+                ] as ["mp" | "mind", string][])
+              : []),
+          ]}
           value={f}
           onChange={(k, n) => set((f) => void (f[k] = n))}
         />
@@ -405,22 +442,25 @@ function One({
             options={elementOptions(f.resist)}
           />
         </div>
-        <Switch
-          label="특수 공격"
-          note="정한 횟수만큼 더 센 공격을 먼저 써요"
-          on={!!f.skill}
-          onChange={(on) =>
-            set((f) => {
-              if (on) {
-                f.skill = { power: 5, mana: 1 };
-                f.mp = 2;
-              } else {
-                delete f.skill;
-                f.mp = 0;
-              }
-            })
-          }
-        />
+        {/* The pattern below takes its place under the fuller rules. */}
+        {(!c.tactics || f.skill) && (
+          <Switch
+            label="특수 공격"
+            note="정한 횟수만큼 더 센 공격을 먼저 써요"
+            on={!!f.skill}
+            onChange={(on) =>
+              set((f) => {
+                if (on) {
+                  f.skill = { power: 5, mana: 1 };
+                  f.mp = 2;
+                } else {
+                  delete f.skill;
+                  f.mp = 0;
+                }
+              })
+            }
+          />
+        )}
         {f.skill && (
           <div className="flex flex-wrap gap-3">
             <NumberInput
@@ -459,6 +499,7 @@ function One({
           </div>
         )}
       </Group>
+      {c.tactics && <Pattern c={c} f={f} set={set} />}
       <Group title="언제 어디서 나오나요">
         <Select
           label="부르는 행동"
@@ -645,6 +686,7 @@ export function Battle() {
               player: { hp: 30, attack: 8, defense: 2 },
               leveling: {},
               foes: [],
+              tactics: true,
             });
             w.autonomy ??= [];
           })
@@ -652,8 +694,12 @@ export function Battle() {
       />
     );
   const foes = w.combat.foes ?? [];
-  const at = Math.min(item, foes.length);
-  const f = foes[at - 1];
+  const at = Math.min(item, foes.length + front - 1);
+  const f = foes[at - front];
+  const arts = w.combat.skills?.length ?? 0,
+    ills = w.combat.states?.length ?? 0;
+  const change = (fn: (c: Combat, w: World) => void, undo?: string) =>
+    edit((w) => fn(w.combat!, w), undo);
   const add = (copy?: Foe) => {
     const taken = [...foes.map((x) => x.id), ...w.actors.map((a) => a.id)];
     const name = copy?.id ?? "새 적";
@@ -666,7 +712,7 @@ export function Battle() {
         },
       ];
     });
-    select(foes.length + 1);
+    select(foes.length + front);
   };
   return (
     <>
@@ -685,60 +731,82 @@ export function Battle() {
             title: "기본 설정",
             note: (w.combat.controller ?? "주인공") + " · 나오는 방식",
           },
+          ...(w.combat.tactics
+            ? [
+                {
+                  key: "skills",
+                  index: 1,
+                  title: "기술",
+                  note: arts ? arts + "개" : "아직 없어요",
+                },
+                {
+                  key: "states",
+                  index: 2,
+                  title: "상태 이상",
+                  note: "기본 2개" + (ills ? " + " + ills + "개" : ""),
+                },
+              ]
+            : []),
           ...foes.map((x, i) => ({
             key: x.id + i,
-            index: i + 1,
+            index: i + front,
             title: x.id,
             note: "체력 " + x.hp + " · 공격 " + x.attack,
             tag: x.boss ? <Chip tone="pink">보스</Chip> : undefined,
           })),
         ]}
       />
-      <Main>
-        <Head
-          title={f ? f.id : "전투"}
-          note={
-            f
-              ? undefined
-              : "피해와 승패는 정해진 규칙대로 계산하고, AI는 결과에 맞춰 장면만 써요."
-          }
-        >
-          {f && (
-            <>
-              <Button
-                icon="copy"
-                disabled={foes.length >= 50}
-                onClick={() => add(f)}
-              >
-                복제
-              </Button>
-              <Button
-                icon="trash"
-                onClick={() => {
-                  edit(
-                    (w) => void w.combat!.foes!.splice(at - 1, 1),
-                    "‘" + f.id + "’ 삭제",
-                  );
-                  select(at - 1);
-                }}
-              >
-                삭제
-              </Button>
-            </>
+      {w.combat.tactics && at === 1 ? (
+        <Skills w={w} edit={change} />
+      ) : w.combat.tactics && at === 2 ? (
+        <States w={w} edit={change} />
+      ) : (
+        <Main>
+          <Head
+            title={f ? f.id : "전투"}
+            note={
+              f
+                ? undefined
+                : "피해와 승패는 정해진 규칙대로 계산하고, AI는 결과에 맞춰 장면만 써요."
+            }
+          >
+            {f && (
+              <>
+                <Button
+                  icon="copy"
+                  disabled={foes.length >= 50}
+                  onClick={() => add(f)}
+                >
+                  복제
+                </Button>
+                <Button
+                  icon="trash"
+                  onClick={() => {
+                    edit(
+                      (w) => void w.combat!.foes!.splice(at - front, 1),
+                      "‘" + f.id + "’ 삭제",
+                    );
+                    select(at > front ? at - 1 : 0);
+                  }}
+                >
+                  삭제
+                </Button>
+              </>
+            )}
+          </Head>
+          <Wrong on={wrong} />
+          {f ? (
+            <One
+              key={at}
+              w={w}
+              f={f}
+              set={(fn) => edit((w) => fn(w.combat!.foes![at - front]))}
+            />
+          ) : (
+            <Base w={w} edit={change} />
           )}
-        </Head>
-        <Wrong on={wrong} />
-        {f ? (
-          <One
-            key={at}
-            w={w}
-            f={f}
-            set={(fn) => edit((w) => fn(w.combat!.foes![at - 1]))}
-          />
-        ) : (
-          <Base w={w} edit={(fn) => edit((w) => fn(w.combat!, w))} />
-        )}
-      </Main>
+        </Main>
+      )}
     </>
   );
 }

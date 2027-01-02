@@ -196,6 +196,37 @@ function One({
               }
             />
           )}
+          {w.combat?.tactics && worn.some((k) => k === i.kind) && (
+            <>
+              <Numbers
+                fields={[
+                  ["mind", "정신력 +"],
+                  ["critical", "치명타 확률 +%", 0, 100],
+                ]}
+                value={i}
+                onChange={(k, n) => set((i) => void (i[k] = n))}
+              />
+              {i.kind === "무기" && (
+                <Switch
+                  label="두 번 공격하기"
+                  on={!!i.twice}
+                  onChange={(on) => set((i) => void (i.twice = on))}
+                />
+              )}
+              <Toggles
+                label="막아 주는 상태"
+                options={[
+                  "중독",
+                  "기절",
+                  ...(w.combat.states ?? [])
+                    .filter((s) => !s.good)
+                    .map((s) => s.id),
+                ]}
+                value={i.wards ?? []}
+                onChange={(v) => set((i) => void (i.wards = v.slice(0, 6)))}
+              />
+            </>
+          )}
           {(i.kind === "공격 도구" || i.kind === "무기") && (
             <div className="flex gap-3">
               <Select

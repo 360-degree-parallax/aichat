@@ -41,6 +41,42 @@ export function dropItem(w: World, id: string) {
   for (const a of w.autonomy ?? [])
     if (a.rewardItem === id) delete a.rewardItem;
 }
+// A skill or a state is named by others too: patterns, skills, foes and gear.
+type Combat = NonNullable<World["combat"]>;
+const named = (
+  c: Combat,
+  w: World | undefined,
+  fn: (list: string[]) => string[],
+) => {
+  for (const s of c.skills ?? []) s.cures = fn(s.cures);
+  for (const f of c.foes ?? []) if (f.immune) f.immune = fn(f.immune);
+  for (const i of w?.inventory?.items ?? []) if (i.wards) i.wards = fn(i.wards);
+};
+export function renameArt(c: Combat, from: string, to: string, w?: World) {
+  // Without the world it is a skill, and with it a state.
+  if (!w) {
+    for (const s of c.skills ?? []) if (s.id === from) s.id = to;
+    for (const f of c.foes ?? [])
+      for (const a of f.acts ?? []) if (a.skill === from) a.skill = to;
+    return;
+  }
+  for (const s of c.states ?? []) if (s.id === from) s.id = to;
+  for (const s of c.skills ?? [])
+    for (const x of s.states) if (x.id === from) x.id = to;
+  named(c, w, (l) => l.map((x) => (x === from ? to : x)));
+}
+export function dropArt(c: Combat, id: string, w?: World) {
+  if (!w) {
+    c.skills = c.skills?.filter((s) => s.id !== id);
+    for (const f of c.foes ?? [])
+      f.acts = f.acts?.filter((a) => a.skill !== id);
+    return;
+  }
+  c.states = c.states?.filter((s) => s.id !== id);
+  for (const s of c.skills ?? [])
+    s.states = s.states.filter((x) => x.id !== id);
+  named(c, w, (l) => l.filter((x) => x !== id));
+}
 // Only what the kind uses is kept, so a sword never heals.
 export function setKind(i: Item, kind: NonNullable<Item["kind"]>) {
   i.kind = kind;
@@ -48,13 +84,15 @@ export function setKind(i: Item, kind: NonNullable<Item["kind"]>) {
   if (wears) i.slot = kind;
   else delete i.slot;
   i.consumable = used.some((k) => k === kind);
+  const extra = ["mind", "critical", "wards"] as const;
   const keep: Record<string, (keyof Item)[]> = {
     회복약: ["hp", "mp", "cures"],
     "공격 도구": ["power", "element", "status"],
     성장약: ["hp", "mp", "attack", "defense", "speed"],
-    무기: ["attack", "defense", "speed", "element"],
+    무기: ["attack", "defense", "speed", "element", ...extra, "twice"],
   };
-  const fields = keep[kind] ?? (wears ? ["attack", "defense", "speed"] : []);
+  const fields =
+    keep[kind] ?? (wears ? ["attack", "defense", "speed", ...extra] : []);
   for (const k of [
     "hp",
     "mp",
@@ -65,6 +103,8 @@ export function setKind(i: Item, kind: NonNullable<Item["kind"]>) {
     "power",
     "element",
     "status",
+    "twice",
+    ...extra,
   ] as const)
     if (!fields.includes(k)) delete i[k];
 }

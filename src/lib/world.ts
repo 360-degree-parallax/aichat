@@ -25,6 +25,7 @@ import { dispatch, dispatcher } from "./dispatch";
 import { npcLife, npcMode } from "./npcLife";
 import { autonomy, features } from "./autonomy";
 import { kit } from "./kit";
+import { gist } from "./tactics";
 import { roll } from "./narrative";
 import { z } from "zod";
 
@@ -563,6 +564,18 @@ export function createWorld(
       ),
   );
   const extras = new Set(own.map((x) => x.command));
+  // Skills of the one the reader moves. Last, for the same reason.
+  if (w.combat?.tactics)
+    for (const s of w.combat.skills ?? [])
+      if (
+        !s.foes &&
+        (!s.users.length || s.users.includes(w.combat.controller ?? "player"))
+      )
+        own.push({
+          command: s.id,
+          intent: s.id + " 쓰기",
+          challenge: { kind: "skill", skill: s.id },
+        });
   if (own.length)
     w = {
       ...w,
@@ -855,22 +868,52 @@ export function createWorld(
         }),
     };
   }
+  const describe = (id: string) => {
+    const s = judge!.art(id)!;
+    const off = judge!.off(id);
+    return {
+      mana: s.mana,
+      scope: s.scope,
+      note: gist(s),
+      ...(off ? { off } : {}),
+    };
+  };
+  // "공격 → 늑대 B" is the move and the one it is meant for.
+  const bare = (text: string) => {
+    const said = text.trim();
+    const cut = judge?.tactical() && judge.active() && said.lastIndexOf(" → ");
+    const move = cut && cut > 0 ? said.slice(0, cut) : said;
+    return groups.has(move) ? move : said;
+  };
   function moves(scene: string) {
     if (!judge?.active()) return undefined;
     return w.rules.flatMap((r) =>
       r.command &&
       roundAction(r.challenge) &&
       eligible(r, scene) &&
-      judge.ready(r.challenge, r.command)
+      (judge.ready(r.challenge, r.command) ||
+        // Known, but out of reach just now. Shown dark with the reason.
+        (r.challenge?.kind === "skill" && judge.off(r.challenge.skill)))
         ? [
             {
               command: r.command,
               kind: r.challenge!.kind,
               mana: r.challenge?.kind === "attack" ? r.challenge.mana : 0,
+              ...(r.challenge?.kind === "skill"
+                ? describe(r.challenge.skill)
+                : {}),
               ...(r.challenge?.kind === "use"
                 ? {
                     note: outcome(bag!.spec(r.challenge.item)!),
                     left: bag!.amount("player", r.challenge.item),
+                    ...(judge.tactical()
+                      ? {
+                          scope:
+                            bag!.spec(r.challenge.item)!.kind === "공격 도구"
+                              ? ("one" as const)
+                              : ("ally" as const),
+                        }
+                      : {}),
                   }
                 : {}),
             },
@@ -936,7 +979,7 @@ export function createWorld(
     });
   }
   function candidates(scene: string, text: string) {
-    if (groups.has(text.trim()) || aliases.has(text.trim())) return [];
+    if (groups.has(bare(text)) || aliases.has(text.trim())) return [];
     return w.rules
       .flatMap((r, i) =>
         r.intent &&
@@ -952,8 +995,8 @@ export function createWorld(
   function act(scene: string, text: string, id?: number) {
     judge?.begin();
     training?.begin();
-    const command = aliases.get(text.trim()) ?? text.trim();
-    if (groups.has(command)) return apply(scene, command);
+    const command = aliases.get(text.trim()) ?? bare(text);
+    if (groups.has(command)) return apply(scene, command, undefined, text);
     if (
       mail &&
       /^(수락|거절|나중에|약속 취소|다음 날로 변경|연락 허용|사적 연락 중지) · /.test(
@@ -985,12 +1028,13 @@ export function createWorld(
     const selected = w.rules[id - 1];
     if (!selected.intent || (selected.scene && selected.scene !== scene))
       return;
-    return apply(scene, selected.command, selected);
+    return apply(scene, selected.command, selected, text);
   }
   function apply(
     scene: string,
     command?: string,
     selected?: World["rules"][number],
+    said?: string,
   ) {
     const rules = groups.get(command?.trim());
     if (!rules) return;
@@ -1013,7 +1057,7 @@ export function createWorld(
     const given = r.transaction?.op === "gift" ? r.transaction : undefined;
     const again = given && bag!.received(given.actor, given.item) !== undefined;
     if (r.transaction) bag!.apply(r.transaction);
-    if (r.challenge) judge!.run(r.challenge, r.command!);
+    if (r.challenge) judge!.run(r.challenge, r.command!, said);
     const failed = !!r.challenge && judge?.failed();
     if (r.command && !failed) training?.apply(r.command);
     if (r.pace) free = r.pace === "free";
@@ -1310,6 +1354,7 @@ export function createWorld(
       return mail.stop() || mail.approaching(clock, clock + duration);
     },
     fighting: () => !!judge?.active(),
+    ending: () => judge?.ending(),
     foe: () => judge?.about(),
     giftAffinity: (actor?: string, presents = true) =>
       bag?.affinity(actor, presents) ?? 0,
