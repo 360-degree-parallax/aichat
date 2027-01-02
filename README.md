@@ -5,6 +5,7 @@
 - [작가 스튜디오와 프론티아 비교](studio.md) · 00은 현장 확인, 28은 노벨과 드라마 비교 및 적용 기준
 - [데이터베이스와 API](database.md)
 - [프론트엔드 연동 명세와 검증 범위](API.md)
+- [디자이너를 위한 Claude 스킬과 참고 자료 10선](design-skills.md)
 
 검색 가능한 studio.html은 내려받아 브라우저에서 연다. 원고 수정 후 Pandoc과 Python 3이 설치된 환경에서 `python3 render.py`로 갱신한다. 실제 계정의 초안 주소와 원고는 저장하지 않는다.
 
