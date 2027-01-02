@@ -170,6 +170,7 @@ const places: Record<string, string> = {
   sounds: "소리",
   title: "제목",
   intro: "소개",
+  pitch: "MD 추천 문구",
 };
 // The menu is longer than a small window.
 const show = (e: HTMLElement | null) => e?.scrollIntoView({ block: "nearest" });

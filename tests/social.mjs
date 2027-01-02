@@ -41,6 +41,7 @@ test("catalog, feedback, private instructions and resume after withdrawal", asyn
     title: "봄날",
     exclusive: true,
     genre: "판타지",
+    pitch: "섬에서 맞는 첫 봄",
     tags: ["바다"],
     secretPrompt: secret,
     world: "섬",
@@ -60,6 +61,7 @@ test("catalog, feedback, private instructions and resume after withdrawal", asyn
   assert.deepEqual(await catalog("&q=" + secret), []);
   const [card] = await catalog("&q=봄&tag=바다&genre=판타지");
   assert.ok(card);
+  assert.equal(card.pitch, draft.pitch);
   assert.deepEqual(
     [card.exclusive, card.mine, card.plays, card.comments],
     [true, false, 0, 0],

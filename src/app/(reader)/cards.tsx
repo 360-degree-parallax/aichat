@@ -18,6 +18,7 @@ export type Work = {
   mine: boolean;
   title: string;
   intro: string;
+  pitch?: string | null;
   cover: string | null;
   posters?: string[];
   logo?: string | null;

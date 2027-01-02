@@ -67,6 +67,8 @@ export const draft = z
   .strictObject({
     title: field(80),
     intro: field(400).default(""),
+    // One line that sells the work on home. Without it, the intro opens.
+    pitch: field(60).optional(),
     genre: field(30).default(""),
     tags: z
       .array(field(30).min(1))

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { byTaste } from "../../lib/taste";
+import { keywords } from "../../lib/logo";
 import { toneOf } from "../../lib/tone";
 import { FeverBrand, FeverMark } from "../fever";
 import { Step } from "../flip";
@@ -12,7 +13,6 @@ import { Title } from "../title";
 import { Counts, narrow, Only, Card, State, Thumb, type Work } from "./cards";
 import { Bell, byWork, useReader, type Play } from "./frame";
 import { said, Scene } from "./scene";
-import { Updates } from "./updates";
 
 type List = { works: Work[] };
 export type Topics = {
@@ -21,10 +21,11 @@ export type Topics = {
   genres: { name: string; n: number }[];
 };
 type Slide = { key: string; work: Work; poster?: string };
-// Tall posters, one at a time, with the next one peeking in.
+// One picture fills the screen up to the top edge. Its foot fades out, and the
+// words stand there.
 function Posters({ slides }: { slides: Slide[] }) {
-  const box = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
   const n = slides.length;
   const step = () => {
     const [a, b] = box.current!.children as unknown as HTMLElement[];
@@ -41,7 +42,7 @@ function Posters({ slides }: { slides: Slide[] }) {
     <section aria-label="추천 작품" className="relative">
       <div
         ref={box}
-        className="st-strip relative flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-[7%]"
+        className="st-strip relative flex snap-x snap-mandatory overflow-x-auto"
         onScroll={(e) =>
           setAt(
             Math.min(n - 1, Math.round(e.currentTarget.scrollLeft / step())),
@@ -55,62 +56,75 @@ function Posters({ slides }: { slides: Slide[] }) {
             aria-label={w.title + " 자세히 보기"}
             tabIndex={i === at ? undefined : -1}
             style={light(toneOf(w.id, w.tone))}
-            className={
-              "relative block h-[clamp(392px,calc(var(--tall)*.585),520px)] w-full shrink-0 snap-center overflow-hidden rounded-[22px] border border-white/15 bg-[#0A080E] text-white transition duration-300 motion-reduce:transition-none " +
-              (i === at ? "" : "scale-[.95] opacity-50")
-            }
+            className="relative block h-[clamp(520px,calc(var(--tall)*.86),800px)] w-full shrink-0 snap-center overflow-hidden text-white outline-offset-[-3px]!"
           >
             {Math.abs(i - at) < 3 && (
               <Pic
                 id={poster ?? w.cover}
                 alt=""
-                position="50% 30%"
-                className="h-full w-full bg-[#0A080E]!"
+                // A finished poster has its title near the foot.
+                position={poster ? "50% 85%" : "50% 30%"}
+                className="h-[85%] w-full bg-[#0A080E]!"
               />
             )}
-            <span className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/60 to-transparent" />
-            <span className="absolute left-4 top-3.5 flex">
-              {w.exclusive ? (
-                <Only />
-              ) : (
-                <b className="text-[13px]">{w.genre}</b>
-              )}
-            </span>
+            <span className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/65 to-transparent" />
             <span
               className={
-                "absolute inset-x-0 bottom-0 px-5 pb-4 pt-24 " +
-                (poster
-                  ? ""
-                  : "bg-[linear-gradient(to_bottom,transparent,rgb(10_8_14/.9)_60%)]")
+                "home-foot absolute inset-x-0 bottom-0 " +
+                (poster ? "h-[30%] [--solid:50%]" : "h-[58%]")
               }
-            >
-              {!poster && <Title work={w} />}
-              <span className="mt-3 flex items-center gap-3 text-[13px] text-white/80">
-                <span className="flex items-center gap-1">
-                  <Icon name="heart" size={15} />
-                  <span className="sr-only">좋아요</span>
-                  {short(w.likes)}
+            />
+            {w.exclusive && (
+              <span className="absolute left-4 top-[58px] flex">
+                <Only />
+              </span>
+            )}
+            <span className="absolute inset-x-0 bottom-0 flex flex-col px-5 pb-3">
+              {!poster && (
+                <span className="mb-4 block">
+                  <Title bare work={w} />
                 </span>
-                <span className="flex items-center gap-1">
-                  <Icon name="chat" size={15} />
-                  <span className="sr-only">대화</span>
-                  {short(w.plays)}
-                </span>
-                <b className="ml-auto flex items-center gap-1 text-white">
+              )}
+              <span className="truncate text-[14px] font-semibold text-[#FFB3D1]">
+                {keywords(w.tags, w.genre).join(" · ")}
+              </span>
+              <b className="mt-1 line-clamp-2 break-keep text-[19px] leading-[1.4] tracking-[-.3px]">
+                {w.pitch || opening(w.intro)}
+              </b>
+              <span className="mt-1.5 flex h-7 items-center gap-3 text-[13px] text-white/80">
+                <span className="flex items-center gap-1 text-[14px] font-semibold text-white">
                   지금 읽기
                   <Icon name="right" size={13} />
-                </b>
+                </span>
+                {w.likes > 0 && (
+                  <span className="flex items-center gap-1">
+                    <Icon name="heart" size={15} />
+                    <span className="sr-only">좋아요</span>
+                    {short(w.likes)}
+                  </span>
+                )}
+                {w.plays > 0 && (
+                  <span className="flex items-center gap-1">
+                    <Icon name="chat" size={15} />
+                    <span className="sr-only">대화</span>
+                    {short(w.plays)}
+                  </span>
+                )}
               </span>
             </span>
           </Link>
         ))}
       </div>
-      <div className="pointer-events-none absolute right-[calc(7%+6px)] top-1 text-white">
+      <div className="pointer-events-none absolute bottom-1 right-2 text-white">
         <Step flip={{ at, go }} count={n} />
       </div>
     </section>
   );
 }
+// The first sentence, for a work without a line of its own.
+const opening = (intro: string) =>
+  intro.trim().match(/^[^\n]+?[.!?…]+(?=\s|$)/)?.[0] ??
+  intro.trim().split("\n")[0];
 // Every part of home asks something, and the cards answer it.
 function Ask({
   about,
@@ -201,7 +215,6 @@ export function Home() {
   const mine = useLoad<List>("works?scope=public&sort=foryou");
   const topics = useLoad<Topics>("works/topics");
   const { library, account } = useReader();
-  const talks = byWork(library?.sessions ?? []);
   const ready =
     featured.error || picked.error || (ids && (!ids.length || picked.data));
   if (!top.data || !ready)
@@ -245,6 +258,7 @@ export function Home() {
           poster: id,
         }))
       : banner.map((w) => ({ key: w.id, work: w, poster: w.posters?.[0] }));
+  const talks = byWork(library?.sessions ?? []);
   const row = (about: string, title: string, works?: Work[], href?: string) =>
     !!works?.length && (
       <Ask about={about} title={title} href={href}>
@@ -264,8 +278,8 @@ export function Home() {
   const words = (topics.data?.tags ?? []).slice(0, 10);
   const world = talks.find((s) => s.worlds > 0);
   return (
-    <div className="pb-8 text-white">
-      <header className="flex h-14 items-center justify-between pl-4 pr-2">
+    <div className="relative pb-8 text-white">
+      <header className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between pl-4 pr-2">
         <h1 className="text-[20px] font-extrabold tracking-[.5px]">
           <FeverBrand />
         </h1>
@@ -281,7 +295,6 @@ export function Home() {
         </div>
       </header>
       <Posters slides={slides} />
-      <Updates className="mx-4 mt-4 w-[calc(100%-32px)]" />
       <div className="mt-8 flex flex-col gap-9">
         {talks.length > 0 && (
           <Ask about="이어서 읽기" title="이어 읽기" href="/talks">
@@ -292,7 +305,7 @@ export function Home() {
             </div>
           </Ask>
         )}
-        {others.length > 1 && (
+        {works.length >= many && others.length > 1 && (
           <Ask
             about="다른 이야기"
             title="다음 이야기"
