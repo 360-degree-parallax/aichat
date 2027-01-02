@@ -246,8 +246,8 @@ textarea {
 .mood-log[data-more="true"] {
   mask-image: linear-gradient(
     to bottom,
-    transparent,
-    #000 44px calc(100% - 44px),
+    transparent var(--gone, 0px),
+    #000 var(--full, 44px) calc(100% - 44px),
     transparent
   );
 }
@@ -345,9 +345,41 @@ dialog.sheet-up::backdrop {
     );
   background-blend-mode: soft-light, normal, normal, normal;
 }
+/* One picture on top of its words, and the words keep at least four rows. */
+.mood-stage {
+  height: 58%;
+}
+.mood-stage[data-small="true"] {
+  height: 40%;
+}
+@media (max-height: 720px) {
+  .mood-stage {
+    height: 48%;
+  }
+  .mood-stage[data-small="true"] {
+    height: 28%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mood-stage {
+    transition: height 0.4s ease-out;
+  }
+}
+.mood-cut {
+  mask-image: linear-gradient(to bottom, #000 78%, transparent);
+}
 /* Passing lines dissolve under the top row. */
 .mood-log {
-  mask-image: linear-gradient(to bottom, transparent, #000 44px);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent var(--gone, 0px),
+    #000 var(--full, 44px)
+  );
+}
+/* They are gone before they reach the button on the right. */
+.mood-wide:not(.fight-log) {
+  --gone: 24px;
+  --full: 66px;
 }
 .mood-line {
   transition: opacity 0.45s;

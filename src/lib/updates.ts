@@ -4,6 +4,15 @@ export type Update = { date: string; title: string; lines: string[] };
 export const updates: Update[] = [
   {
     date: "2027-01-02",
+    title: "그림을 보며 읽을 수 있어요",
+    lines: [
+      "오른쪽 위 메뉴 아래의 그림 버튼을 누르면 그림이 위에 머물고 글이 아래로 이어져요.",
+      "책 버튼을 누르면 글을 넓게 보는 화면으로 돌아가요.",
+      "선택지가 글에 섞여 나오던 문제도 고쳤어요.",
+    ],
+  },
+  {
+    date: "2027-01-02",
     title: "이야기가 저절로 이어져요",
     lines: [
       "글이 한 글자씩 나오고, 다 나오면 다음 줄로 넘어가요.",

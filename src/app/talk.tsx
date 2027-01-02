@@ -1226,6 +1226,61 @@ function Plate({
     </div>
   );
 }
+// The scene way of reading: one picture stays on top, with the words under it.
+function Stage({
+  cg,
+  place,
+  leaf,
+  nth,
+  still,
+  small,
+}: {
+  cg: string | null;
+  place?: string | null;
+  leaf: Leaf;
+  nth: number;
+  still: boolean;
+  // It gives way when the choices need the room.
+  small: boolean;
+}) {
+  const id = cg ?? place;
+  const url = useImage(id);
+  // The last picture stays up until the next one is ready.
+  const [kept, keep] = useState<{ id: string; url: string } | null>(null);
+  if (id && url && kept?.url !== url) keep({ id, url });
+  return (
+    <div
+      aria-hidden
+      className="mood-stage relative shrink-0"
+      data-small={small}
+    >
+      {kept && (
+        <div
+          key={kept.id}
+          className="mood-cut absolute inset-0 overflow-hidden"
+        >
+          <div data-picture className="absolute inset-0">
+            {cg ? (
+              <Moving
+                motion={leaf.motion ?? habit(nth)}
+                spot={leaf.spot}
+                first={leaf.first}
+                move={leaf.move}
+                still={still}
+              >
+                <Picture url={kept.url} />
+              </Moving>
+            ) : (
+              <Swaying id={kept.id}>
+                <Picture url={kept.url} />
+              </Swaying>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 // The place they are in, always there and always dim behind the words.
 function Ground({ id }: { id?: string | null }) {
   const url = useImage(id);
@@ -1326,6 +1381,9 @@ export function Book(p: Common) {
   const [own, setOwn] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
   const comes = useMemo(() => arrivals(list), [list]);
+  // As a story with pictures between the lines, or as scenes under one picture.
+  const [reading, setReading] = usePref<"story" | "scene">("view", "story");
+  const scenic = reading === "scene";
   const last = Math.max(0, list.length - 1);
   const now = Math.max(
     0,
@@ -1367,6 +1425,12 @@ export function Book(p: Common) {
     !(since !== undefined && leaf.turn >= since && leaf.named < since)
       ? leaf.back
       : p.art?.place;
+  // A full picture stays on the scene until they go somewhere else.
+  const shown = comes.findLastIndex((id, i) => !!id && i <= now);
+  const cg =
+    leaf && ground === leaf.back && list[shown]?.back === leaf.back
+      ? (comes[shown] ?? null)
+      : null;
   // A foe that was only just met waits until the words have introduced it.
   // Once it stands there it stays, also while the next answer is written.
   const [met, setMet] = useState(false);
@@ -1477,6 +1541,15 @@ export function Book(p: Common) {
     keep.observe(body.current!);
     return () => keep.disconnect();
   }, [now]);
+  // The other way of reading opens at the line the reader was on.
+  useLayoutEffect(() => {
+    const el = log.current;
+    if (!el) return;
+    el.scrollTop = home(now);
+    turnTo(false);
+    note(now);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scenic]);
   const back = () =>
     log.current?.scrollTo({
       top: home(now),
@@ -1492,6 +1565,8 @@ export function Book(p: Common) {
   const panel = (carried ? p.bag : view === "school" ? p.school : p.agenda)
     ? view
     : null;
+  // A panel brings its own picture, so the scene steps aside for it.
+  const scene = scenic && !stage && !panel && !!leaf && !!(cg ?? ground);
   const over = panel === "week" || panel === "notes" || panel === "school";
   const openers = useRef<HTMLElement[]>([]);
   const leaving = useRef(false);
@@ -1600,7 +1675,7 @@ export function Book(p: Common) {
       {stage && !panel ? (
         <Arena fight={stage} play={play} art={p.art} />
       ) : (
-        <Ground id={ground} />
+        !scene && <Ground id={ground} />
       )}
       <Layers />
       <div
@@ -1608,6 +1683,23 @@ export function Book(p: Common) {
         className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-2.5 [&_button]:pointer-events-auto [&_.st-strip]:pointer-events-auto"
       >
         <Top {...p} />
+        {leaf && !stage && !panel && (
+          <div className="mt-2 flex justify-end">
+            <button
+              type="button"
+              aria-label={scenic ? "스토리로 보기" : "씬으로 보기"}
+              title={scenic ? "스토리로 보기" : "씬으로 보기"}
+              onClick={() => {
+                // The lines move to other places, so nothing slides up to them.
+                stood.current = null;
+                setReading(scenic ? "story" : "scene");
+              }}
+              className="mood-glass flex h-11 w-11 items-center justify-center rounded-full"
+            >
+              <Icon name={scenic ? "book" : "image"} size={20} />
+            </button>
+          </div>
+        )}
         <Gauges
           meters={
             p.bars?.length
@@ -1660,10 +1752,21 @@ export function Book(p: Common) {
       >
         <div
           className={
-            "relative flex min-h-0 flex-1 flex-col " + (leaf ? "mt-[58px]" : "")
+            "relative flex min-h-0 flex-1 flex-col " +
+            (leaf && !scene ? "mt-[58px]" : "")
           }
         >
           {stage && !panel && <Foes fight={stage} play={play} />}
+          {scene && (
+            <Stage
+              cg={cg}
+              place={ground}
+              leaf={leaf}
+              nth={comes.slice(0, shown).filter(Boolean).length}
+              still={still}
+              small={asking && p.choices.length > 0}
+            />
+          )}
           {!leaf ? (
             <p className="p-6 pt-20 font-serif">{p.empty}</p>
           ) : (
@@ -1671,6 +1774,7 @@ export function Book(p: Common) {
               ref={log}
               inert={!!panel}
               className={
+                (scene ? "" : "mood-wide ") +
                 "mood-log st-strip min-h-0 overflow-y-auto overscroll-contain transition-opacity " +
                 (stage && !panel
                   ? "fight-log mb-3 mt-auto max-h-[calc(var(--tall)*.21)] text-center "
@@ -1697,7 +1801,9 @@ export function Book(p: Common) {
                 <div
                   role="log"
                   className={
-                    "flex flex-col gap-[14px] px-7 pt-8 leading-[1.8] " +
+                    "flex flex-col gap-[14px] px-7 leading-[1.8] " +
+                    // The lines start below the button over them.
+                    (scene ? "pt-4 " : "pt-14 ") +
                     say +
                     (asking || !end || stage ? "pb-1" : "pb-[72px]")
                   }
@@ -1735,7 +1841,7 @@ export function Book(p: Common) {
                       for (const n of p.notes?.[l.turn] ?? [])
                         words.push(<Note key={i + n} text={n} />);
                     const id = comes[i];
-                    if (!id) return words;
+                    if (!id || scene) return words;
                     let to = i;
                     while (to < now && list[to + 1].cg === id) to++;
                     return [
