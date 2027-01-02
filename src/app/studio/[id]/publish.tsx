@@ -178,6 +178,13 @@ export function Publish() {
               value={d.intro}
               onChange={(v) => change((d) => void (d.intro = v))}
             />
+            <Input
+              label="MD 추천 문구"
+              hint="홈에서 그림 아래에 나와요. 비우면 소개글 첫 문장이 나와요."
+              max={60}
+              value={d.pitch ?? ""}
+              onChange={(v) => change((d) => void (d.pitch = v || undefined))}
+            />
           </div>
         </div>
         <Posters />
@@ -367,7 +374,9 @@ export function Versions() {
         </Head>
         <section className="flex flex-col gap-3 rounded-[14px] border border-[#E4E4E7] p-4">
           <h2 className="text-[16px] font-bold">
-            {blocked ? "발행 전 필수 항목을 입력해 주세요." : "지금 발행할 수 있어요"}
+            {blocked
+              ? "발행 전 필수 항목을 입력해 주세요."
+              : "지금 발행할 수 있어요"}
           </h2>
           {!blocked && (
             <div className="flex items-center gap-3">

@@ -4,7 +4,7 @@ import { updates } from "../../lib/updates";
 import { usePages } from "../flip";
 import { Dialog, Icon } from "../studio/ui";
 
-// One thin line on top of home. It opens what changed, one update at a time.
+// One thin line on top of the alerts. It opens what changed, one update at a time.
 export function Updates({ className = "" }: { className?: string }) {
   const [open, setOpen] = useState(false);
   const pages = usePages(updates, 1);

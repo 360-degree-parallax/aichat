@@ -7,6 +7,7 @@ import { ago } from "../../session";
 import { Icon, Pic, useToast, type Shape } from "../../studio/ui";
 import { State } from "../cards";
 import { useReader, type Notice } from "../frame";
+import { Updates } from "../updates";
 
 // What happened, in one line, with a second line that says more.
 function words(n: Notice): { icon: Shape; text: string; note: string } {
@@ -199,6 +200,7 @@ export default function Notices() {
           </button>
         )}
       </div>
+      <Updates className="my-2 w-full" />
       {!list.length && <State>아직 온 알림이 없어요.</State>}
       <ul>
         {pages.shown.map((n) => (

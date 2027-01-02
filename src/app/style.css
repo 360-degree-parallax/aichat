@@ -1238,3 +1238,11 @@ dialog.sheet-up::backdrop {
     top: 100%;
   }
 }
+/* Where the picture on home ends and the words begin. */
+.home-foot {
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    #0a080e var(--solid, 60%)
+  );
+}

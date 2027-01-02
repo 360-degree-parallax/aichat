@@ -73,7 +73,7 @@ export async function discover(user: string, params: URLSearchParams) {
  where ${sort === "foryou"} and (w.id in (select work_id from marks where reader=${user})
  or w.id::text in (select lower(opening->>'workId') from chats where owner_id=${user} and opening->>'preview'='false'))
  ),cards as (
- select w.id,e.content ? 'plot' as directed,(select nickname from profiles where id=w.owner_id) as nickname,w.owner_id as author,w.owner_id=${user} as mine,e.version,e.summary,e.created_at,e.content->>'title' as title,e.content->>'intro' as intro,(select string_agg(c->>'name',' ') from jsonb_array_elements(e.content->'cast') c) as people,
+ select w.id,e.content ? 'plot' as directed,(select nickname from profiles where id=w.owner_id) as nickname,w.owner_id as author,w.owner_id=${user} as mine,e.version,e.summary,e.created_at,e.content->>'title' as title,e.content->>'intro' as intro,e.content->>'pitch' as pitch,(select string_agg(c->>'name',' ') from jsonb_array_elements(e.content->'cast') c) as people,
  coalesce(e.content->>'cover',e.content->'posters'->>0) as cover,coalesce(e.content->'posters','[]') as posters,e.content->>'logo' as logo,e.content->'lettering' as lettering,coalesce(e.content->'direction'->>'view','vn') as view,e.assets as images,e.places,
  coalesce((e.content->>'exclusive')::boolean,false) as exclusive,
  jsonb_build_object('name',e.content->'cast'->0->>'name','line',coalesce(e.content->'cast'->0->>'line',''),'portrait',e.content->'cast'->0->'visuals'->>'portrait') as lead,
