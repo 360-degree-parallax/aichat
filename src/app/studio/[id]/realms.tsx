@@ -18,7 +18,8 @@ import {
   icons,
   ink,
   maxPages,
-  opensAt,
+  priceOf,
+  steps,
   type Draft,
   type Sheet,
   type Story,
@@ -26,20 +27,31 @@ import {
 import { slots } from "../../../lib/stats";
 import type { Full } from "../../../lib/upgrade";
 import { Realm } from "../../realm";
-import { Button, Chip, Dialog, Head, Icon, Input, useToast } from "../ui";
+import { Button, Chip, Dialog, Head, Icon, Input, Pic, useToast } from "../ui";
 import { useEditor } from "./editor";
 import { Column, Empty, Main } from "./parts";
 import { sample } from "./sample";
 
 type Built = { code: string } | { line: number | null; error: string };
 type Saved = Draft & { built: Built };
-const sheetOf = ({ name, note, color, icon, source }: Sheet): Sheet => ({
+const sheetOf = ({
   name,
   note,
   color,
   icon,
   source,
+  opensAt,
+  picture,
+}: Sheet): Sheet => ({
+  name,
+  note,
+  color,
+  icon,
+  source,
+  opensAt,
+  picture,
 });
+const when = (at: number) => (at ? at + "턴" : "바로");
 const tools: [string, string][] = [
   ["story.player", "주인공 이름"],
   ["story.round / story.turns", "몇 회차인지, 나눈 대화 수"],
@@ -69,7 +81,7 @@ function pretend(d: Full): { story: Story; images: Record<string, string> } {
       title: d.title,
       player: "주인공",
       round: 1,
-      turns: opensAt,
+      turns: 200,
       day: d.plot?.world?.calendar ? 12 : null,
       cast: d.cast.map((c) => ({ name: c.name })),
       stats: slots(d.stats, d.cast)
@@ -233,12 +245,15 @@ function Edit({
       toast(
         e instanceof Failure && e.status === 403
           ? "운영자로 등록된 계정만 열 수 있어요."
-          : explain(e),
+          : e instanceof Failure && e.status === 423
+            ? "플레어로 연 독자가 있어 지울 수 없어요. 대신 내려 주세요."
+            : explain(e),
       );
     } finally {
       setBusy(false);
     }
   };
+  const scenes = d.backgrounds.filter((b) => b.assetId);
   const wrong =
     built && "error" in built
       ? (built.line ? built.line + "번째 줄: " : "") + built.error
@@ -324,6 +339,65 @@ function Edit({
             ))}
           </div>
         </div>
+        <div className="flex flex-wrap gap-8">
+          <div role="group" aria-label="열리는 때">
+            <h2 className="mb-2 text-[14px] font-bold">열리는 때</h2>
+            <div className="flex gap-1.5">
+              {steps.map((at) => (
+                <button
+                  key={at}
+                  type="button"
+                  aria-pressed={s.opensAt === at}
+                  onClick={() => set({ opensAt: at })}
+                  className={
+                    "h-11 rounded-xl border px-4 text-[14px] font-semibold " +
+                    (s.opensAt === at
+                      ? "border-[#C42C6B] bg-[#FCE7F0] text-[#9D1F54]"
+                      : "border-[#E4E4E7]")
+                  }
+                >
+                  {when(at)}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-[13px] text-[#71717A]">
+              {s.opensAt
+                ? "플레어 " +
+                  priceOf(s.opensAt).toLocaleString("ko") +
+                  "개로 먼저 열 수 있어요."
+                : "시작하자마자 들어갈 수 있어요."}
+            </p>
+          </div>
+          {scenes.length > 0 && (
+            <div role="group" aria-label="카드 그림" className="min-w-0">
+              <h2 className="mb-2 text-[14px] font-bold">카드 그림</h2>
+              <div className="flex flex-wrap gap-1.5">
+                {scenes.map((b) => (
+                  <button
+                    key={b.assetId}
+                    type="button"
+                    title={b.name}
+                    aria-label={b.name}
+                    aria-pressed={s.picture === b.assetId}
+                    onClick={() =>
+                      set({
+                        picture: s.picture === b.assetId ? null : b.assetId!,
+                      })
+                    }
+                    className={
+                      "overflow-hidden rounded-xl border-2 " +
+                      (s.picture === b.assetId
+                        ? "border-[#C42C6B]"
+                        : "border-transparent")
+                    }
+                  >
+                    <Pic id={b.assetId} alt="" className="h-14 w-20" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
         <section aria-label="코드" className="flex flex-col gap-2">
           <h2 className="text-[14px] font-bold">JSX 코드</h2>
           {wrong && (
@@ -341,7 +415,7 @@ function Edit({
             코드에서 쓸 수 있는 것
           </summary>
           <p className="text-[14px] text-[#71717A]">
-            react와 fever 두 가지만 불러올 수 있어요. 독자의 계정과 크레딧, 대화
+            react와 fever 두 가지만 불러올 수 있어요. 독자의 계정과 재화, 대화
             내용, 바깥 주소에는 닿지 못해요.
           </p>
           <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 py-4 text-[14px]">
@@ -400,8 +474,9 @@ function Edit({
       {ask === "release" && (
         <Dialog title="독자에게 열까요?" onClose={() => setAsk(null)}>
           <p>
-            대화를 {opensAt}턴 넘긴 독자의 월드에 바로 보여요. 이미 저장된 독자
-            기록은 그대로예요.
+            모든 독자의 월드에 바로 보이고, 들어가는 것은{" "}
+            {s.opensAt ? s.opensAt + "턴부터예요" : "처음부터 할 수 있어요"}.
+            이미 저장된 독자 기록은 그대로예요.
           </p>
           <label className="flex min-h-11 cursor-pointer items-center gap-2.5 font-semibold">
             <input
@@ -499,9 +574,7 @@ export function Realms() {
       <Empty
         title="이 이야기의 월드를 만들어 보세요"
         note={
-          "인물들의 SNS, 게시판, 작은 게임처럼 완전히 다른 화면을 JSX로 직접 만들어요. 대화를 " +
-          opensAt +
-          "턴 넘긴 독자에게 대화마다 따로 열려요."
+          "인물들의 SNS, 게시판, 작은 게임처럼 완전히 다른 화면을 JSX로 직접 만들어요. 첫 페이지는 바로, 다음은 100턴과 200턴에 대화마다 따로 열려요."
         }
         action="새 페이지"
         onAdd={() => void add()}
@@ -521,7 +594,7 @@ export function Realms() {
           key: p.id,
           index,
           title: p.name,
-          note: p.live ? "열려 있음" : "작성 중",
+          note: when(p.opensAt) + (p.live ? " · 열려 있음" : " · 작성 중"),
           pic: (
             <span
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px]"

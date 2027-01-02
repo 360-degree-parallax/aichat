@@ -5,12 +5,16 @@ import { database, owner } from "../../../lib/history";
 import { catalog, writer } from "../../../lib/originals";
 import {
   maxPages,
-  opensAt,
   icons,
+  priceOf,
+  steps,
   type Live,
+  type Place,
   type Story,
   type World,
 } from "../../../lib/realm";
+import { opened, talk } from "../../../lib/realms";
+import { mode } from "../../../lib/payments";
 import { lock } from "../../../lib/rooms";
 import { gatePolicy } from "../../../lib/safety";
 import { protectedRoute } from "../../../lib/security";
@@ -32,12 +36,9 @@ const sheet = z.strictObject({
     .string()
     .max(200_000)
     .refine((s) => !s.includes("\0")),
+  opensAt: z.literal(steps).optional(),
+  picture: z.uuid().nullable().optional(),
 });
-// The talk, if its world is open to this reader.
-const talk = (user: string, chat: string) => sql`from chats c
- join works w on w.id::text=lower(c.opening->>'workId')
- where c.owner_id=${user} and c.id=${chat} and c.opening->>'preview'='false'
- and ${catalog(sql`w.owner_id`)} and not w.suspended`;
 const count = sql`(select count(*)::int from chat_turns x where x.chat_id=c.id and x.status='complete')`;
 
 async function world(user: string, chat: string) {
@@ -77,26 +78,41 @@ async function world(user: string, chat: string) {
         unit: s.unit,
       })),
   };
-  const shut: World = {
-    turns: row.turns,
-    opensAt,
-    workId: row.work_id,
-    pages: [],
-    story,
-    images: {},
-  };
-  // Nothing about a closed world leaves the server, not even its page names.
-  if (row.turns < opensAt) return Response.json(shut);
-  const pages = await db.execute<{ id: string; live: Live; data: unknown }>(
-    sql`select r.id,r.live,s.data from realms r left join realm_saves s on s.realm_id=r.id and s.chat_id=${chat} where r.work_id=${row.work_id} and r.live is not null order by r.created_at,r.id`,
+  const rows = await db.execute<{
+    id: string;
+    live: Live;
+    data: unknown;
+    open: boolean;
+  }>(
+    sql`select r.id,r.live,s.data,${opened(user, chat)} as open from realms r left join realm_saves s on s.realm_id=r.id and s.chat_id=${chat} where r.work_id=${row.work_id} and r.live is not null order by (r.live->>'opensAt')::int,r.created_at,r.id`,
   );
+  const seen = new Set(d ? pictures(d).all : []);
+  const scenes = [
+    ...new Set([...(d?.backgrounds ?? []).map((b) => b.assetId), d?.cover]),
+  ].filter((id) => id && seen.has(id));
+  const places: Place[] = rows.map(({ id, live, open }, i) => ({
+    id,
+    name: live.name,
+    // A closed page gives away its name and its picture, and nothing else.
+    note: open ? live.note : "",
+    picture:
+      (live.picture && seen.has(live.picture)
+        ? live.picture
+        : scenes[i % scenes.length]) ?? null,
+    opensAt: live.opensAt,
+    price: priceOf(live.opensAt),
+    open,
+  }));
+  const [purse] = await db.execute<{ n: number }>(
+    sql`select least(w.balance-w.held,(select coalesce(sum(remaining),0) from payment_orders where owner_id=${user} and state='paid'))::int n from wallets w where owner_id=${user}`,
+  );
+  const pages = rows.filter((r) => r.open);
   const images: Record<string, string> = {};
   if (d) {
     const sources = pages.map((p) => p.live.source).join("\n");
     const put = (name?: string, id?: string, always = false) => {
       if (name && id && (always || sources.includes(name))) images[name] ??= id;
     };
-    const open = new Set(pictures(d).all);
     for (const c of d.cast) {
       put(c.name, c.visuals?.portrait, true);
       for (const e of c.visuals?.expressions ?? [])
@@ -105,10 +121,15 @@ async function world(user: string, chat: string) {
     for (const b of d.backgrounds ?? []) put(b.name, b.assetId);
     for (const m of d.media?.items ?? []) put(m.name, m.assetId);
     for (const [name, id] of Object.entries(images))
-      if (!open.has(id)) delete images[name];
+      if (!seen.has(id)) delete images[name];
   }
   return Response.json({
-    ...shut,
+    turns: row.turns,
+    flare: purse?.n ?? 0,
+    selling: mode() !== null,
+    places,
+    workId: row.work_id,
+    story,
     images,
     pages: pages.map(({ id, live, data }) => ({
       id,
@@ -121,8 +142,8 @@ async function world(user: string, chat: string) {
     })),
   } satisfies World);
 }
-const fields = sql`id,version,name,note,color,icon,source,live is not null as live,
- live is not null and (live->>'source',live->>'name',live->>'note',live->>'color',live->>'icon') is distinct from (source,name,note,color,icon) as changed`;
+const fields = sql`id,version,name,note,color,icon,source,opens_at as "opensAt",picture,live is not null as live,
+ live is not null and (live->>'source',live->>'name',live->>'note',live->>'color',live->>'icon',(live->>'opensAt')::int,live->>'picture') is distinct from (source,name,note,color,icon,opens_at,picture::text) as changed`;
 const mine = (user: string, work: string) =>
   sql`exists(select 1 from works w where w.id=${work} and w.owner_id=${user})`;
 async function handleGET(req: Request) {
@@ -171,7 +192,7 @@ async function modify(req: Request) {
       if (!work) return status(404);
       if (work.n >= maxPages) return status(409);
       const [made] = await tx.execute(
-        sql`insert into realms(work_id,name,note,color,icon,source) values(${workId},${s.name},${s.note},${s.color},${s.icon},${s.source}) returning ${fields}`,
+        sql`insert into realms(work_id,name,note,color,icon,source,opens_at,picture) values(${workId},${s.name},${s.note},${s.color},${s.icon},${s.source},${s.opensAt ?? steps[Math.min(2, work.n)]},${s.picture ?? null}) returning ${fields}`,
       );
       return Response.json(
         { ...made, built: compile(s.source) },
@@ -189,18 +210,23 @@ async function modify(req: Request) {
   return database().transaction(async (tx) => {
     await lock(tx, user);
     const [now] = await tx.execute<{ version: number } & Live>(
-      sql`select r.version,r.name,r.note,r.color,r.icon,r.source from realms r join works w on w.id=r.work_id where r.id=${data.id} and w.owner_id=${user} for update of r`,
+      sql`select r.version,r.name,r.note,r.color,r.icon,r.source,r.opens_at as "opensAt",r.picture from realms r join works w on w.id=r.work_id where r.id=${data.id} and w.owner_id=${user} for update of r`,
     );
     if (!now) return status(404);
     if (now.version !== data.version) return status(409);
     if (data.action === "delete") {
+      // Someone paid to open it. It can be closed, but not thrown away.
+      const [paid] = await tx.execute(
+        sql`select 1 from realm_unlocks where realm_id=${data.id} limit 1`,
+      );
+      if (paid) return status(423);
       await tx.execute(sql`delete from realms where id=${data.id}`);
       return status(204);
     }
     if (data.action === "save") {
       const s = data.sheet;
       const [saved] = await tx.execute(
-        sql`update realms set version=version+1,name=${s.name},note=${s.note},color=${s.color},icon=${s.icon},source=${s.source},updated_at=now() where id=${data.id} returning ${fields}`,
+        sql`update realms set version=version+1,name=${s.name},note=${s.note},color=${s.color},icon=${s.icon},source=${s.source},opens_at=${s.opensAt ?? now.opensAt},picture=${s.picture === undefined ? now.picture : s.picture},updated_at=now() where id=${data.id} returning ${fields}`,
       );
       return Response.json({ ...saved, built: compile(s.source) });
     }
@@ -208,8 +234,17 @@ async function modify(req: Request) {
     if (data.action === "release") {
       const built = compile(now.source);
       if ("error" in built) return Response.json(built, { status: 422 });
-      const { name, note, color, icon, source } = now;
-      live = { name, note, color, icon, source, code: built.code };
+      const { name, note, color, icon, source, opensAt, picture } = now;
+      live = {
+        name,
+        note,
+        color,
+        icon,
+        source,
+        opensAt,
+        picture,
+        code: built.code,
+      };
     }
     const [done] = await tx.execute(
       sql`update realms set version=version+1,live=${live && JSON.stringify(live)}::jsonb,updated_at=now() where id=${data.id} returning ${fields}`,
@@ -240,7 +275,7 @@ async function handlePUT(req: Request) {
   const { chatId, id, data } = input.data;
   const done = await database().execute(
     sql`insert into realm_saves(chat_id,realm_id,data) select ${chatId},r.id,${JSON.stringify(data)}::jsonb from realms r
- where r.id=${id} and r.live is not null and r.work_id=(select w.id ${talk(user, chatId)} and ${count}>=${opensAt})
+ where r.id=${id} and r.live is not null and r.work_id=(select w.id ${talk(user, chatId)}) and ${opened(user, chatId)}
  on conflict(chat_id,realm_id) do update set data=excluded.data,updated_at=now() returning 1`,
   );
   return status(done.length ? 204 : 404);

@@ -83,6 +83,9 @@ select count(*) as broken_memory from memory_segments m
 select count(*) as ledger_chain_mismatch from (
  select balance_after,sum(delta) over(partition by owner_id order by id) expected from ledger
 ) entries where balance_after<>expected;
+select count(*) unpaid_unlocks from realm_unlocks u
+ left join ledger l on l.owner_id=u.owner_id and l.external_key='unlock:'||u.realm_id and l.kind='unlock'
+ where l.delta is distinct from -u.price;
 select count(*) orphan_payment_entries from ledger l where kind in ('topup','refund')
  and not exists(select from payment_orders o where o.owner_id=l.owner_id and l.external_key=l.kind||':'||o.id);
 select count(*) missing_payment_evidence from payment_orders o

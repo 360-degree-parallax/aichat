@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { toneOf } from "../../../lib/tone";
 import { tastes } from "../../../lib/taste";
+import { Coin } from "../../coin";
 import { Art, light } from "../../mood";
 import { useEffect, useState, type ReactNode } from "react";
 import { auth, call, explain, Failure } from "../../../lib/browser";
@@ -21,6 +22,8 @@ import { byWork, useReader, type Account } from "../frame";
 
 type Wallet = {
   available: number;
+  ember: number;
+  flare: number;
   turnPrice: number;
   ledger: {
     request_id: string | null;
@@ -57,7 +60,7 @@ export default function Me() {
     ["만난 사람", String(library?.met ?? 0)],
     w && w.turnPrice > 0
       ? ["남은 대화", Math.floor(w.available / w.turnPrice) + "번"]
-      : ["크레딧", w ? w.available.toLocaleString() : "–"],
+      : ["엠버", w ? w.ember.toLocaleString() : "–"],
   ];
   const last = library?.sessions[0];
   const panel = "rounded-[18px] border border-white/10 bg-white/[.055]";
@@ -122,14 +125,17 @@ export default function Me() {
         ] as Place[])
       : ([
           ["충전과 환불", "bolt", "/credits"],
-          ["크레딧 내역", "text", "credit"],
+          ["엠버와 플레어", "text", "credit"],
         ] as Place[])),
   ];
   const settings: Place[] = [
     ["로그인 계정", "user", "/login"],
     ["이용 안내", "info", "/safety"],
     ...(account.studio
-      ? ([["충전과 환불", "bolt", "/credits"]] as Place[])
+      ? ([
+          ["충전과 환불", "bolt", "/credits"],
+          ["엠버와 플레어", "text", "credit"],
+        ] as Place[])
       : []),
     ["차단한 사람", "lock", "blocks"],
   ];
@@ -269,15 +275,32 @@ export default function Me() {
         />
       )}
       {sheet === "credit" && (
-        <Dialog title="크레딧" onClose={() => setSheet(null)}>
+        <Dialog title="엠버와 플레어" onClose={() => setSheet(null)}>
           {!w ? (
             <State error={wallet.error} retry={wallet.reload} />
           ) : (
             <>
-              <p>
-                지금 쓸 수 있는 크레딧은{" "}
-                <b>{w.available.toLocaleString()}크레딧</b>이에요.
-              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                {(
+                  [
+                    ["ember", "엠버", w.ember, "받은 것 · 대화에 먼저 써요"],
+                    ["flare", "플레어", w.flare, "충전한 것 · 월드를 열어요"],
+                  ] as const
+                ).map(([kind, name, n, note]) => (
+                  <div key={kind} className="rounded-2xl bg-[#F8F8FA] p-4">
+                    <span className="flex items-center gap-1.5 font-semibold">
+                      <Coin kind={kind} size={20} />
+                      {name}
+                    </span>
+                    <b className="mt-1 block text-[22px]">
+                      {n.toLocaleString()}
+                    </b>
+                    <span className="block break-keep text-[13px] text-[#71717A]">
+                      {note}
+                    </span>
+                  </div>
+                ))}
+              </div>
               <ul>
                 {w.ledger.map((l, i) => (
                   <li
@@ -287,8 +310,11 @@ export default function Me() {
                     <span>
                       {{
                         welcome: "가입 선물",
-                        grant: "받은 크레딧",
+                        grant: "받은 엠버",
                         charge: "대화",
+                        topup: "플레어 충전",
+                        refund: "플레어 환불",
+                        unlock: "월드 열기",
                       }[l.kind] ?? "변동"}
                       <span className="block text-[12px] text-[#71717A]">
                         {ago(l.created_at)}
@@ -439,9 +465,7 @@ function Selves({ account, onClose, onSaved }: Part) {
             value={edit.description}
             onChange={(description) => setEdit({ ...edit, description })}
           />
-          <p className="text-[13px] text-[#71717A]">
-            새 회차부터 적용돼요.
-          </p>
+          <p className="text-[13px] text-[#71717A]">새 회차부터 적용돼요.</p>
           <button disabled={busy || !edit.name.trim()} className={main}>
             저장하기
           </button>

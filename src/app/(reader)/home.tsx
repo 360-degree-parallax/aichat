@@ -1,7 +1,6 @@
 "use client";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { opensAt } from "../../lib/realm";
 import { byTaste } from "../../lib/taste";
 import { toneOf } from "../../lib/tone";
 import { FeverBrand, FeverMark } from "../fever";
@@ -324,7 +323,7 @@ export function Home() {
                 <Icon name="planet" size={30} />
               </span>
               <b className="mt-2 break-keep text-[18px] leading-[1.35]">
-                {opensAt}턴을 나누면 그 이야기의 월드가 열려요
+                이야기를 시작하면 첫 월드가 바로 열려요
               </b>
               <span className="mt-1.5 flex items-center gap-1 text-[13px] text-white/75">
                 월드 보러 가기

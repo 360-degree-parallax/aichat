@@ -1,6 +1,8 @@
-// The world behind a story. Each talk has its own, and it opens once the talk
-// has gone on long enough.
-export const opensAt = 100;
+// The world behind a story. Each talk has its own, and its pages open one by
+// one as the talk goes on. Flares open a page before its turn.
+export const steps = [0, 100, 200] as const;
+export type Opens = (typeof steps)[number];
+export const priceOf = (at: number) => (at >= 200 ? 4000 : at ? 2000 : 0);
 export const maxPages = 12;
 export const icons = [
   "chat",
@@ -22,7 +24,12 @@ export type Face = {
   color: string;
   icon: (typeof icons)[number];
 };
-export type Sheet = Face & { source: string };
+export type Sheet = Face & {
+  source: string;
+  opensAt: Opens;
+  // One of the work's own pictures, shown behind the name.
+  picture: string | null;
+};
 export type Live = Sheet & { code: string };
 export type Draft = Sheet & {
   id: string;
@@ -47,9 +54,22 @@ export type Story = {
   }[];
 };
 export type Page = Face & { id: string; code: string; data: unknown };
+// What a reader may see of every page, open or not.
+export type Place = {
+  id: string;
+  name: string;
+  note: string;
+  picture: string | null;
+  opensAt: number;
+  price: number;
+  open: boolean;
+};
 export type World = {
   turns: number;
-  opensAt: number;
+  flare: number;
+  // Whether flares can be bought at the moment.
+  selling: boolean;
+  places: Place[];
   workId: string;
   pages: Page[];
   story: Story;

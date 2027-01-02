@@ -1,11 +1,12 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "../../../../../lib/browser";
 import { ink } from "../../../../../lib/realm";
 import { Realm } from "../../../../realm";
 import { Icon, useToast } from "../../../../studio/ui";
 import { State } from "../../../cards";
+import { see } from "../seen";
 import { useWorld } from "../use";
 
 // One save at a time. While one is on its way only the newest waits.
@@ -41,7 +42,11 @@ export function Inside({ id, page }: { id: string; page: string }) {
   const { world, error, reload } = useWorld(id);
   const keep = useKeep(id, page);
   const [broken, setBroken] = useState(false);
-  const home = "/world/" + id;
+  const home = "/world/" + id + "#" + page;
+  const open = !!world?.pages.some((p) => p.id === page);
+  useEffect(() => {
+    if (open) see(id, page);
+  }, [id, page, open]);
   if (!world) return <State error={error} retry={reload} />;
   const p = world.pages.find((p) => p.id === page);
   if (!p) return <State>지금은 들어갈 수 없는 곳이에요.</State>;

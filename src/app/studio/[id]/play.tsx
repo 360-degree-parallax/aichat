@@ -561,7 +561,7 @@ function Sheet({
       </div>
       <div className="flex h-12 shrink-0 items-center justify-between border-t border-[#E4E4E7] px-3 text-[12px] text-[#71717A]">
         <span>
-          다음 대답 <b className="text-[#18181B]">{price}크레딧</b>
+          다음 대답 <b className="text-[#18181B]">엠버 {price}</b>
         </span>
         <div className="flex gap-1.5">
           {small("left", "뒤로", onBack)}

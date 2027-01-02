@@ -1,6 +1,5 @@
 "use client";
 import Link from "next/link";
-import { opensAt } from "../../../lib/realm";
 import { Icon } from "../../studio/ui";
 import { usePages } from "../../flip";
 import { State } from "../cards";
@@ -10,13 +9,9 @@ import { Scene } from "../scene";
 // The way in. Every talk has a world of its own, so a reader picks the talk.
 export default function Worlds() {
   const { library, libraryError, reloadLibrary } = useReader();
-  const rank = (s: { worlds: number; turns: number }) =>
-    s.worlds ? (s.turns >= opensAt ? 2 : 1) : 0;
+  // The latest comes first. A work without a world waits at the end.
   const talks = [...(library?.sessions ?? [])].sort(
-    (a, b) =>
-      rank(b) - rank(a) ||
-      // The closest to opening comes first, then the latest.
-      (rank(a) === 1 ? b.turns - a.turns : 0),
+    (a, b) => Number(b.worlds > 0) - Number(a.worlds > 0),
   );
   const pages = usePages(talks, 4);
   if (!library) return <State error={libraryError} retry={reloadLibrary} />;
@@ -30,7 +25,7 @@ export default function Worlds() {
           이야기마다 월드가 하나씩 생겨요
         </h1>
         <span className="text-balance">
-          대화를 {opensAt}턴 나누면 그 이야기의 월드가 열려요.
+          이야기를 시작하면 첫 월드가 바로 열리고, 나눌수록 더 열려요.
         </span>
         <Link
           href="/"
@@ -52,8 +47,7 @@ export default function Worlds() {
         </p>
         <ul className="flex flex-col gap-3">
           {pages.shown.map((s) => {
-            const open = s.turns >= opensAt;
-            const ready = open && s.worlds > 0;
+            const ready = s.opened > 0;
             return (
               <li key={s.id}>
                 <Link
@@ -79,36 +73,22 @@ export default function Worlds() {
                       {s.round}회차
                       {s.last?.speaker && " · " + s.last.speaker}
                     </span>
-                    {ready ? (
-                      <span className="mt-2.5 flex items-center gap-1.5 text-[14px] font-bold text-[#FFB3D1]">
-                        <Icon name="planet" size={18} />갈 수 있는 곳 {s.worlds}
-                        <Icon name="right" size={14} />
-                      </span>
-                    ) : !s.worlds ? (
+                    {!s.worlds ? (
                       <span className="mt-2.5 text-[13px] text-white/75">
                         월드를 준비하고 있어요
                       </span>
                     ) : (
                       <>
-                        <span
-                          role="progressbar"
-                          aria-label="월드가 열릴 때까지"
-                          aria-valuenow={s.turns}
-                          aria-valuemax={opensAt}
-                          className="mt-3 block h-1.5 overflow-hidden rounded-full bg-white/20"
-                        >
-                          <span
-                            className="block h-full rounded-full bg-(image:--fever)"
-                            style={{ width: (s.turns / opensAt) * 100 + "%" }}
-                          />
+                        <span className="mt-2.5 flex items-center gap-1.5 text-[14px] font-bold text-[#FFB3D1]">
+                          <Icon name="planet" size={18} />
+                          월드 {s.opened} / {s.worlds} 열림
+                          <Icon name="right" size={14} />
                         </span>
-                        <span className="mt-1.5 flex items-center gap-1 text-[13px] text-white/85">
-                          <Icon name="lock" size={14} />
-                          {s.turns} / {opensAt}턴
-                          <span className="text-white/60">
-                            · {opensAt - s.turns}턴 뒤에 열려요
+                        {s.next !== null && (
+                          <span className="mt-1 text-[13px] text-white/75">
+                            {s.next - s.turns}턴 뒤에 하나 더 열려요
                           </span>
-                        </span>
+                        )}
                       </>
                     )}
                   </span>

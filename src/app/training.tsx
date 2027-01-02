@@ -1,4 +1,5 @@
 "use client";
+import { Price } from "./coin";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Scenery } from "../lib/scenery";
 import { Face } from "./backdrop";
@@ -432,7 +433,7 @@ export function Training({
       </header>
       {!done && !working && any && price > 0 && (
         <p className="absolute right-4 top-[62px] text-[12px] text-white/85 [text-shadow:0_1px_6px_#000]">
-          AI 응답 {price}크레딧
+          AI 응답 <Price n={price} />
         </p>
       )}
     </section>

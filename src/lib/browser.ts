@@ -127,7 +127,7 @@ export async function uploadImage(file: File, kind: Kind, name: string) {
 }
 const reasons: Record<string, string> = {
   busy: "앞선 대답이 아직 끝나지 않았어요.",
-  blocked: "지금은 할 수 없는 행동이에요. 크레딧은 쓰지 않았어요.",
+  blocked: "지금은 할 수 없는 행동이에요. 엠버는 쓰지 않았어요.",
   cooldown: "잠시 뒤에 다시 시도해 주세요.",
   trial_limit: "오늘 이 인터넷에서 쓸 수 있는 무료 대화를 모두 썼어요.",
   daily_rate: "오늘 쓸 수 있는 횟수를 모두 썼어요.",
@@ -142,7 +142,7 @@ export function explain(e: unknown) {
     {
       0: "인터넷 연결을 확인해 주세요.",
       401: "로그인이 풀렸어요. 다시 로그인해 주세요.",
-      402: "크레딧이 부족해요.",
+      402: "엠버와 플레어가 부족해요.",
       403: "이 계정으로는 열 수 없어요. 계정을 확인해 주세요.",
       409: "다른 곳에서 먼저 바뀌었어요. 새로고침해 주세요.",
       413: "내용이 너무 커요. 15MB 이하 이미지나 짧은 글로 줄여 주세요.",

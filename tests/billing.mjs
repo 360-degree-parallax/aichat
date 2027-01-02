@@ -81,7 +81,7 @@ test("credit settlement charges completed turns once and releases failed and abo
         );
         if (state === "complete") {
           await tx.execute(
-            sql`insert into payment_orders(owner_id,request_id,mode,state,amount,remaining,approved_at) values(${user},${crypto.randomUUID()},'live','paid',5000,40,now())`,
+            sql`insert into payment_orders(owner_id,request_id,mode,state,amount,remaining,approved_at) values(${user},${crypto.randomUUID()},'live','paid',5000,950,now())`,
           );
           await tx.execute(
             sql`insert into ai_spend(owner_id,request_id,model,stage,reserved,fx) values(${user},${id},'fixture','chat',1,1400)`,
