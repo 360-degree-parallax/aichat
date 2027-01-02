@@ -16,7 +16,7 @@ const byNews = (sns: Sns) =>
 // The last thing said in a talk, by whoever said it.
 const last = (t: Talk) => {
   const n = t.notes.at(-1)!;
-  return n.seen ? (n.then.at(-1) ?? n.lines.at(-1)!) : n.lines[0];
+  return n.seen ? (n.talk.at(-1)?.lines.at(-1) ?? n.lines.at(-1)!) : n.lines[0];
 };
 const shape = {
   // Alone on the page, or one of two parted by a slanted line.
@@ -43,8 +43,8 @@ function One({ id, t, at }: { id: string; t: Talk; at: keyof typeof shape }) {
         className={
           "absolute inset-0 " +
           (at === "high"
-            ? "bg-[linear-gradient(to_bottom,transparent_38%,rgb(18_12_28/.88)_84%)]"
-            : "bg-[linear-gradient(to_bottom,transparent_22%,rgb(18_12_28/.84)_56%,#120C1C_80%)]")
+            ? "bg-[linear-gradient(to_bottom,transparent_14%,rgb(18_12_28/.86)_66%,#120C1C_88%)]"
+            : "bg-[linear-gradient(to_bottom,transparent_8%,rgb(18_12_28/.84)_46%,#120C1C_72%)]")
         }
       />
       <span

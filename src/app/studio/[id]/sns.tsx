@@ -14,7 +14,6 @@ import {
   NumberInput,
   Pic,
   Select,
-  Switch,
   useToast,
 } from "../ui";
 import { useEditor } from "./editor";
@@ -57,10 +56,6 @@ const tidy = (s: Sheet): Sheet => ({
   link: s.link.map((n) => ({
     ...n,
     lines: n.lines.map((l) => l.trim()).filter(Boolean),
-    replies: n.replies.map((r) => ({
-      ...r,
-      then: r.then.map((l) => l.trim()).filter(Boolean),
-    })),
   })),
 });
 function Gate({
@@ -249,8 +244,7 @@ function Editing({ first }: { first: Saved & { draft: Sheet } }) {
       };
       if (tab === "people")
         s.people.push(account(d, missing[0].name, s.people.length));
-      if (tab === "link")
-        s.link.push({ ...base, lines: ["새 연락"], replies: [] });
+      if (tab === "link") s.link.push({ ...base, lines: ["새 연락"] });
     });
     select(list.length);
   };
@@ -395,7 +389,7 @@ function Editing({ first }: { first: Saved & { draft: Sheet } }) {
           <>
             <Group
               title="언제 오나요"
-              note="이야기에서 만난 사람만 연락해요. 답장이 있는 연락은 독자가 답한 뒤에 다음 연락이 와요."
+              note="이야기에서 만난 사람만 연락해요. 답장은 독자가 직접 쓰고 인물이 그때그때 대답해요."
             >
               <div className="grid grid-cols-3 gap-3">
                 <Select
@@ -424,47 +418,6 @@ function Editing({ first }: { first: Saved & { draft: Sheet } }) {
                   edit((s) => void (s.link[i].lines = split(v, 8)))
                 }
               />
-              <Switch
-                label="답장 두 개 중에 고르기"
-                on={note.replies.length > 0}
-                onChange={(on) =>
-                  edit(
-                    (s) =>
-                      void (s.link[i].replies = on
-                        ? [
-                            { text: "첫 번째 답장", then: [] },
-                            { text: "두 번째 답장", then: [] },
-                          ]
-                        : []),
-                  )
-                }
-              />
-              {note.replies.map((r, n) => (
-                <div
-                  key={n}
-                  className="flex flex-col gap-3 rounded-xl border border-[#E4E4E7] p-3.5"
-                >
-                  <Input
-                    label={n + 1 + "번 답장"}
-                    required
-                    max={40}
-                    value={r.text}
-                    onChange={(v) =>
-                      edit((s) => void (s.link[i].replies[n].text = v))
-                    }
-                  />
-                  <Area
-                    label="그다음에 오는 말"
-                    rows={2}
-                    value={r.then.join("\n")}
-                    onChange={(v) =>
-                      edit(
-                        (s) => void (s.link[i].replies[n].then = split(v, 6)),
-                      )
-                    }
-                  />
-                </div>
-              ))}
             </Group>
           </>
         )}
