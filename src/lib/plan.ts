@@ -1,3 +1,4 @@
+import { keepErrands } from "./gameEdit";
 import { kindOf } from "./bonds";
 import { plot as schema, type Plot } from "./plot";
 import type { Condition, Stat } from "./stats";
@@ -473,6 +474,7 @@ export function follow(base: Base, d: Full): Plot | undefined {
     return base.plot!.starts[i] ?? base.plot!.starts[0];
   });
   const linked = structuredClone(p as Plot);
+  if (linked.world) keepErrands(null, linked.world);
   for (const r of linked.world?.rules ?? [])
     if (r.openingChoice !== undefined) {
       const text = d.starts[0]?.choices?.[r.openingChoice]?.trim();

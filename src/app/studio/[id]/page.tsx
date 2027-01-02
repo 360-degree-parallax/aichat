@@ -36,6 +36,7 @@ import { Realms } from "./realms";
 import { StatsScreen } from "./stats";
 import { Battle } from "./battle";
 import { Items } from "./items";
+import { Errands, Ties } from "./errands";
 import {
   Actions,
   Contacts,
@@ -69,6 +70,8 @@ const screens: Record<Screen, React.ComponentType> = {
   happenings: Happenings,
   battle: Battle,
   items: Items,
+  errands: Errands,
+  ties: Ties,
   growth: Growth,
   contacts: Contacts,
   places: Places,
@@ -115,6 +118,8 @@ const groups: [string, [Screen, string, Shape, ((d: Full) => number)?][]][] = [
         "box",
         (d) => d.plot?.world?.inventory?.items.length ?? 0,
       ],
+      ["errands", "의뢰", "text", (d) => d.plot?.world?.errands?.length ?? 0],
+      ["ties", "관계", "heart"],
       ["growth", "성장", "up"],
       ["contacts", "연락", "chat"],
     ],

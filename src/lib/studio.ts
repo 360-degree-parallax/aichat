@@ -201,6 +201,11 @@ export function problems(d: Draft) {
         ...d.plot.scenes.flatMap((s) => s.next),
         ...(d.plot.world?.rules ?? []),
         ...(d.plot.world?.beats ?? []).flatMap((b) => [b, { stats: b.gains }]),
+        ...(d.plot.world?.errands ?? []).flatMap((e) => [
+          e,
+          { stats: e.gains },
+          { stats: e.penalty },
+        ]),
       ].some((x) => x.stats?.some((c) => !numbers.has(c.stat))) ||
       (d.plot.minds &&
         !validMinds(
@@ -340,6 +345,8 @@ export function pictures(d: Draft) {
     ...(d.backgrounds ?? []).map((b) => b.assetId),
     ...(d.media?.items ?? []).map((m) => m.assetId),
     ...(d.plot?.world?.combat?.foes ?? []).map((f) => f.assetId),
+    ...(d.plot?.world?.ties ?? []).map((t) => t.assetId),
+    ...(d.plot?.world?.errands ?? []).map((e) => e.assetId),
     ...(d.sounds?.items ?? []).map((s) => s.assetId),
   ];
   const clean = (ids: (string | null | undefined)[]) => [

@@ -10,7 +10,7 @@ import { paceRelation } from "../../../lib/quality";
 import { dialogue, permittedSpeech } from "../../../lib/minds";
 import { copies, selectSamples } from "../../../lib/references";
 import { direct, acceptable, type Plot } from "../../../lib/plot";
-import { scenery } from "../../../lib/scenery";
+import { pictured, scenery } from "../../../lib/scenery";
 import { acquire, complete, Overload } from "../../../lib/traffic";
 import { vertexModel } from "../../../lib/vertex";
 import { protectedRoute } from "../../../lib/security";
@@ -138,6 +138,17 @@ async function handleGET(req: Request) {
         ended: scene.ended,
         world: scene.world,
         endings: scene.endings,
+        papers: scene.papers,
+        ties: scene.ties,
+        // Where each job takes the reader.
+        grounds: Object.fromEntries(
+          [...new Set(scene.world?.errands?.map((e) => e.place))].flatMap(
+            (place) => {
+              const id = pictured(r.visuals, place);
+              return place && id ? [[place, id]] : [];
+            },
+          ),
+        ),
         story: scene.story,
         art: scenery(
           r.visuals,

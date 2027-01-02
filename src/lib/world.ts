@@ -27,6 +27,7 @@ import { autonomy, features } from "./autonomy";
 import { kit } from "./kit";
 import { gist } from "./tactics";
 import { roll } from "./narrative";
+import { board, errands, ties, validErrands } from "./errands";
 import { z } from "zod";
 
 const name = z
@@ -168,6 +169,8 @@ export const world = z.strictObject({
   minute: z.int().min(0).max(1439).default(480),
   free: z.boolean().optional(),
   beats: z.array(beat).max(120).optional(),
+  errands: errands.optional(),
+  ties: ties.optional(),
   places: z.array(name).min(1).max(100),
   start: name,
   actors: z
@@ -394,6 +397,16 @@ export function validWorld(w: World, scenes: Set<string>) {
       ))
   )
     return false;
+  if (
+    !validErrands(w.errands ?? [], w.ties ?? [], {
+      places: w.places,
+      actors: w.actors.filter((a) => !a.hidden).map((a) => a.id),
+      commands: new Set(w.rules.flatMap((r) => (r.command ? [r.command] : []))),
+      foes: w.combat?.foes?.map((f) => f.id) ?? [],
+      items: new Map(w.inventory?.items.map((i) => [i.id, i])),
+    })
+  )
+    return false;
   const beats = w.beats ?? [];
   if (
     (w.growth && !w.calendar) ||
@@ -592,6 +605,7 @@ export function createWorld(
     };
   let free = w.free ?? false;
   let scores: Values = {};
+  let label: (stat: string) => string | undefined = () => undefined;
   let clock = (w.day - 1) * 1440 + (w.dispatch?.startMinute ?? w.minute);
   const locations = new Map(w.actors.map((a) => [a.id, a.place]));
   locations.set("player", w.start);
@@ -601,6 +615,7 @@ export function createWorld(
   const stock =
     w.inventory ??
     (w.combat?.foes?.some((f) => f.gold) ||
+    w.errands?.some((e) => e.gold) ||
     w.autonomy?.some(
       (p) => p.mode !== "작가 지정" && (p.cash || p.affinityDelta),
     )
@@ -618,6 +633,29 @@ export function createWorld(
     w.combat || w.rules.some((r) => r.challenge)
       ? referee(w.combat, seed, locations, bag, training)
       : undefined;
+  const jobs = w.errands?.length
+    ? board(w.errands, stock?.currency ?? "골드")
+    : undefined;
+  const today = () => Math.floor(clock / 1440) + 1;
+  const meets = (c?: Parameters<typeof allowed>[0]) => allowed(c, scores);
+  // What a turn did for the jobs in hand.
+  function work(action?: string) {
+    if (!jobs || free) return;
+    const here = locations.get("player")!;
+    jobs.tick({
+      day: today(),
+      at: here,
+      here: (who) => locations.get(who) === here,
+      has: (item, count) => (bag?.amount("player", item) ?? 0) >= count,
+      take: (item, count) => {
+        for (let i = 0; i < count; i++) bag!.spend(item);
+      },
+      pay: (gold, item, count) =>
+        bag?.settle(gold, item, count, undefined, 0) ?? { paid: 0, gained: 0 },
+      action,
+      beat: judge?.beat(),
+    });
+  }
   const defs = new Map(w.variables.map((v) => [v.id, v]));
   const values = new Map(w.variables.map((v) => [v.id, v.initial]));
   const auto = automate(w.modules ?? [], values, update);
@@ -997,6 +1035,17 @@ export function createWorld(
     training?.begin();
     const command = aliases.get(text.trim()) ?? bare(text);
     if (groups.has(command)) return apply(scene, command, undefined, text);
+    if (jobs && !judge?.active() && jobs.act(command, today(), meets))
+      return {
+        status: "applied" as const,
+        command,
+        intent: command,
+        minutes: 0,
+        failed: false,
+        plan: undefined,
+        gain: undefined,
+        present: undefined,
+      };
     if (
       mail &&
       /^(수락|거절|나중에|약속 취소|다음 날로 변경|연락 허용|사적 연락 중지) · /.test(
@@ -1024,10 +1073,12 @@ export function createWorld(
       !judge?.active()
     )
       advance(w.calendar?.turnMinutes ?? w.npcTurnMinutes ?? 10);
-    if (!Number.isInteger(id) || !id || id < 1 || id > w.rules.length) return;
-    const selected = w.rules[id - 1];
-    if (!selected.intent || (selected.scene && selected.scene !== scene))
-      return;
+    const selected =
+      Number.isInteger(id) && id && id >= 1 && id <= w.rules.length
+        ? w.rules[id - 1]
+        : undefined;
+    if (!selected?.intent || (selected.scene && selected.scene !== scene))
+      return void work();
     return apply(scene, selected.command, selected, text);
   }
   function apply(
@@ -1095,7 +1146,9 @@ export function createWorld(
       !extras.has(r.command) &&
       !mail?.stop()
     )
-      judge?.ambush(r.command, Math.floor(clock / 1440) + 1);
+      judge?.ambush(r.command, today(), jobs?.sought());
+    // The notebook and the bag take no turn of their own.
+    if (r.command && !r.freeAction) work(failed ? undefined : r.command);
     if (r.command && !judge?.active() && mail) {
       mail.tick(clock, failed ? undefined : r.command);
       mail.append(earlier);
@@ -1233,7 +1286,8 @@ export function createWorld(
             })),
           }
         : {}),
-      ...(w.rules.some((r) => r.freeAction) || w.dispatch?.freeReplies
+      ...(jobs ? { errands: jobs.view(today(), meets, label) } : {}),
+      ...(w.rules.some((r) => r.freeAction) || w.dispatch?.freeReplies || jobs
         ? {
             freeCommands: [
               ...new Set([
@@ -1244,6 +1298,9 @@ export function createWorld(
                 ),
                 ...(mail && w.dispatch?.freeReplies && !judge?.active()
                   ? mail.view(clock).commands
+                  : []),
+                ...(jobs && !judge?.active()
+                  ? jobs.commands(today(), meets)
                   : []),
               ]),
             ],
@@ -1353,6 +1410,7 @@ export function createWorld(
       const duration = scheduleDay?.prepare(command, clock, 0)?.minutes ?? 0;
       return mail.stop() || mail.approaching(clock, clock + duration);
     },
+    errands: jobs && { told: jobs.told, drain: jobs.drain },
     fighting: () => !!judge?.active(),
     ending: () => judge?.ending(),
     foe: () => judge?.about(),
@@ -1361,6 +1419,7 @@ export function createWorld(
     purse: bag && { balance: bag.balance, fund: bag.fund },
     init: () => advance(0),
     score: (values: Values) => void (scores = values),
+    name: (of: typeof label) => void (label = of),
     apply,
     act,
     candidates,

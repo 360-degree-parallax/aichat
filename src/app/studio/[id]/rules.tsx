@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
-import { blankPlot, type World } from "../../../lib/gameEdit";
+import { blankPlot, keepErrands, type World } from "../../../lib/gameEdit";
 import { plot } from "../../../lib/plot";
 import { Button, Label, NumberInput } from "../ui";
 import { useEditor } from "./editor";
@@ -29,6 +29,7 @@ export function useWorld() {
         } as never),
     ) as World;
     const w = (fn(copy) as World | undefined) ?? copy;
+    keepErrands(own.w, w);
     const next = plot.safeParse({ ...d.plot, world: w });
     if (!next.success) return set({ source, w, wrong: true });
     set({
