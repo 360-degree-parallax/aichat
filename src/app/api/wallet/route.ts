@@ -36,7 +36,7 @@ async function handleGET(req: Request) {
     );
     const costs =
       await tx.execute(sql`select stage,count(*)::int as calls,count(*) filter(where cost_nusd is null)::int as unknown,
- sum(cost_nusd)::text as known_nusd from model_attempts where owner_id=${user} and created_at>=now()-interval '24 hours' group by stage order by stage,model`);
+ sum(cost_nusd)::text as known_nusd from model_attempts where owner_id=${user} and created_at>=now()-interval '24 hours' group by stage order by stage`);
     return Response.json(
       { ...balance, ...pricing, ledger, costs24h: costs },
       { headers: { "Cache-Control": "no-store" } },
