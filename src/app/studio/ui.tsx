@@ -180,6 +180,7 @@ export function Files({
   className = "",
   disabled,
   audio,
+  gif,
 }: {
   onFiles: (files: File[]) => void;
   children: ReactNode;
@@ -188,6 +189,7 @@ export function Files({
   className?: string;
   disabled?: boolean;
   audio?: boolean;
+  gif?: boolean;
 }) {
   return (
     <label
@@ -202,7 +204,7 @@ export function Files({
         accept={
           audio
             ? ".mp3,.m4a,.ogg,.wav,audio/mpeg,audio/mp4,audio/ogg,audio/wav"
-            : "image/png,image/jpeg,image/webp"
+            : "image/png,image/jpeg,image/webp" + (gif ? ",image/gif" : "")
         }
         aria-label={label}
         multiple={multiple}
