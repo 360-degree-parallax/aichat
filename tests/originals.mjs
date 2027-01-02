@@ -2247,3 +2247,12 @@ test("quality 50 pace follows speaker and selected branch, keeps explicit romanc
   );
   assert.equal(run44([], "안녕").scriptedLove, true);
 });
+test("world cast without private minds permits a single present speaker", () => {
+  const game = plot.parse({ ...work43, minds: undefined });
+  const a = direct(game,0,[],"이름이 뭐야?");
+  assert.ok(permittedSpeech("[대사|윤] 윤이야.",a.scope));
+  assert.ok(permittedSpeech("[대사|진] 진이야.",a.scope));
+  assert.ok(!permittedSpeech("[대사|현] 들어왔어.",a.scope));
+  assert.ok(!permittedSpeech("[독백|진] 생각",a.scope));
+  assert.doesNotMatch(a.prompt,/두 명 이상 각 줄/);
+});

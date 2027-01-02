@@ -217,6 +217,7 @@ export function direct(
   const contacts = new Map<string, number>();
   const threads = p.quality ? threadLog(p.quality) : undefined;
   const audiences: string[][] = [];
+  const flexible = !!p.world && !p.minds;
   let rotation = 0;
   function focus(text: string) {
     const base = scenes.get(current.id)!;
@@ -621,7 +622,7 @@ export function direct(
     {
       무료행동: rows.at(-1)?.free_actions?.slice(-12),
       게임기록: visible?.events?.slice(-3),
-      화자: current.speaker,
+      화자: flexible && group ? undefined : current.speaker,
       자율상황: incident
         ? {
             지침: incident.cue,
@@ -662,7 +663,9 @@ export function direct(
             ]
           : undefined,
       시점: group
-        ? "배역 중 화자가 먼저 답하고 다른 인물도 반응. 두 명 이상 각 줄 [대사|이름] 형식 말. 유저 행동 대행·독백·비밀 추측 금지."
+        ? flexible
+          ? "배역은 발화 가능 후보이며 현장 인원은 직전 장면 기준. 직접 지목받은 현장 인물 한 명만 답해도 된다. 자리에 없는 인물은 말하지 않는다. [대사|이름] 형식. 유저 행동 대행·독백·비밀 추측 금지."
+          : "배역 중 화자가 먼저 답하고 다른 인물도 반응. 두 명 이상 각 줄 [대사|이름] 형식 말. 유저 행동 대행·독백·비밀 추측 금지."
         : mind
           ? "현 화자만 대사·독백. 개인기억만 사용. 믿음·전언·유저주장≠사실."
           : undefined,
@@ -896,6 +899,7 @@ export function direct(
     loveAudit: p.romance ? love.audit() : undefined,
     scope: mind
       ? {
+          flexible: flexible && !!group,
           speakers,
           speaker: current.speaker,
           denied,
