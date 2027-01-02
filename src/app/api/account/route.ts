@@ -29,6 +29,7 @@ const action = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("block"), id }),
   z.strictObject({ kind: z.literal("unblock"), id }),
   z.strictObject({ kind: z.literal("read"), id }),
+  z.strictObject({ kind: z.literal("readAll") }),
 ]);
 async function handleGET(req: Request) {
   const target = new URL(req.url).searchParams.get("id");
@@ -53,7 +54,11 @@ async function handleGET(req: Request) {
     sql`select target,(select nickname from profiles where id=target) as nickname from blocks where owner_id=${user}`,
   );
   const notifications = await db.execute(
-    sql`select id,actor,(select nickname from profiles where id=actor) as nickname,kind,work_id,(select draft->>'title' from works where id=work_id and owner_id=${user}) as title,created_at,read_at from notifications where recipient=${user} and (actor is null or not blocked(actor,${user})) order by created_at desc limit 100`,
+    // A notice and the post it is about are written in one go, at one time.
+    sql`select n.id,n.actor,(select nickname from profiles where id=n.actor) as nickname,n.kind,n.work_id,w.draft->>'title' as title,coalesce(w.draft->>'cover',w.draft->'posters'->>0) as cover,f.body,f.rating,n.created_at,n.read_at
+ from notifications n left join works w on w.id=n.work_id and w.owner_id=${user}
+ left join lateral (select body,rating from feedback where n.kind in ('comment','review') and work_id=w.id and reader=n.actor and created_at=n.created_at and (rating is null)=(n.kind='comment') limit 1) f on true
+ where n.recipient=${user} and (n.actor is null or not blocked(n.actor,${user})) order by n.created_at desc limit 100`,
   );
   return Response.json({
     id: user,
@@ -137,6 +142,11 @@ async function handlePATCH(req: Request) {
       );
       return status(n ? 204 : 404);
     }
+    case "readAll":
+      await db.execute(
+        sql`update notifications set read_at=now() where recipient=${user} and read_at is null`,
+      );
+      return status(204);
     case "unblock":
       await db.execute(
         sql`delete from blocks where owner_id=${user} and target=${d.id}`,

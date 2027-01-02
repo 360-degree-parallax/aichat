@@ -40,13 +40,17 @@ export type Library = {
   met: number;
   following: string[];
 };
-type Notice = {
+export type Notice = {
   id: string;
   kind: string;
   nickname: string | null;
   actor: string | null;
   work_id: string | null;
   title: string | null;
+  cover: string | null;
+  // The words and the stars, while the reader keeps them up.
+  body: string | null;
+  rating: number | null;
   created_at: string;
   read_at: string | null;
 };

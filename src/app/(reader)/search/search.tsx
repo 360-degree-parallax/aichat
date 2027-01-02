@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { call } from "../../../lib/browser";
-import { short, useLoad, usePref } from "../../session";
-import { Icon, Pic, useToast } from "../../studio/ui";
+import { useLoad, usePref } from "../../session";
+import { Icon, useToast } from "../../studio/ui";
 import { Card, narrow, Shelf, State, type Work } from "../cards";
 import type { Topics } from "../home";
+import { chip as tagChip, Everything, heading } from "./found";
 
 const sorts: [string, string][] = [
   ["played", "많이 읽는 순"],
@@ -41,7 +42,7 @@ function Ways({ query, genres }: { query: Query; genres: string[] }) {
   return (
     <nav
       aria-label="작품 모아 보기"
-      className="st-strip -mx-4 flex gap-[18px] overflow-x-auto whitespace-nowrap px-4 text-[16px]"
+      className="st-strip -mx-5 flex gap-[18px] overflow-x-auto whitespace-nowrap px-5 text-[16px]"
     >
       <Link href="/" className={tab(false)}>
         추천
@@ -79,7 +80,7 @@ function GenreShelves({ genre }: { genre: string }) {
   // With only a few works the full list below already says it all.
   if ((hot.data?.works.length ?? 0) < 6) return null;
   return (
-    <div className="-mx-4 flex flex-col gap-8 pb-4">
+    <div className="-mx-5 flex flex-col gap-8 pb-4">
       {(
         [
           ["이번 주 인기 " + genre, hot.data?.works],
@@ -94,102 +95,6 @@ function GenreShelves({ genre }: { genre: string }) {
               ))}
             </Shelf>
           ),
-      )}
-    </div>
-  );
-}
-type Writer = {
-  id: string;
-  nickname: string;
-  bio: string;
-  works: number;
-  followers: number;
-  cover: string | null;
-};
-function Writers({ q }: { q: string }) {
-  const list = useLoad<{ writers: Writer[] }>(
-    "writers?q=" + encodeURIComponent(q),
-  );
-  if (!list.data) return <State error={list.error} retry={list.reload} />;
-  if (!list.data.writers.length) return <State>맞는 작가가 없어요.</State>;
-  return (
-    <ul className="grid gap-x-8">
-      {list.data.writers.map((w) => (
-        <li key={w.id} className="border-b border-[#F4F4F5]">
-          <Link
-            href={"/authors/" + w.id}
-            className="flex items-center gap-3 py-3 hover:bg-[#F8F8FA]"
-          >
-            <Pic
-              id={w.cover}
-              alt=""
-              className="h-14 w-14 shrink-0 rounded-full"
-            />
-            <span className="min-w-0">
-              <b className="block truncate">@{w.nickname}</b>
-              <span className="block text-[13px] text-[#71717A]">
-                작품 {w.works} · 팔로워 {short(w.followers)}
-              </span>
-              {w.bio && (
-                <span className="block truncate text-[13px]">{w.bio}</span>
-              )}
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-function Tags({ q }: { q: string }) {
-  const list = useLoad<Topics>("works/topics?q=" + encodeURIComponent(q));
-  if (!list.data) return <State error={list.error} retry={list.reload} />;
-  if (!list.data.tags.length) return <State>맞는 태그가 없어요.</State>;
-  return (
-    <ul className="grid gap-x-8">
-      {list.data.tags.map((t) => (
-        <li key={t.name} className="border-b border-[#F4F4F5]">
-          <Link
-            href={url({ tag: t.name })}
-            className="flex h-12 items-center justify-between hover:text-[#C42C6B]"
-          >
-            <b>#{t.name}</b>
-            <span className="text-[13px] text-[#71717A]">{t.n}편</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-function Found({ query }: { query: Query }) {
-  const { tab: kind = "works", ...rest } = query;
-  return (
-    <div className="flex flex-col gap-5">
-      <nav
-        aria-label="검색 종류"
-        className="flex gap-6 border-b border-[#E4E4E7]"
-      >
-        {[
-          ["works", "작품"],
-          ["writers", "작가"],
-          ["tags", "태그"],
-        ].map(([v, name]) => (
-          <Link
-            key={v}
-            replace
-            href={url(v === "works" ? { q: rest.q } : { q: rest.q, tab: v })}
-            aria-current={kind === v ? "page" : undefined}
-            className={tab(kind === v)}
-          >
-            {name}
-          </Link>
-        ))}
-      </nav>
-      {kind === "writers" ? (
-        <Writers q={rest.q} />
-      ) : kind === "tags" ? (
-        <Tags q={rest.q} />
-      ) : (
-        <Results query={rest} />
       )}
     </div>
   );
@@ -221,7 +126,7 @@ function Results({ query }: { query: Query }) {
   return (
     <section className="flex flex-col gap-4">
       {/* The tab above already says so. */}
-      <h1 className={ranks ? "sr-only" : "font-serif text-[24px] font-bold"}>
+      <h1 className={ranks ? "sr-only" : "text-[22px] font-bold"}>
         {title}
         {!!first.data?.total && !ranks && (
           <span className="ml-2 text-[#71717A]">{first.data.total}</span>
@@ -298,156 +203,180 @@ function Results({ query }: { query: Query }) {
     </section>
   );
 }
-export function Search({ query }: { query: Query }) {
+export function Search() {
   const router = useRouter();
-  const [text, setText] = useState(query.q ?? "");
+  const query: Query = Object.fromEntries(
+    [...useSearchParams()].filter(([, v]) => v),
+  );
+  const { q = "" } = query;
+  const box = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState(q);
+  // The address follows the box while someone types. When it changes any other
+  // way, the box follows the address.
+  const [sent, send] = useState(q);
+  const [seen, setSeen] = useState(q);
+  if (q !== seen) {
+    setSeen(q);
+    if (q !== sent) {
+      send(q);
+      setText(q);
+    }
+  }
+  const word = text.trim();
+  useEffect(() => {
+    if (word === sent) return;
+    const timer = setTimeout(() => {
+      send(word);
+      history.replaceState(null, "", word ? url({ q: word }) : "/search");
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [word, sent]);
   const [saved, save] = usePref<string>("searches", "[]");
   const topics = useLoad<Topics>("works/topics");
   let recent: string[] = [];
   try {
     recent = JSON.parse(saved);
   } catch {}
-  useEffect(() => {
-    if (!query.q) return;
-    const list = recent.filter((s) => s !== query.q);
-    save(JSON.stringify([query.q, ...list].slice(0, 8)));
-    // Runs once: a new query mounts this page again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const remember = (s: string) =>
+    s &&
+    save(JSON.stringify([s, ...recent.filter((x) => x !== s)].slice(0, 5)));
   const browsing = !Object.keys(query).length;
-  const heading = "text-[16px] font-bold";
+  const typing = q && Object.keys(query).length === 1;
   return (
-    <div className="flex flex-col gap-6 px-4 py-3">
-      <div className="flex items-center gap-2">
+    <div className="flex flex-col gap-[22px] px-5 pt-2.5">
+      <div className="-ml-3 -mr-1 flex items-center">
         <button
           type="button"
           aria-label="뒤로"
-          className="-ml-2 flex h-11 w-9 items-center justify-center"
+          className="flex h-11 w-[38px] shrink-0 items-center justify-center"
           onClick={() =>
             history.length > 1 ? router.back() : router.push("/")
           }
         >
-          <Icon name="left" size={22} />
+          <Icon name="left" size={24} />
         </button>
         <form
           role="search"
-          className="flex h-11 max-w-[570px] flex-1 items-center rounded-xl border border-[#E4E4E7] pl-3.5 pr-1 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[#C42C6B]"
+          className="flex h-12 min-w-0 flex-1 items-center rounded-[14px] bg-[#1B1622] pl-[15px] pr-1"
           onSubmit={(e) => {
             e.preventDefault();
-            router.push(text.trim() ? url({ q: text.trim() }) : "/search");
+            remember(word);
+            // Puts the keyboard away, so the whole list shows.
+            box.current?.blur();
           }}
         >
           <input
-            aria-label="제목, 작가, 태그"
-            placeholder="제목, 작가, 태그"
+            ref={box}
+            aria-label="제목, 인물, 작가, 태그"
+            placeholder="제목, 인물, 작가, 태그"
+            enterKeyHint="search"
             maxLength={100}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            className="min-w-0 flex-1 outline-none!"
+            className="min-w-0 flex-1 bg-transparent text-[16px] caret-[#E8508F] outline-none! placeholder:text-[#CBC4D2]"
           />
-          <button
-            aria-label="검색"
-            className="flex h-9 w-9 items-center justify-center text-[#71717A]"
-          >
-            <Icon name="search" size={20} />
-          </button>
+          {text ? (
+            <button
+              type="button"
+              aria-label="지우기"
+              className="flex h-11 w-11 items-center justify-center"
+              onClick={() => {
+                setText("");
+                box.current?.focus();
+              }}
+            >
+              <Icon name="x" size={17} />
+            </button>
+          ) : (
+            <button
+              aria-label="검색"
+              className="flex h-11 w-11 items-center justify-center"
+            >
+              <Icon name="search" size={22} />
+            </button>
+          )}
         </form>
       </div>
-      {!browsing ? (
-        query.q ? (
-          <Found query={query} />
-        ) : (
-          <>
-            {!query.shelf && (
-              <Ways
-                query={query}
-                genres={topics.data?.genres.map((g) => g.name) ?? []}
-              />
-            )}
-            {query.genre && Object.keys(query).length === 1 && (
-              <GenreShelves genre={query.genre} />
-            )}
-            <Results query={query} />
-          </>
-        )
+      {typing ? (
+        <Everything q={q} onGo={() => remember(q)} />
+      ) : !browsing ? (
+        <>
+          {!query.shelf && !q && (
+            <Ways
+              query={query}
+              genres={topics.data?.genres.map((g) => g.name) ?? []}
+            />
+          )}
+          {query.genre && Object.keys(query).length === 1 && (
+            <GenreShelves genre={query.genre} />
+          )}
+          <Results key={url(query)} query={query} />
+        </>
       ) : !topics.data ? (
         <State error={topics.error} retry={topics.reload} />
       ) : (
         <>
-          {topics.data.places.length > 0 && (
-            <section className="flex flex-col gap-3">
-              <h1 className={heading}>어디로 갈까요</h1>
-              <div className="grid grid-cols-2 gap-2.5">
-                {topics.data.places.map((p) => (
-                  <Link
-                    key={p.name}
-                    href={url({ place: p.name })}
-                    className="group"
+          {recent.length > 0 && (
+            <section>
+              <div className="mb-1.5 flex items-center justify-between">
+                <h1 className={heading}>최근 검색</h1>
+                <button
+                  type="button"
+                  className="-my-2 -mr-2 h-11 px-2 text-[14px] text-[#CBC4D2]"
+                  onClick={() => save("[]")}
+                >
+                  모두 지우기
+                </button>
+              </div>
+              <ul>
+                {recent.slice(0, 5).map((s) => (
+                  <li
+                    key={s}
+                    className="flex h-[50px] items-center border-b border-white/[.07] text-[16px]"
                   >
-                    <span className="relative block overflow-hidden rounded-xl">
-                      <Pic
-                        id={p.asset}
-                        alt=""
-                        className="aspect-square w-full"
-                      />
-                      <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0A080E]/90 to-transparent px-3 pb-3 pt-10 text-center font-bold text-white">
-                        {p.name}
+                    <Link
+                      replace
+                      href={url({ q: s })}
+                      onClick={() => remember(s)}
+                      className="flex h-full min-w-0 flex-1 items-center gap-[13px]"
+                    >
+                      <span className="text-[#A79FB0]">
+                        <Icon name="clock" size={18} />
                       </span>
-                    </span>
+                      <span className="truncate">{s}</span>
+                    </Link>
+                    <button
+                      type="button"
+                      aria-label={s + " 지우기"}
+                      className="-mr-3 flex h-11 w-11 shrink-0 items-center justify-center text-[#A79FB0]"
+                      onClick={() =>
+                        save(JSON.stringify(recent.filter((x) => x !== s)))
+                      }
+                    >
+                      <Icon name="x" size={14} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {topics.data.tags.length > 0 ? (
+            <section className={recent.length ? "mt-2.5" : ""}>
+              <h2 className={heading + " mb-3.5"}>태그로 찾기</h2>
+              <div className="flex flex-wrap gap-2">
+                {topics.data.tags.map((t) => (
+                  <Link
+                    key={t.name}
+                    href={url({ tag: t.name })}
+                    className={tagChip}
+                  >
+                    <span className="truncate">{t.name}</span>
                   </Link>
                 ))}
               </div>
             </section>
-          )}
-          <div className="grid gap-6">
-            {recent.length > 0 && (
-              <section className="flex flex-col gap-3">
-                <h2 className={heading}>최근 검색</h2>
-                <div className="flex flex-wrap gap-2">
-                  {recent.map((s) => (
-                    <span
-                      key={s}
-                      className="flex h-9 max-w-full items-center rounded-full border border-[#E4E4E7] pl-3.5 text-[13px] font-semibold"
-                    >
-                      <Link href={url({ q: s })} className="truncate">
-                        {s}
-                      </Link>
-                      <button
-                        type="button"
-                        aria-label={s + " 지우기"}
-                        className="flex h-9 w-9 shrink-0 items-center justify-center text-[#71717A]"
-                        onClick={() =>
-                          save(JSON.stringify(recent.filter((x) => x !== s)))
-                        }
-                      >
-                        <Icon name="x" size={12} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              </section>
-            )}
-            {topics.data.tags.length > 0 && (
-              <section className="flex flex-col gap-1">
-                <h2 className={heading}>많이 쓰인 태그</h2>
-                <ol className="grid max-w-[520px] grid-cols-2">
-                  {topics.data.tags.map((t, i) => (
-                    <li key={t.name}>
-                      <Link
-                        href={url({ tag: t.name })}
-                        className="flex h-11 items-center gap-4 hover:text-[#C42C6B]"
-                      >
-                        <b className="w-3 text-[#C42C6B]">{i + 1}</b>
-                        <span className="truncate">{t.name}</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-            )}
-          </div>
-          {!topics.data.places.length && !topics.data.tags.length && (
-            <State>아직 둘러볼 작품이 없어요.</State>
+          ) : (
+            !recent.length && <State>아직 둘러볼 작품이 없어요.</State>
           )}
         </>
       )}
