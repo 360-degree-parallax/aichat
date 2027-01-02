@@ -4,6 +4,13 @@ export type Update = { date: string; title: string; lines: string[] };
 export const updates: Update[] = [
   {
     date: "2027-01-02",
+    title: "월드가 열리는 과정을 그림으로 봐요",
+    lines: [
+      "아직 잠긴 월드에서는 이야기할수록 그림이 제 색을 찾아요. 남은 턴과 열리면 갈 수 있는 곳도 보여요.",
+    ],
+  },
+  {
+    date: "2027-01-02",
     title: "선택의 결과를 운명 카드로 확인해요",
     lines: [
       "선택지마다 성공률이 보여요. 결과가 불확실한 선택을 하면 카드가 뒤집혀요.",

@@ -57,7 +57,7 @@ export default function Worlds() {
             return (
               <li key={s.id}>
                 <Link
-                  href={ready ? "/world/" + s.id : "/play/" + s.id}
+                  href={"/world/" + s.id}
                   className={
                     "relative block h-[136px] overflow-hidden rounded-[22px] border " +
                     (ready ? "border-[#FFB3D1]/60" : "border-white/12")
