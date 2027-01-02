@@ -50,6 +50,7 @@ async function handleGET(req: Request) {
  row_number() over(partition by lower(c.opening->>'workId') order by c.created_at,c.id)::int as round,
  (select count(*)::int from realms r where r.work_id=w.id and r.live is not null and not w.suspended) as worlds,
  doors.opened,doors.next,
+ exists(select 1 from sns s where s.work_id=w.id and s.live is not null and not w.suspended) as sns,
  coalesce(t.created_at,c.created_at) as played_at
  from chats c left join chat_turns t on t.chat_id=c.id and t.request_id=c.head
  left join works w on w.id::text=lower(c.opening->>'workId')

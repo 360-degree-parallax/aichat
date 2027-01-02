@@ -1,8 +1,8 @@
-import { Home } from "./home";
+import { Door } from "./door";
 export default async function Page({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  return <Home id={(await params).id} />;
+  return <Door id={(await params).id} />;
 }

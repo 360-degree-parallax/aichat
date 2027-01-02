@@ -1291,3 +1291,38 @@ dialog.sheet-up::backdrop {
     }
   }
 }
+
+/* LINK: a message that has just come, and the one being typed. */
+.sns-typing i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #cbb9f2;
+  opacity: 0.5;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sns-line {
+    animation: sns-line 0.22s ease-out;
+  }
+  .sns-typing i {
+    animation: sns-typing 1s ease-in-out infinite;
+  }
+  .sns-typing i:nth-child(2) {
+    animation-delay: 0.16s;
+  }
+  .sns-typing i:nth-child(3) {
+    animation-delay: 0.32s;
+  }
+}
+@keyframes sns-line {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes sns-typing {
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}

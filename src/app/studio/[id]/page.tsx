@@ -33,6 +33,7 @@ import { Publish, Versions } from "./publish";
 import { Events, Lorebook } from "./lore";
 import { Plan } from "./plan";
 import { Realms } from "./realms";
+import { SnsScreen } from "./sns";
 import { StatsScreen } from "./stats";
 import { Battle } from "./battle";
 import { Items } from "./items";
@@ -64,6 +65,7 @@ const screens: Record<Screen, React.ComponentType> = {
   lorebook: Lorebook,
   stats: StatsScreen,
   realms: Realms,
+  sns: SnsScreen,
   timetable: Timetable,
   schedule: Schedule,
   actions: Actions,
@@ -127,6 +129,7 @@ const groups: [string, [Screen, string, Shape, ((d: Full) => number)?][]][] = [
         (d) => d.plot?.world?.growth?.lessons?.length ?? 0,
       ],
       ["contacts", "연락", "chat"],
+      ["sns", "SNS", "pulse"],
     ],
   ],
   [
@@ -150,7 +153,7 @@ const groups: [string, [Screen, string, Shape, ((d: Full) => number)?][]][] = [
         "gauge",
         (d) => d.stats.player.length + d.stats.cast.length,
       ],
-      ["realms", "월드", "planet"],
+      ["realms", "직접 만든 화면", "planet"],
     ],
   ],
 ];

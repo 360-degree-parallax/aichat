@@ -104,7 +104,7 @@ export function Menu({
         </header>
         <Row icon="user" text="수첩" href={"/book/" + id} />
         <Row icon="flag" text="소식" href={"/news/" + id} />
-        <Row icon="planet" text="월드" href={"/world/" + id} />
+        <Row icon="pulse" text="SNS" href={"/world/" + id} />
         <Row
           icon="image"
           text="미디어"

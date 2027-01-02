@@ -348,7 +348,7 @@ export function Home() {
           </Ask>
         )}
         {row("FEVER가 고른 이야기", "오늘 밤엔 뭘 읽을까?", from("pick"))}
-        <Ask about="월드" title="대화가 쌓이면 어디로 갈 수 있을까?">
+        <Ask about="SNS" title="다들 뭘 하고 있을까?">
           <Link
             href="/world"
             className="relative mx-4 block h-[168px] overflow-hidden rounded-[20px] border border-white/12"
@@ -362,13 +362,13 @@ export function Home() {
             <span className="absolute inset-0 bg-[linear-gradient(to_right,#0A080E_38%,rgb(10_8_14/.15))]" />
             <span className="absolute inset-y-0 left-5 flex w-[64%] flex-col justify-center">
               <span className="text-[#FFB3D1]">
-                <Icon name="planet" size={30} />
+                <Icon name="pulse" size={30} />
               </span>
               <b className="mt-2 break-keep text-[18px] leading-[1.35]">
-                이야기를 시작하면 첫 월드가 바로 열려요
+                만난 사람이 연락해 오고, 모두의 소식이 올라와요
               </b>
               <span className="mt-1.5 flex items-center gap-1 text-[13px] text-white/75">
-                월드 보러 가기
+                SNS 보러 가기
                 <Icon name="right" size={13} />
               </span>
             </span>
