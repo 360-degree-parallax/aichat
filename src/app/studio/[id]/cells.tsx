@@ -71,19 +71,20 @@ export function Cell({
       {id && (
         <button
           type="button"
-          aria-label={name + " 위치와 움직임"}
-          title="위치와 움직임"
-          className="absolute left-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-lg bg-[#18181B]/75 text-white opacity-0 focus:opacity-100 group-hover:opacity-100 max-md:opacity-100"
+          aria-label={name + " 위치 맞추기"}
+          className="absolute bottom-1.5 left-1.5 flex h-7 items-center gap-1 rounded-lg bg-[#18181B]/75 px-2 text-[13px] font-semibold text-white hover:bg-[#18181B]"
           onClick={() => setFraming(true)}
         >
           <Icon name="tune" size={14} />
+          위치
         </button>
       )}
       {framing && id && (
         <FramingDialog
           id={id}
-          face
-          title={name}
+          role="person"
+          castId={cast.id}
+          title={name + " 위치"}
           onClose={() => setFraming(false)}
         />
       )}

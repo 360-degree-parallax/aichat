@@ -1,4 +1,4 @@
-import type { Sound } from "./cue";
+import type { Motion, Sound } from "./cue";
 import type { Look } from "./script";
 
 // The pictures a work already has, for the screens where no one is speaking:
@@ -8,6 +8,8 @@ export type Scenery = {
   // What plays there.
   music?: Sound;
   foe?: string;
+  // How their author placed these pictures.
+  motions?: Record<string, Motion>;
   // The turn that brought the reader there.
   since?: number;
   people: Record<string, string>;
@@ -40,7 +42,7 @@ export function pictured(
   return named[0]?.id;
 }
 export function scenery(
-  look: Pick<Look, "cast" | "places" | "scenes" | "sounds"> | null,
+  look: Pick<Look, "cast" | "places" | "scenes" | "sounds" | "motions"> | null,
   place?: string,
   foe?: string,
   since?: number,
@@ -48,10 +50,14 @@ export function scenery(
   const here = pictured(look, place);
   const song = look?.places?.find((p) => here && p.assetId === here)?.music;
   const track = look?.sounds?.find((s) => song && s.assetId === song);
+  const ways = [here, foe].flatMap((id) =>
+    id && look?.motions?.[id] ? [[id, look.motions[id]]] : [],
+  );
   return {
     ...(here ? { place: here } : {}),
     ...(track ? { music: { id: track.assetId, volume: track.volume } } : {}),
     ...(foe ? { foe } : {}),
+    ...(ways.length ? { motions: Object.fromEntries(ways) } : {}),
     ...(since === undefined ? {} : { since }),
     people: Object.fromEntries(
       (look?.cast ?? []).flatMap((c) =>

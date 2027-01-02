@@ -110,9 +110,18 @@ export function Moving({
   );
 }
 // For a picture with nothing of its own to show: a place, a foe.
-export function Swaying({ id, children }: { id: string; children: ReactNode }) {
+// Its author may have said where it stands and how it moves.
+export function Swaying({
+  id,
+  way: own,
+  children,
+}: {
+  id: string;
+  way?: Motion;
+  children: ReactNode;
+}) {
   const [motion] = usePref<"on" | "soft" | "off">("motion", "on");
-  const way = useMemo(() => sway(id), [id]);
+  const way = useMemo(() => own ?? sway(id), [own, id]);
   return (
     <Moving
       motion={way}

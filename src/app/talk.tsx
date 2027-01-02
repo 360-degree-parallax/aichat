@@ -16,7 +16,7 @@ import { FateCard, type Draw } from "./fate";
 import { call, explain, Failure, request, useImage } from "../lib/browser";
 import type { News, stand } from "../lib/errands";
 import type { Detail } from "../lib/rooms";
-import { colors, type Moment, type Spot, habit } from "../lib/cue";
+import { colors, type Motion, type Moment, type Spot, habit } from "../lib/cue";
 import {
   arrivals,
   split,
@@ -24,6 +24,7 @@ import {
   type Person,
   type Shown,
 } from "../lib/scene";
+import { Picture, useCut } from "./picture";
 import { Moving, placed, shake, Swaying } from "./motion";
 import { buzz, moment } from "./moment";
 import { music, play } from "./sound";
@@ -1059,20 +1060,6 @@ export function Lines({
     </div>
   );
 }
-// The studio frames a picture exactly as the reader will see it.
-// Someone cut out stands lower, so their hair clears the row of buttons.
-export const Picture = ({ url, face }: { url: string; face?: boolean }) => (
-  // eslint-disable-next-line @next/next/no-img-element
-  <img
-    src={url}
-    alt=""
-    draggable={false}
-    className={
-      "absolute inset-0 h-full w-full max-w-none object-cover " +
-      (face ? "top-[50px]! object-[50%_0%]" : "st-fade object-[50%_12%]")
-    }
-  />
-);
 // The last one written wins, since two sets at once would only be noise.
 const momentOf = (leaf: Leaf | undefined) =>
   leaf?.effects.findLast((e): e is Moment => e.kind === "set");
@@ -1349,35 +1336,6 @@ function Plate({
     </div>
   );
 }
-// Whether a picture was cut out, so that the place can show around it.
-const cut = new Map<string, Promise<boolean>>();
-function useCut(url: string | null) {
-  const [state, set] = useState<{ url: string; cut: boolean }>();
-  useEffect(() => {
-    if (!url) return;
-    let on = true;
-    let ask = cut.get(url);
-    if (!ask) {
-      ask = (async () => {
-        const img = new window.Image();
-        img.src = url;
-        await img.decode();
-        const box = document.createElement("canvas");
-        box.width = box.height = 8;
-        const pen = box.getContext("2d")!;
-        pen.drawImage(img, 0, 0, 8, 8);
-        const { data } = pen.getImageData(0, 0, 8, 1);
-        return data[3] < 128 || data[31] < 128;
-      })().catch(() => false);
-      cut.set(url, ask);
-    }
-    ask.then((cut) => on && set({ url, cut }));
-    return () => {
-      on = false;
-    };
-  }, [url]);
-  return state?.url === url ? state?.cut : undefined;
-}
 type Pose = { name: string; url: string; clear: boolean; spot: Spot };
 // Whoever speaks stands in the place. One who leaves, and a look that passes,
 // fade out under the next. A picture never cut out fills the whole stage.
@@ -1453,6 +1411,7 @@ function Stage({
   cg,
   who,
   place,
+  way,
   leaf,
   nth,
   still,
@@ -1461,6 +1420,8 @@ function Stage({
   cg: string | null;
   who: Person | null;
   place?: string | null;
+  // How its author placed the place.
+  way?: Motion;
   leaf: Leaf;
   nth: number;
   still: boolean;
@@ -1495,7 +1456,7 @@ function Stage({
                 <Picture url={kept.url} />
               </Moving>
             ) : (
-              <Swaying id={kept.id}>
+              <Swaying id={kept.id} way={kept.id === place ? way : undefined}>
                 <Picture url={kept.url} />
               </Swaying>
             )}
@@ -1511,21 +1472,15 @@ function Stage({
   );
 }
 // The place they are in, always there and always dim behind the words.
-function Ground({ id }: { id?: string | null }) {
+function Ground({ id, way }: { id?: string | null; way?: Motion }) {
   const url = useImage(id);
   return url ? (
     <div
       aria-hidden
       className="mood-ground pointer-events-none absolute inset-0"
     >
-      <Swaying key={id} id={id!}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={url}
-          alt=""
-          draggable={false}
-          className="st-fade absolute inset-0 h-full w-full object-cover"
-        />
+      <Swaying key={id} id={id!} way={way}>
+        <Picture url={url} at={50} />
       </Swaying>
     </div>
   ) : null;
@@ -1648,6 +1603,14 @@ export function Book(p: Common) {
     !(since !== undefined && leaf.turn >= since && leaf.named < since)
       ? leaf.back
       : p.art?.place;
+  const way = useMemo(
+    () =>
+      ground
+        ? (p.frames.findLast((f) => f.motions?.[ground])?.motions?.[ground] ??
+          p.art?.motions?.[ground])
+        : undefined,
+    [ground, p.frames, p.art],
+  );
   // The song goes with them, unless the story has put on another one since.
   const before = list.findLast((l) => since !== undefined && l.turn < since);
   const track =
@@ -1920,7 +1883,7 @@ export function Book(p: Common) {
       {stage && !panel ? (
         <Arena fight={stage} play={play} art={p.art} />
       ) : (
-        !scene && <Ground id={ground} />
+        !scene && <Ground id={ground} way={way} />
       )}
       <Layers />
       <div
@@ -2007,6 +1970,7 @@ export function Book(p: Common) {
               cg={cg}
               who={who}
               place={ground}
+              way={way}
               leaf={leaf}
               nth={comes.slice(0, shown).filter(Boolean).length}
               still={still}
