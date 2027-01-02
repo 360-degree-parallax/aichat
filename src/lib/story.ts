@@ -6,8 +6,13 @@ import { shown, type Room, type Step } from "./rooms";
 export { splitStory } from "./options";
 import { blocks, isCue, stage, type Block } from "./script";
 
+// A choice is something a person would just say or do: one thing, kept short.
+const pick =
+  "각 40자 이내, 짧을수록 좋다. 대사 하나 또는 행동 하나만 쓰고 한 줄에 섞지 마. 직전 말·상황에 바로 이어질 평소 말투로. 의도·속셈·감정 설명, 멋 부린 말, 협상한다·살핀다 같은 요약 금지";
 export const direction =
-  "\n#형식 줄별 지문/[대사|인물명] 말/[독백|인물명] 생각. 끝 두 줄 [선택] 서로 다른 유저 행동·발화 각 100자 이내★(미실행).";
+  "\n#형식 줄별 지문/[대사|인물명] 말/[독백|인물명] 생각. 끝 두 줄 [선택] 서로 다른 유저 행동·발화★(미실행). " +
+  pick +
+  ".";
 
 // Rooms opened from a work can show feelings and situation images by name.
 export function script(s: Settings, skills: string[] = []) {
@@ -40,7 +45,9 @@ export function script(s: Settings, skills: string[] = []) {
       ? "Dice 규칙 있으면 이번 dice로 성패 판정. 결과는 일어난 일로만 묘사하고 숫자·주사위·판정이란 말은 쓰지 마."
       : "",
     s.stats.length ? "현재 stats에 맞춰 반응. 수치·규칙 비공개." : "",
-    "마지막 2~4줄 각각 [선택] 서로 다른 유저 다음 행동·발화 제안(각 100자 이내, 미실행). 번호 목록 금지, 줄마다 반드시 [선택]으로 시작.",
+    "마지막 2~4줄 각각 [선택] 서로 다른 유저 다음 행동·발화 제안(미실행). " +
+      pick +
+      ". 번호 목록 금지, 줄마다 반드시 [선택]으로 시작.",
     skills.length ? fateGuide(skills) : "",
   ]
     .filter(Boolean)
