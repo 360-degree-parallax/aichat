@@ -1019,3 +1019,169 @@ dialog.sheet-up::backdrop {
 .paper-seal-done {
   color: #6b5862;
 }
+/* The cards that tell how an uncertain choice went. */
+.fate,
+.fate-dim,
+.fate-flash {
+  position: absolute;
+  inset: 0;
+}
+.fate {
+  z-index: 30;
+  overflow: hidden;
+}
+.fate-dim {
+  opacity: 0;
+  background: rgb(8 6 11 / 0.94);
+}
+.fate-flash {
+  opacity: 0;
+  pointer-events: none;
+  background: #fff;
+}
+.fate-deck {
+  position: absolute;
+  top: 39%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  perspective: 1100px;
+}
+.fate-card {
+  position: absolute;
+  width: 184px;
+  height: 276px;
+  margin: -138px 0 0 -92px;
+  opacity: 0;
+}
+.fate-body,
+.fate-card {
+  transform-style: preserve-3d;
+}
+.fate-body,
+.fate-side,
+.fate-side > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.fate-side {
+  overflow: hidden;
+  border-radius: 15px;
+  backface-visibility: hidden;
+}
+.fate-back {
+  background: #1b1028;
+  box-shadow:
+    inset 0 0 0 1px rgb(217 167 224 / 0.44),
+    0 18px 40px rgb(0 0 0 / 0.66);
+}
+.fate-front {
+  background: #120d18;
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.66);
+  transform: rotateY(180deg);
+}
+.fate-front img {
+  width: 100%;
+  height: 204px;
+  object-fit: cover;
+  object-position: 50% 12%;
+}
+.fate-front::before {
+  content: "";
+  position: absolute;
+  inset: 120px 0 70px;
+  background: linear-gradient(transparent, #120d18);
+}
+/* Over the picture, so the edge runs all the way around. */
+.fate-front::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px var(--edge);
+}
+.fate-front > div {
+  position: absolute;
+  inset: auto 0 13px;
+  text-align: center;
+}
+.fate-front b {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 25px;
+  line-height: 1.35;
+}
+.fate-front small {
+  font-size: 13px;
+  color: #e6dbe9;
+}
+.fate-front > svg {
+  opacity: 0;
+}
+.fate-halo,
+.fate-rays {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.fate-halo {
+  width: 520px;
+  height: 520px;
+  margin: -260px;
+  background: radial-gradient(
+    circle,
+    #ffd3e9 0,
+    rgb(255 107 166 / 0.63) 22%,
+    rgb(155 59 214 / 0.31) 46%,
+    transparent 68%
+  );
+}
+.fate-rays {
+  width: 760px;
+  height: 760px;
+  margin: -380px;
+  background: repeating-conic-gradient(
+    rgb(255 217 236 / 0.4) 0 3deg,
+    transparent 3deg 15deg
+  );
+  mask: radial-gradient(circle, #000 18%, transparent 62%);
+}
+.fate-sparks i {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  margin: -2px;
+  border-radius: 50%;
+  opacity: 0;
+  background: #fff;
+  box-shadow: 0 0 10px 2px var(--spark);
+}
+.fate-said {
+  position: absolute;
+  inset: calc(39% + 200px) 34px auto;
+  max-height: 84px;
+  overflow: hidden;
+  font-family: var(--font-serif);
+  font-size: calc(17px * var(--say, 1));
+  line-height: 1.65;
+  text-align: center;
+  text-wrap: balance;
+  opacity: 0;
+  color: #ffd0e6;
+  text-shadow: 0 0 14px #ff6ba6;
+}
+/* How it went, kept under the line that asked for it. */
+.fate-told {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-weight: 700;
+}
+.fate-told small {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 400;
+  color: #d6c6d8;
+}

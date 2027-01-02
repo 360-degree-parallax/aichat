@@ -6,6 +6,7 @@ import { brief } from "./brief";
 import { thinks } from "./thinking";
 import { spoken } from "./script";
 import { direction, script } from "./story";
+import { told, type Fate } from "./fate";
 import { label, type Effect, type Slot, type Values } from "./stats";
 import { searchFacts } from "./recall";
 import { activate, trigger, type Lore, type Relation } from "./character";
@@ -130,7 +131,12 @@ export async function context(
   scope?: Scope,
   slots?: Map<string, string>,
   version: import("./stylePolicy").ProseVersion = 65,
-  state: { values: Values; dice: number | null } = { values: {}, dice: null },
+  state: {
+    values: Values;
+    dice: number | null;
+    skills?: string[];
+    fate?: Fate | null;
+  } = { values: {}, dice: null },
 ) {
   const selected = references.slice();
   const budget = limit(process.env.CHAT_INPUT_TOKENS, 40000, 100000);
@@ -228,7 +234,11 @@ export async function context(
   const fixed =
     (extra ? extra + "\n" : "") +
     instruction +
-    (room.story ? (settings ? "\n#형식 " + script(settings) : direction) : "") +
+    (room.story
+      ? settings
+        ? "\n#형식 " + script(settings, state.skills)
+        : direction
+      : "") +
     (sceneGuide
       ? version === 65
         ? style65
@@ -310,7 +320,8 @@ export async function context(
                 unit: s.unit || undefined,
               }))
             : undefined,
-          dice: state.dice ?? undefined,
+          dice: state.fate ? undefined : (state.dice ?? undefined),
+          판정: state.fate ? told(state.fate) : undefined,
           input: text,
         }),
       },

@@ -11,6 +11,8 @@ import {
   type ReactNode,
 } from "react";
 import { option } from "../lib/options";
+import { outcomes, type Check, type Fate } from "../lib/fate";
+import { FateCard, type Draw } from "./fate";
 import { call, explain, Failure, request, useImage } from "../lib/browser";
 import type { News, stand } from "../lib/errands";
 import type { Detail } from "../lib/rooms";
@@ -55,6 +57,8 @@ export type Meter = {
   lead: boolean;
   // Bad news when it rises.
   bad?: boolean;
+  // The folder it is kept in.
+  group?: string;
   value: Value;
 };
 // What one answer did to a value.
@@ -113,13 +117,15 @@ export type Chat = {
   turns: { request_id: string; parent_id: string | null }[];
   reader: {
     openingFrames: Frame[];
-    turns: { turnId: string; frames: Frame[] }[];
+    turns: { turnId: string; frames: Frame[]; fate?: Fate }[];
     choices: string[];
+    checks?: (Check | null)[];
   };
   play: {
     view: "vn" | "novel";
     stage: "group" | "solo";
     announce: boolean;
+    judged?: boolean;
     stats: Meter[];
     changes: { id: string; from: Value; to: Value }[];
     history: {
@@ -215,6 +221,10 @@ export function useTalk<S = undefined>({
   const [live, setLive] = useState<{ said: string; answer: string } | null>(
     null,
   );
+  // The cards of an uncertain choice, until the reader has seen them.
+  const [card, setCard] = useState<Draw | null>(null);
+  const drawn = useCallback(() => setCard(null), []);
+  const [fate, setFate] = useState<Fate | null>(null);
   const [error, setError] = useState("");
   const [gains, setGains] = useState<Gain[]>([]);
   const notes = useMemo(
@@ -271,7 +281,13 @@ export function useTalk<S = undefined>({
   const frame = frames[pos];
   const ended = pos >= last;
   // Leave the player's own line as soon as the answer has something to show.
-  if (live && frame?.kind === "player" && pos < last && spot !== pos + 1)
+  if (
+    live &&
+    !card &&
+    frame?.kind === "player" &&
+    pos < last &&
+    spot !== pos + 1
+  )
     setAt(pos + 1);
   useEffect(() => {
     if (!gains.length) return;
@@ -281,6 +297,7 @@ export function useTalk<S = undefined>({
   const tell = (e: unknown) => setError(describe(e));
   function clear() {
     abort.current?.abort();
+    setCard(null);
     setRoom(null);
     setChat(null);
     setLive(null);
@@ -363,7 +380,11 @@ export function useTalk<S = undefined>({
           ...now!,
           reader: { ...now!.reader, turns: rows.slice(0, -1) },
         });
+      const asked =
+        input.choice !== undefined && now!.reader.checks?.[input.choice];
+      setFate(null);
       setLive({ said, answer: "" });
+      setCard(asked ? { said } : null);
       setAt(before);
       sent = true;
       const response = await request(
@@ -381,6 +402,10 @@ export function useTalk<S = undefined>({
         controller.signal,
       );
       setText("");
+      const told = response.headers.get("X-Fate");
+      const fell: Fate | null = told && JSON.parse(decodeURIComponent(told));
+      setFate(fell);
+      setCard((c) => c && { ...c, fate: fell });
       const reader = response
         .body!.pipeThrough(new TextDecoderStream())
         .getReader();
@@ -403,6 +428,7 @@ export function useTalk<S = undefined>({
       onSaved?.();
     } catch (e) {
       if (controller.signal.aborted && !sent) return;
+      setCard(null);
       setLive(null);
       setAt(Infinity);
       if (id && sent) {
@@ -464,6 +490,13 @@ export function useTalk<S = undefined>({
     clear,
     send,
     back,
+    card,
+    drawn,
+    checks: busy ? undefined : chat?.reader.checks,
+    fates: [
+      ...(chat?.reader.turns.map((t) => t.fate) ?? []),
+      ...(live && fate ? [fate] : []),
+    ],
   };
 }
 // What each answer changed, told in a line of its own after the words.
@@ -518,6 +551,8 @@ function tellings(chat: Chat | null, values: boolean) {
     const shown = moves.filter(
       (m) =>
         put.get(m.id)?.visible &&
+        // Told with the card already.
+        chat.reader.turns[turn - 1]?.fate?.id !== m.id &&
         m.from !== m.to &&
         !(put.get(m.id)!.name === money && paid.has(turn - 1)),
     );
@@ -634,6 +669,13 @@ export type Common = {
   onPass?: (command: string, free?: true) => void;
   // The jobs in the notebook, and the way there.
   jobs?: { list: NonNullable<Agenda["errands"]>; href: string };
+  // What a choice asks for, the cards being turned, and how each turn went.
+  checks?: (Check | null)[];
+  // Every choice says its odds. One with nothing to weigh cannot fail.
+  judged?: boolean;
+  card?: Draw | null;
+  drawn?: () => void;
+  fates?: (Fate | undefined)[];
   gains: Gain[];
   // What each turn changed, by turn.
   notes?: Record<number, string[]>;
@@ -779,6 +821,14 @@ function Gauges({
   const others = meters.filter(
     (m) => m.visible && m.pinned < 0 && m.who && m.type === "number" && m.value,
   );
+  // The reader's own, by folder. Those on top stay above unless kept in one.
+  const own = meters.filter(
+    (m) =>
+      m.visible && !m.who && (m.group || (m.pinned < 0 && m.type === "number")),
+  );
+  const folders = [...new Set(own.map((m) => m.group ?? ""))].sort(
+    (a, b) => +!!a - +!!b,
+  );
   const people = [...new Set(others.map((m) => m.who!))].sort(
     (a, b) => +(b === speaker) - +(a === speaker),
   );
@@ -812,7 +862,7 @@ function Gauges({
           "상태값, " + row.map((m) => label(m) + " " + show(m)).join(", ")
         }
         onClick={() => setOpen(!open)}
-        className="mood-glass flex h-11 max-w-full items-center gap-4 rounded-full px-5"
+        className="mood-glass flex h-11 max-w-full items-center gap-3.5 rounded-full px-4"
       >
         {row.map((m) => (
           <span
@@ -825,7 +875,12 @@ function Gauges({
               <span className="truncate text-[11px] text-white/80">
                 {m.name}
               </span>
-              <b className="truncate text-[15px] tabular-nums">
+              <b
+                className={
+                  "text-[15px] tabular-nums " +
+                  (m.type === "number" ? "shrink-0" : "truncate")
+                }
+              >
                 {m.type === "number" && m.value !== null ? (
                   <Tick value={Number(m.value)} />
                 ) : (
@@ -843,20 +898,60 @@ function Gauges({
         ))}
       </button>
       {open && (
-        <div className="st-fade st-strip absolute -inset-x-9 top-[54px] flex max-h-[50cqh] flex-col gap-3.5 overflow-y-auto rounded-2xl border border-white/15 bg-[#17141D] p-5">
-          {all.map((m) => (
-            <div key={m.id} className="flex flex-col gap-1.5 text-[14px]">
-              <span className="flex justify-between gap-4">
-                <span className="min-w-0 truncate text-white/80">
-                  {label(m)}
+        <div className="st-fade st-strip absolute -inset-x-9 top-[54px] flex max-h-[62cqh] flex-col gap-3.5 overflow-y-auto rounded-2xl border border-white/15 bg-[#17141D] p-5">
+          {all
+            .filter((m) => m.who || !m.group)
+            .map((m) => (
+              <div key={m.id} className="flex flex-col gap-1.5 text-[14px]">
+                <span className="flex justify-between gap-4">
+                  <span className="min-w-0 truncate text-white/80">
+                    {label(m)}
+                  </span>
+                  <b className="tabular-nums">
+                    {show(m)}
+                    {m.value !== null && m.unit}
+                  </b>
                 </span>
-                <b className="tabular-nums">
-                  {show(m)}
-                  {m.value !== null && m.unit}
-                </b>
-              </span>
-              {bar(m, "w-full")}
-            </div>
+                {bar(m, "w-full")}
+              </div>
+            ))}
+          {folders.map((name) => (
+            <section
+              key={name}
+              aria-label={name || undefined}
+              className={
+                "flex flex-col gap-2.5 border-white/10 " +
+                (name ? "border-t pt-3.5" : "")
+              }
+            >
+              {name && (
+                <h3 className="font-serif text-[15px] font-bold">{name}</h3>
+              )}
+              <div className="grid grid-cols-2 gap-x-5 gap-y-3">
+                {own
+                  .filter((m) => (m.group ?? "") === name)
+                  .map((m) => (
+                    <div
+                      key={m.id}
+                      className={
+                        "flex min-w-0 flex-col gap-1.5 text-[14px] " +
+                        (m.type === "number" ? "" : "col-span-2")
+                      }
+                    >
+                      <span className="flex justify-between gap-2">
+                        <span className="min-w-0 truncate text-white/80">
+                          {m.name}
+                        </span>
+                        <b className="tabular-nums">
+                          {show(m)}
+                          {m.value !== null && m.unit}
+                        </b>
+                      </span>
+                      {bar(m, "w-full")}
+                    </div>
+                  ))}
+              </div>
+            </section>
           ))}
           {people.map((who) => (
             <div
@@ -1181,7 +1276,15 @@ function useCues(
     }
     return () => running.forEach((a) => a.cancel());
   }
-  return { page, veil, still, land, chime: () => play("pick", loud) };
+  return {
+    page,
+    veil,
+    still,
+    land,
+    loud,
+    shaken,
+    chime: () => play("pick", loud),
+  };
 }
 // A full picture, set between the lines.
 function Plate({
@@ -1411,7 +1514,7 @@ export function Book(p: Common) {
     const next = list[Math.min(last, Math.max(0, i))];
     if (next) setAt(next.to);
   };
-  const { page, veil, still, chime, land } = useCues(
+  const { page, veil, still, chime, land, loud, shaken } = useCues(
     leaf,
     leaf ? leaf.turn + "." + now : "",
     p.gains,
@@ -1623,7 +1726,14 @@ export function Book(p: Common) {
   }, [view]);
   // The next line comes by itself once this one has been told and read.
   const held =
-    !p.auto || telling || end || looking || !!panel || open || !!play.beat;
+    !p.auto ||
+    telling ||
+    end ||
+    looking ||
+    !!panel ||
+    open ||
+    !!play.beat ||
+    !!p.card;
   const rest = !words
     ? 1400
     : words.kind === "player"
@@ -1840,6 +1950,25 @@ export function Book(p: Common) {
                     )
                       for (const n of p.notes?.[l.turn] ?? [])
                         words.push(<Note key={i + n} text={n} />);
+                    const fell =
+                      l.lines[0]?.kind === "player" && !(i === now && p.card)
+                        ? p.fates?.[l.turn]
+                        : undefined;
+                    if (fell)
+                      words.push(
+                        <p
+                          key={"fate " + i}
+                          className="fate-told st-fade"
+                          style={{
+                            opacity: looking || i >= now - 1 ? 1 : 0.66,
+                          }}
+                        >
+                          {outcomes[fell.result]}
+                          <small>
+                            {fell.ability} +{fell.gain}
+                          </small>
+                        </p>,
+                      );
                     const id = comes[i];
                     if (!id || scene) return words;
                     let to = i;
@@ -1857,7 +1986,7 @@ export function Book(p: Common) {
                       ...words,
                     ];
                   })}
-                  {end && p.busy && !telling && !panel && (
+                  {end && p.busy && !telling && !panel && !p.card && (
                     <p role="status" className="animate-pulse opacity-80">
                       이어지는 이야기를 쓰고 있어요
                     </p>
@@ -1898,9 +2027,24 @@ export function Book(p: Common) {
                                 picked === null ? undefined : picked === i
                               }
                               onClick={() => pick(i)}
-                              className="mood-choice font-serif text-[calc(16px*var(--say,1))]"
+                              className={
+                                "mood-choice font-serif text-[calc(16px*var(--say,1))] " +
+                                (p.judged ? "flex items-baseline gap-4" : "")
+                              }
                             >
-                              {c}
+                              {p.judged ? (
+                                <>
+                                  <span className="min-w-0 flex-1">{c}</span>
+                                  <span className="shrink-0 text-right font-sans text-[12px] leading-[1.35] text-[#D6C6D8]">
+                                    <b className="block text-[15px] tabular-nums text-white">
+                                      {p.checks?.[i]?.chance ?? 100}%
+                                    </b>
+                                    {p.checks?.[i]?.ability ?? "확정"}
+                                  </span>
+                                </>
+                              ) : (
+                                c
+                              )}
                             </button>
                           ))}
                           {!battle &&
@@ -2146,6 +2290,16 @@ export function Book(p: Common) {
             </span>
           )}
       </div>
+      {p.card && (
+        <FateCard
+          draw={p.card}
+          picture={cg ?? ground}
+          volume={loud}
+          shaken={shaken}
+          still={still}
+          onDone={p.drawn!}
+        />
+      )}
       {panel === "week" && <Week agenda={p.agenda!} onClose={fold} />}
       {panel === "school" && (
         <Training

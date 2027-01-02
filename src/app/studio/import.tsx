@@ -6,6 +6,7 @@ import { lengthOf } from "../../lib/budget";
 import type { Divided } from "../../lib/divide";
 import { gamePlan, applyDesign } from "../../lib/gamePlan";
 import { weave } from "../../lib/plan";
+import { most } from "../../lib/stats";
 import { newLore, newStat, type Full } from "../../lib/upgrade";
 import { Area, Button, Dialog, Icon } from "./ui";
 
@@ -46,7 +47,7 @@ export function place(d: Full, r: Divided): string[] {
   }
   for (const s of r.stats)
     if (
-      d.stats.player.length < 5 &&
+      d.stats.player.length < most.player &&
       ![...d.stats.player, ...d.stats.cast].some((x) => x.name === s.name)
     )
       d.stats.player.push(
@@ -57,7 +58,7 @@ export function place(d: Full, r: Divided): string[] {
       );
   for (const s of r.bonds)
     if (
-      d.stats.cast.length < 3 &&
+      d.stats.cast.length < most.cast &&
       ![...d.stats.player, ...d.stats.cast].some((x) => x.name === s.name)
     ) {
       const { start = "0", ...rest } = measure(s.rule);

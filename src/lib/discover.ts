@@ -4,6 +4,7 @@ import { initial, slots } from "./stats";
 import { catalog } from "./originals";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
+import { weighs } from "./fate";
 import { database } from "./history";
 import { status, field, openings, prologueOf, type Draft } from "./studio";
 const filters = z.strictObject({
@@ -209,7 +210,7 @@ export async function prologue(user: string, id: string, start: number) {
       .map((c) => named(c, "당신")),
     stats: list
       .filter((s) => s.visible)
-      .map(({ id, name, who, type, unit, min, max, pinned, lead }) => ({
+      .map(({ id, name, who, type, unit, min, max, pinned, lead, group }) => ({
         id,
         name,
         who,
@@ -220,9 +221,11 @@ export async function prologue(user: string, id: string, start: number) {
         visible: true,
         pinned,
         lead,
+        ...(group ? { group } : {}),
         value: values[id] ?? null,
       })),
     world,
+    judged: weighs(list, values, d.ai?.dice, d.plot?.world?.growth),
   });
 }
 // Ways into the catalog, counted over what is published right now.

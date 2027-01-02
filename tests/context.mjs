@@ -312,6 +312,80 @@ test("a numbered list becomes choices and a roll stays out of the prose", () => 
   );
 });
 
+const fate = await import("../src/lib/fate.ts");
+test("an uncertain choice is weighed, settled once and kept out of the words", () => {
+  const told = splitStory(
+    "비.\n[선택|협상|숙련] 값을 깎는다.\n[선택] 떠난다.\n[선택] 설득한다 [성공률 60% | 협상 +3]",
+  );
+  assert.deepEqual(told, {
+    answer: "비.",
+    choices: ["값을 깎는다.", "떠난다.", "설득한다"],
+    marks: ["협상|숙련", undefined, "성공률|협상"],
+  });
+  const slot = (id, name, rest = {}) => ({
+    id,
+    name,
+    who: null,
+    type: "number",
+    min: 0,
+    max: 100,
+    check: true,
+    ...rest,
+  });
+  const list = [slot("a", "협상"), slot("b", "오염", { check: false })];
+  const known = fate.abilities(list, { a: 30, b: 90 });
+  assert.deepEqual(known, [{ name: "협상", id: "a", value: 30 }]);
+  const check = fate.weigh("협상|숙련", known);
+  assert.deepEqual(check, { ability: "협상", chance: 50, prize: 4 });
+  assert.equal(fate.weigh("협상|특수", known).chance, 5);
+  assert.equal(fate.weigh("협상|초급", known).chance, 95);
+  assert.equal(fate.weigh("오염|초급", known), null);
+  // The same place gives the same card, and each ending has its share.
+  const all = Array.from({ length: 4000 }, (_, i) =>
+    fate.draw("room", "turn" + i, 0, check, known),
+  );
+  assert.deepEqual(fate.draw("room", "turn7", 0, check, known), all[7]);
+  const share = (r) => all.filter((f) => f.result === r).length / 40;
+  assert.ok(Math.abs(share("success") - 50) < 4, String(share("success")));
+  assert.ok(Math.abs(share("near") - 10) < 3, String(share("near")));
+  const won = all.find((f) => f.result === "success");
+  assert.deepEqual([won.gain, won.id], [4, "a"]);
+  assert.deepEqual(fate.learn(list, { a: 98, b: 1 }, { a: 50, b: 2 }, won), {
+    a: 100,
+    b: 2,
+  });
+  // Works from before kept several abilities in one text.
+  const text = [slot("t", "역량", { type: "text", check: undefined })];
+  const now = { t: "행정10 | 협상20" };
+  assert.deepEqual(fate.abilities(text, now), [
+    { name: "행정", value: 10 },
+    { name: "협상", value: 20 },
+  ]);
+  assert.deepEqual(fate.learn(text, now, now, { ...won, id: undefined }), {
+    t: "행정10 | 협상24",
+  });
+  let n = 0;
+  const made = fate.divided(
+    {
+      key: "t",
+      name: "업무평가",
+      type: "text",
+      start: "실적0P|신용50",
+      rule: "r",
+    },
+    () => "k" + n++,
+  );
+  assert.deepEqual(
+    made.map((s) => [s.key, s.name, s.start, s.unit, s.group, s.check]),
+    [
+      ["k0", "실적", "0", "P", "업무평가", undefined],
+      ["k1", "신용", "50", "", "업무평가", undefined],
+    ],
+  );
+  assert.deepEqual(fate.unbundle("그냥 글 | 3"), []);
+  assert.ok(!JSON.stringify(fate.told(won)).match(/\d/));
+});
+
 test("story options stay outside memory and scenes follow each speaker", () => {
   const { answer, choices } = splitStory(
     "비가 온다.\n[대사|윤] 안녕\n[독백|진] 늦었다\n[선택] a\n[선택] a\n[선택] b",

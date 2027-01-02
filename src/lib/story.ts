@@ -1,4 +1,5 @@
 import { scene } from "./character";
+import { fateGuide } from "./fate";
 import type { Settings } from "./context";
 import { moments } from "./cue";
 import { shown, type Room, type Step } from "./rooms";
@@ -9,7 +10,7 @@ export const direction =
   "\n#형식 줄별 지문/[대사|인물명] 말/[독백|인물명] 생각. 끝 두 줄 [선택] 서로 다른 유저 행동·발화 각 100자 이내★(미실행).";
 
 // Rooms opened from a work can show feelings and situation images by name.
-export function script(s: Settings) {
+export function script(s: Settings, skills: string[] = []) {
   return [
     "줄별 지문 또는 [대사|인물명" +
       (s.emotions.length ? "|감정" : "") +
@@ -40,6 +41,7 @@ export function script(s: Settings) {
       : "",
     s.stats.length ? "현재 stats에 맞춰 반응. 수치·규칙 비공개." : "",
     "마지막 2~4줄 각각 [선택] 서로 다른 유저 다음 행동·발화 제안(각 100자 이내, 미실행). 번호 목록 금지, 줄마다 반드시 [선택]으로 시작.",
+    skills.length ? fateGuide(skills) : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -89,6 +91,7 @@ export function readStory(room: Room, rows: Step[], mode: "vn" | "novel") {
     ).map((b, i) => ({ id: row.request_id + "." + i, ...b }));
     return {
       turnId: row.request_id,
+      ...(row.fate ? { fate: row.fate } : {}),
       stage: { ...visual, background },
       ...(mode === "vn"
         ? { frames: segments }
@@ -115,5 +118,6 @@ export function readStory(room: Room, rows: Step[], mode: "vn" | "novel") {
     choices: rows.length
       ? rows.at(-1)!.choices
       : (room.opening?.scenario.choices ?? []),
+    checks: rows.at(-1)?.checks ?? undefined,
   };
 }

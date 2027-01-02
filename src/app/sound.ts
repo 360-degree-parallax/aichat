@@ -202,6 +202,18 @@ const made: Record<string, (out: Out) => void> = {
     tone(o, 0, 150, 0.24, 0.7, "triangle", 46);
     hiss(o, 0, 2800, 400, 0.13, 0.5);
   },
+  // A card slides over the others.
+  deal: (o) => {
+    for (const at of [0, 0.085, 0.17])
+      hiss(o, at, 2200, 6400, 0.13, 0.13, "bandpass", 0.03);
+  },
+  flip: (o) => hiss(o, 0, 900, 5200, 0.22, 0.2, "bandpass", 0.07),
+  crack(o) {
+    ring(o, 0.35);
+    hiss(o, 0, 5200, 1400, 0.09, 0.3, "bandpass", 0.003);
+    hiss(o, 0.06, 3600, 700, 0.16, 0.18, "bandpass", 0.003);
+    tone(o, 0, 118, 0.5, 0.45, "triangle", 52);
+  },
   pick(o) {
     ring(o);
     strike(o, 0, 294, 0.2);

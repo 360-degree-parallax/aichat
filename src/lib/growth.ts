@@ -530,6 +530,11 @@ export function develop(c: Config, seed: string, start: number, epoch: string) {
       current = undefined;
     },
     value: (id: string) => stats.get(id)!.value,
+    // What a choice taught, outside of any lesson.
+    learn: (id: string, gain: number) => {
+      const s = stats.get(id);
+      if (s) s.value = Math.min(s.max, s.value + gain);
+    },
     award: (points: number) => {
       const actual = Math.min(99 * c.xpPerLevel - xp, points);
       xp += actual;

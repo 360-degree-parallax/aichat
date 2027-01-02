@@ -1,7 +1,7 @@
 import { keepErrands } from "./gameEdit";
 import { kindOf } from "./bonds";
 import { plot as schema, type Plot } from "./plot";
-import type { Condition, Stat } from "./stats";
+import { most, type Condition, type Stat } from "./stats";
 import { newStat, type Full } from "./upgrade";
 // A written plan becomes a running story: chapters turn into scenes, dated
 // notes into events, and conditions such as "재하 호감 80" into stat checks.
@@ -70,7 +70,7 @@ function conditions(d: Full, text: string, notes: Set<string>) {
         (x) => x.name && same(x.name, label),
       );
       const kind = kindOf(label);
-      if (!s && kind && d.stats.cast.length < 3) {
+      if (!s && kind && d.stats.cast.length < most.cast) {
         s = newStat(crypto.randomUUID(), {
           name: kind === "affinity" ? "호감도" : "신뢰도",
           type: "number",

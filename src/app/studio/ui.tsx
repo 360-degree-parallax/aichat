@@ -24,6 +24,7 @@ const shapes = {
   pause: "M8 5v14M16 5v14",
   grip: "M9 6v.01M9 12v.01M9 18v.01M15 6v.01M15 12v.01M15 18v.01",
   pen: "M4 20l1-5L16 4l4 4L9 19zM14 6l4 4",
+  folder: "M3 6h6l2 2h10v11H3z",
   image: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4",
   bolt: "M13 3L5 14h6l-1 7 8-11h-6z",
   trash: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",

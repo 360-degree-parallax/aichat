@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { call, explain, Failure } from "../../../lib/browser";
 import type { Screen } from "../../../lib/review";
 import { blocks, lookOf, named, stage } from "../../../lib/script";
+import { outcomes, weighs } from "../../../lib/fate";
 import { coerce, initial, label, slots } from "../../../lib/stats";
 import { toneOf } from "../../../lib/tone";
 import type { Full } from "../../../lib/upgrade";
@@ -79,6 +80,10 @@ export function Play({
     clear,
     send,
     back,
+    card,
+    drawn,
+    checks,
+    fates,
   } = useTalk<Full>({
     look,
     opening: local,
@@ -135,6 +140,11 @@ export function Play({
       value: s.id in seed ? coerce(s, seed[s.id]) : values[s.id],
     }));
   }, [chat, d.stats, d.cast, seed]);
+  const judged = useMemo(() => {
+    if (chat) return chat.play.judged;
+    const list = slots(d.stats, d.cast);
+    return weighs(list, initial(list), d.ai.dice, d.plot?.world?.growth);
+  }, [chat, d]);
   const price = chat
     ? chat.turnPrice
     : (work.prices.find((p) => p.id === d.ai.model)?.price ?? 0);
@@ -193,6 +203,11 @@ export function Play({
     onPass: (text: string, free?: true) => void send({ text, free }),
     meters,
     choices,
+    card,
+    drawn,
+    checks,
+    judged,
+    fates,
     gains,
     notes,
     text,
@@ -406,7 +421,20 @@ function Sheet({
         d.events.findIndex((x) => x.key === used.event!.key),
       ),
     ]);
-  if (used?.dice != null) rows.push(["주사위", String(used.dice), "", "ai", 0]);
+  const fate = frame && chat?.reader.turns[frame.turn]?.fate;
+  if (fate)
+    rows.push([
+      "판정",
+      outcomes[fate.result],
+      fate.ability + " " + fate.chance + "% · +" + fate.gain,
+      "stats",
+      Math.max(
+        0,
+        all.findIndex((s) => s.key === fate.id),
+      ),
+    ]);
+  else if (used?.dice != null)
+    rows.push(["주사위", String(used.dice), "", "ai", 0]);
   const heading = (text: string): ReactNode => (
     <h2 className="px-3 pb-1.5 font-bold">{text}</h2>
   );
