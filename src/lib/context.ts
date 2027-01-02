@@ -1,3 +1,4 @@
+import { chatBoundary } from "./chatGuard";
 import { compactScene, uniqueFacts } from "./compactScene";
 import { lucidStyle, style54, style57, style65 } from "./prose";
 import { compactNarration } from "./quality";
@@ -236,6 +237,8 @@ export async function context(
   const fixed =
     (extra ? extra + "\n" : "") +
     instruction +
+    "\n" +
+    chatBoundary +
     (room.story
       ? settings
         ? "\n#형식 " + script(settings, state.skills)
@@ -264,8 +267,6 @@ export async function context(
             cast.length > 1 ? cast.slice(1).map((c) => c.name) : undefined,
         }));
   const profile = JSON.stringify({
-    persona: room.persona || undefined,
-    pinned: room.pinned || undefined,
     opening,
   });
   const reduce =
@@ -324,6 +325,8 @@ export async function context(
             : undefined,
           dice: state.fate ? undefined : (state.dice ?? undefined),
           판정: state.fate ? told(state.fate) : undefined,
+          persona: room.persona || undefined,
+          pinned: room.pinned || undefined,
           input: text,
         }),
       },

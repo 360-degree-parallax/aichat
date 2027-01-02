@@ -138,6 +138,7 @@ export async function uploadImage(file: File, kind: Kind, name: string) {
   };
 }
 const reasons: Record<string, string> = {
+  unsupported_request: "이 요청은 보낼 수 없어요. 재화는 차감되지 않았어요. 입력이나 메모를 수정해 주세요.",
   gif_large:
     "움직이는 그림이 너무 크거나 길어요. 4MB 이하로, 크기나 길이를 줄여 주세요.",
   busy: "앞선 대답이 아직 끝나지 않았어요.",

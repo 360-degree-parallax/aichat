@@ -1,3 +1,8 @@
+import {
+  forbiddenRequest,
+  unsafeResponse,
+  maxResponseChars,
+} from "../../../lib/chatGuard";
 import { stylePool } from "../../../lib/stylePool";
 import {
   rankLibrary,
@@ -279,6 +284,8 @@ async function handlePOST(req: Request) {
           ? rows.pop()?.question
           : parsed.data.text;
     if (!text) return status(409);
+    if ([text, r.persona, r.pinned].some((v) => v && forbiddenRequest(v)))
+      return Response.json({ error: "unsupported_request" }, { status: 422 });
     // The choice being answered, and what was shown beside it.
     const tail = rows.at(-1);
     const chosen = tail?.choices.indexOf(text) ?? -1;
@@ -966,7 +973,7 @@ async function handlePOST(req: Request) {
                   failed = true;
                 },
                 onFinish: (event) => {
-                  if (scenePlan && event.finishReason === "length")
+                  if (event.finishReason === "length")
                     usage.outputTruncated = true;
                   Object.assign(usage, event.usage, {
                     cacheRead:
@@ -1024,14 +1031,27 @@ async function handlePOST(req: Request) {
           let answer = "";
           for await (const chunk of generated) {
             signal.throwIfAborted();
+            if (answer.length + chunk.length > maxResponseChars)
+              throw Error("Response limit");
             answer += chunk;
-            if (!scenePlan) controller.enqueue(new TextEncoder().encode(chunk));
           }
           signal.throwIfAborted();
           if (failed || !answer.trim()) throw Error();
           await complete(chatSlot, "ok");
           chatSlot = undefined;
           // A rejected generation releases the hold without a second model call.
+          if (
+            usage.outputTruncated ||
+            unsafeResponse(
+              answer,
+              system.map((s) => s.content),
+            )
+          ) {
+            usage.qualityFailure = usage.outputTruncated
+              ? "truncated"
+              : "policy";
+            throw Error("quality");
+          }
           if (scenePlan) {
             usage.prose = {
               version: version === 65 ? "1.2" : version === 57 ? "1.1" : "1.0",
@@ -1057,12 +1077,11 @@ async function handlePOST(req: Request) {
 
           saved = await finish("complete", answer);
           if (!saved) throw Error();
-          if (scenePlan)
-            controller.enqueue(
-              new TextEncoder().encode(
-                [answer, ...choices.map((c) => "[선택] " + c)].join("\n"),
-              ),
-            );
+          controller.enqueue(
+            new TextEncoder().encode(
+              [answer, ...choices.map((c) => "[선택] " + c)].join("\n"),
+            ),
+          );
           controller.close();
         } catch {
           await complete(
