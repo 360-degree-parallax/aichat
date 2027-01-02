@@ -35,8 +35,8 @@ async function handleGET(req: Request) {
       sql`select request_id,kind,delta,balance_after,created_at from ledger where owner_id=${user} order by id desc limit 50`,
     );
     const costs =
-      await tx.execute(sql`select stage,model,count(*)::int as calls,count(*) filter(where cost_nusd is null)::int as unknown,
- sum(cost_nusd)::text as known_nusd from model_attempts where owner_id=${user} and created_at>=now()-interval '24 hours' group by stage,model order by stage,model`);
+      await tx.execute(sql`select stage,count(*)::int as calls,count(*) filter(where cost_nusd is null)::int as unknown,
+ sum(cost_nusd)::text as known_nusd from model_attempts where owner_id=${user} and created_at>=now()-interval '24 hours' group by stage order by stage,model`);
     return Response.json(
       { ...balance, ...pricing, ledger, costs24h: costs },
       { headers: { "Cache-Control": "no-store" } },

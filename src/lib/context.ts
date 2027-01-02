@@ -22,7 +22,7 @@ function limit(value: string | undefined, fallback: number, max: number) {
 export const outputLimit = (plot = false, model = "") =>
   limit(
     process.env.CHAT_OUTPUT_TOKENS,
-    thinks(model) ? 4096 : plot ? 2048 : 1024,
+    thinks(model) || model.startsWith("gemini-") ? 4096 : plot ? 2048 : 1024,
     4096,
   );
 const cache = { anthropic: { cacheControl: { type: "ephemeral" } } };

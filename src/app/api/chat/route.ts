@@ -19,6 +19,7 @@ import { splitStory, readStory } from "../../../lib/story";
 import { scene } from "../../../lib/character";
 import { indexFacts } from "../../../lib/recall";
 import { wallet, settle, recordCost } from "../../../lib/wallet";
+import { engines, guide } from "../../../lib/generation93";
 import { models, first, quote } from "../../../lib/pricing";
 import { after } from "next/server";
 import { authorize, gate, network } from "../../../lib/guard";
@@ -204,7 +205,7 @@ async function handleGET(req: Request) {
           toTurn: b.end,
           ...b.value,
         })),
-        mode: live() ? "Claude" : "로컬 모의 응답",
+        mode: live() ? "FEVER" : "로컬 모의 응답",
       },
       { headers: { "Cache-Control": "no-store" } },
     );
@@ -390,7 +391,7 @@ async function handlePOST(req: Request) {
       blocked = [...plot.avoid, ...scenePlan.hidden];
     }
     const selected = parsed.data.model ?? preferred(r);
-    const model = live() ? selected : "mock";
+    const model = live() ? engines[selected] : "mock";
     const parent = rows.at(-1)?.request_id ?? null;
     await tx.execute(
       sql`update chat_turns set status='aborted' where chat_id=${r.id} and status='pending' and created_at<=now()-interval '2 minutes'`,
@@ -450,7 +451,7 @@ async function handlePOST(req: Request) {
         sql`update wallets set held=held+${price} where owner_id=${user}`,
       );
     await tx.execute(
-      sql`insert into chat_turns(owner_id,summary_every,chat_id,request_id,parent_id,question,model) values(${user},${r.summary_every},${r.id},${requestId},${parent},${text},${model})`,
+      sql`insert into chat_turns(owner_id,summary_every,chat_id,request_id,parent_id,question,model) values(${user},${r.summary_every},${r.id},${requestId},${parent},${text},${selected})`,
     );
     return {
       r,
@@ -783,8 +784,10 @@ async function handlePOST(req: Request) {
       decision.relationship,
       signal,
       job.secret,
-      selected,
-      [rules.chat, r.story ? rules.story : ""].filter(Boolean).join("\n"),
+      engines[selected],
+      [guide(selected, rows), rules.chat, r.story ? rules.story : ""]
+        .filter(Boolean)
+        .join("\n"),
       scenePlan && policy
         ? scenePlan.prompt + "\n" + policy.guide
         : scenePlan?.prompt,
@@ -821,6 +824,7 @@ async function handlePOST(req: Request) {
         changes: diff(settings.stats, before, stats),
       };
     }
+    usage.profile = selected;
     usage.prompt = prepared.metrics;
     if (scenePlan) {
       // context drops examples from the tail before reducing other prompt blocks.
@@ -835,7 +839,7 @@ async function handlePOST(req: Request) {
     if (live())
       chatSlot = await permit(
         "chat",
-        selected,
+        engines[selected],
         prepared.metrics.tokens,
         outputLimit(!!scenePlan, model),
       );
@@ -948,7 +952,9 @@ async function handlePOST(req: Request) {
                 model: model.startsWith("gemini-")
                   ? vertexModel(model)
                   : createAnthropic({ apiKey })(model),
-                providerOptions: restrain(model, true),
+                providerOptions: model.startsWith("gemini-")
+                  ? { vertex: { thinkingConfig: { thinkingLevel: "low" } } }
+                  : restrain(model, true),
                 system: model.startsWith("gemini-")
                   ? system.map((m) => m.content).join("\n\n")
                   : system,

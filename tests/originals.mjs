@@ -279,14 +279,14 @@ test("directed edition, private simulation, conditional ending and rewind", asyn
   const first = await send("탄다");
   assert.doesNotMatch(await first.text(), /열차가 섰다/);
   // The reader may pick a model for any turn.
-  const opus = "claude-opus-5-5";
+  const opus = "eclat";
   assert.match(await (await send("안녕", 200, opus)).text(), /대사\|진/);
   const [start, picked] = await Promise.all(
     ["", "&model=" + opus].map(async (m) =>
       (await req("chat?quote=1&chatId=" + chatId + m)).json(),
     ),
   );
-  assert.equal(start.model, "claude-haiku-5-5");
+  assert.equal(start.model, "veil");
   assert.equal(picked.model, opus);
   await send("더", 409);
   const state = await (await req("chat?chatId=" + chatId)).json();

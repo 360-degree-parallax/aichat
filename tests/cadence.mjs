@@ -69,7 +69,7 @@ test("room cadence, immediate fifth turn, repricing and branch changes", async (
   const first = await send();
   const prices = async () =>
     (await api("chat?quote=1&chatId=" + chatId)).prices.map((p) => p.listPrice);
-  assert.deepEqual(await prices(), [90, 11, 170]);
+  assert.deepEqual(await prices(), [45, 60, 120, 150, 150, 180]);
   await api("chat?model=unknown", "GET", undefined, 400);
   await api(
     "chat",
@@ -83,22 +83,21 @@ test("room cadence, immediate fifth turn, repricing and branch changes", async (
     400,
   );
   assert.equal(
-    (await api("wallet?model=claude-opus-5-5&chatId=" + chatId))
-      .unsummarizedTurns,
+    (await api("wallet?model=eclat&chatId=" + chatId)).unsummarizedTurns,
     1,
   );
   for (let i = 1; i < 5; i++) await send();
   for (let i = 0; i < 50 && !(await read()).memory.length; i++)
     await new Promise((r) => setTimeout(r, 60));
   assert.equal((await read()).memory[0].toTurn, 5);
-  assert.deepEqual(await prices(), [85, 10, 160]);
+  assert.deepEqual(await prices(), [45, 60, 120, 150, 150, 180]);
   await api("chats", "PATCH", { chatId, summaryEvery: 8 }, 400);
   await api("chats", "PATCH", { chatId, summaryEvery: 20 }, 204);
   await send();
   assert.equal((await read()).memory[0].toTurn, 5);
   await api("chats", "PATCH", { chatId, head: first }, 204);
   assert.equal((await read()).memory.length, 0);
-  assert.deepEqual(await prices(), [90, 11, 170]);
+  assert.deepEqual(await prices(), [45, 60, 120, 150, 150, 180]);
   assert.equal((await read()).room.summary_every, 20);
   await api("chats", "DELETE", { chatId }, 204);
 });

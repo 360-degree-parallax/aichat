@@ -38,11 +38,8 @@ test("credit settlement charges completed turns once and releases failed and abo
   t.after(() => db.end());
   process.env.CHAT_MODE = "claude";
   process.env.WELCOME_CREDITS = "1000";
-  const price = quote(
-    [{ levels: {}, summary_every: 5 }],
-    "claude-sonnet-5-5",
-  ).turnPrice;
-  assert.equal(price, 90);
+  const price = quote([{ levels: {}, summary_every: 5 }], "lune").turnPrice;
+  assert.equal(price, 120);
   const writer = await client.auth.signInAnonymously();
   assert.ifError(writer.error);
   const author = writer.data.user.id;
@@ -92,35 +89,38 @@ test("credit settlement charges completed turns once and releases failed and abo
           const [m] = await tx.execute(
             sql`select charged,paid_krw from ai_spend where owner_id=${user} and request_id=${id}`,
           );
-          assert.equal(m.charged, 90);
-          assert.equal(m.paid_krw, 40);
+          assert.equal(m.charged, 120);
+          assert.equal(m.paid_krw, 70);
         }
         assert.equal(await settle(tx, user, id, state, {}), false);
         const balance = await wallet(tx, user, true);
-        assert.equal(balance.available, 910);
+        assert.equal(balance.available, 880);
         assert.equal(balance.held, 0);
       }
       const entries = await tx.execute(
         sql`select delta from ledger where owner_id=${user} and kind='charge'`,
       );
       assert.equal(entries.length, 1);
-      assert.equal(entries[0].delta, -90);
+      assert.equal(entries[0].delta, -120);
       throw rollback;
     }),
     (e) => e === rollback,
   );
 });
 
-test("model prices reset on persisted summaries only, across cadence changes", () => {
+test("fixed prices persist across summaries, across cadence changes", () => {
   for (const interval of [5, 10, 20]) {
     const rows = Array.from({ length: interval }, () => ({
       summary_every: interval,
       levels: {},
     }));
     for (const [id, base, step] of [
-      ["claude-haiku-5-5", 10, 1],
-      ["claude-sonnet-5-5", 85, 5],
-      ["claude-opus-5-5", 160, 10],
+      ["veil", 45, 0],
+      ["reve", 60, 0],
+      ["lune", 120, 0],
+      ["rose", 150, 0],
+      ["rouge", 150, 0],
+      ["eclat", 180, 0],
     ]) {
       const before = rows.slice(0, -1);
       assert.equal(
@@ -274,14 +274,14 @@ test("plotted works charge by model in every mode, by persisted summary boundari
     levels: {},
   }));
   for (const tier of ["light", "standard", "cinematic"]) {
-    assert.equal(
-      quote(rows, undefined, true, 5, tier).model,
-      "claude-haiku-5-5",
-    );
+    assert.equal(quote(rows, undefined, true, 5, tier).model, "veil");
     for (const [m, base, step] of [
-      ["claude-haiku-5-5", 20, 1],
-      ["claude-sonnet-5-5", 70, 4],
-      ["claude-opus-5-5", 160, 10],
+      ["veil", 45, 0],
+      ["reve", 60, 0],
+      ["lune", 120, 0],
+      ["rose", 150, 0],
+      ["rouge", 150, 0],
+      ["eclat", 180, 0],
     ]) {
       const price = (r) => quote(r, m, true, 5, tier).turnPrice;
       assert.equal(price([]), base);
