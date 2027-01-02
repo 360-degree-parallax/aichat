@@ -10,6 +10,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { option } from "../lib/options";
 import { call, explain, Failure, request, useImage } from "../lib/browser";
 import type { News, stand } from "../lib/errands";
 import type { Detail } from "../lib/rooms";
@@ -244,7 +245,7 @@ export function useTalk<S = undefined>({
     const whole = live.answer
       .slice(0, live.answer.lastIndexOf("\n") + 1)
       .split("\n")
-      .filter((s) => !s.trim().startsWith("[선택]"))
+      .filter((s) => !option(s))
       .join("\n");
     return [
       ...settled,

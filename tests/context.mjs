@@ -273,6 +273,45 @@ test("invalid local embeddings and model outage preserve keyword recall", async 
 });
 
 const { readStory, splitStory } = await import("../src/lib/story.ts");
+const { heal } = await import("../src/lib/options.ts");
+test("a numbered list becomes choices and a roll stays out of the prose", () => {
+  const told =
+    "그가 웃는다.\n\n주사위 결과(8)로는 큰 단서는 보이지 않는다.\n주사위는 19였다. 당신은 균형을 잡았다.\n\n1. 문을 연다.\n2. **이름을 묻는다.**\n3) 물러선다.";
+  const { answer, choices } = splitStory(told);
+  assert.deepEqual(choices, ["문을 연다.", "이름을 묻는다.", "물러선다."]);
+  assert.equal(
+    answer,
+    "그가 웃는다.\n\n큰 단서는 보이지 않는다.\n당신은 균형을 잡았다.",
+  );
+  for (const s of [
+    "비.\n- [선택] a\n- [선택] b",
+    "비.\n**[선택1]** a\n**[선택2]** b",
+    "비.\n선택지:\n① a\n② b",
+  ])
+    assert.deepEqual(splitStory(s), { answer: "비.", choices: ["a", "b"] });
+  // A list inside the story, or one out of order, is the story's own.
+  for (const s of [
+    "1. 첫째\n2. 둘째\n그가 말했다.",
+    "그는 셌다.\n3. 셋\n4. 넷",
+  ])
+    assert.equal(splitStory(s).answer, s);
+  // Answers kept before this was understood read the same, and only those.
+  const stock = ["조금 더 이야기해 줘.", "잠시 주변을 살핀다."];
+  assert.deepEqual(heal({ answer: told, choices: stock }).choices, choices);
+  assert.deepEqual(
+    heal({ answer: "비.\n1. a\n2. b", choices: [] }).choices,
+    [],
+  );
+  assert.deepEqual(heal({ answer: "비.", choices: ["x", "y"] }).choices, [
+    "x",
+    "y",
+  ]);
+  assert.equal(
+    splitStory("주사위를 굴리는 소리가 났다.").answer,
+    "주사위를 굴리는 소리가 났다.",
+  );
+});
+
 test("story options stay outside memory and scenes follow each speaker", () => {
   const { answer, choices } = splitStory(
     "비가 온다.\n[대사|윤] 안녕\n[독백|진] 늦었다\n[선택] a\n[선택] a\n[선택] b",
