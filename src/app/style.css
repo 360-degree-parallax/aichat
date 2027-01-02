@@ -352,6 +352,16 @@ dialog.sheet-up::backdrop {
 .mood-line {
   transition: opacity 0.45s;
 }
+/* The story fills each row to its end, as a printed page does. */
+.mood-log .mood-line {
+  text-wrap: wrap;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+.mood-log:not(.fight-log) .mood-line {
+  text-align: justify;
+  text-justify: inter-character;
+}
 .fight-key i {
   color: #f4d6f4;
   background: rgb(18 13 24 / 0.6);

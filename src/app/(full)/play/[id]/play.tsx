@@ -44,7 +44,7 @@ export function Talk({ id }: { id: string }) {
   const router = useRouter();
   const [model, setModel] = usePref<string>("model:" + id, "");
   const [size, setSize] = usePref<Size>("size", "normal");
-  const [auto, setAuto] = usePref<Flag>("auto", "off");
+  const [auto, setAuto] = usePref<Flag>("auto", "on");
   const [pace, setPace] = usePref<Pace>("pace", "1");
   const [announce, setAnnounce] = usePref<Flag | "">("announce", "");
   const [font, setFont] = usePref<"serif" | "sans">("font", "serif");
@@ -61,15 +61,12 @@ export function Talk({ id }: { id: string }) {
     setPage(null);
     requestAnimationFrame(() => opener.current?.focus());
   }, []);
-  // The story waits while earlier lines are being read.
-  const [looking, setLooking] = useState(false);
   const opened = useRef(false);
   const [failed, setFailed] = useState<unknown>(null);
   const talk = useTalk({
     opening: none,
     model: model || undefined,
     onStart: () => setPage(null),
-    pace: auto === "on" && !page && !looking ? Number(pace) : 0,
     announce: announce ? announce === "on" : undefined,
   });
   const { chat, setChat, setRoom, setAt, busy, tell } = talk;
@@ -155,7 +152,8 @@ export function Talk({ id }: { id: string }) {
     frames: talk.frames,
     pos: talk.pos,
     setAt,
-    onLook: setLooking,
+    auto: auto === "on" && !page,
+    pace: Number(pace),
     busy,
     title: chat.room.title,
     sub: time ? String(time) : opening.scenario.title,
@@ -347,15 +345,13 @@ export function Talk({ id }: { id: string }) {
                 on={auto === "on"}
                 onChange={(on) => setAuto(on ? "on" : "off")}
               />
-              {auto === "on" && (
-                <Pick
-                  wide
-                  text="자동 진행 속도"
-                  value={pace}
-                  onChange={setPace}
-                  options={paces}
-                />
-              )}
+              <Pick
+                wide
+                text="글 나오는 속도"
+                value={pace}
+                onChange={setPace}
+                options={paces}
+              />
             </div>
             <Toggle
               text="상태값 변화 표시"
