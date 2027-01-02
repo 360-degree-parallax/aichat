@@ -75,3 +75,5 @@ from public.ad_pool;
 ```
 
 테스트는 Node 24에서 `node --test tests/adChat.mjs tests/adLedger.mjs`로 실행한다. 외부 호출을 대체하고 임시 PostgreSQL에서 실제 마이그레이션과 라우트 SQL을 실행한다.
+
+Docker가 실행 중이면 `npm run test:local`로 로컬 Supabase와 앱 서버를 준비하고 전체 테스트를 실행한다. `tests/adCallback.mjs`는 로컬 PostgreSQL에 임시 예약 두 건을 만들고 같은 거래 ID로 서명한 콜백을 동시에 보낸다. 먼저 승인된 예약은 재전송해도 200을 반환하며 다른 예약은 409로 거절한다. 위조 서명은 403으로 거절한다. 테스트가 끝나면 임시 예약을 지운다. 실제 광고나 유료 AI 호출은 발생하지 않는다.

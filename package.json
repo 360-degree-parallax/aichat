@@ -11,6 +11,7 @@
     "payments:worker": "node --env-file-if-exists=.env.local scripts/secure-cli.mjs payments --watch",
     "finance:close": "node --env-file-if-exists=.env.local scripts/secure-cli.mjs close",
     "test": "node --test tests/*.mjs",
+    "test:local": "node scripts/local.mjs --test",
     "db:stop": "supabase stop",
     "privacy:preview": "node --env-file-if-exists=.env.local scripts/privacy.mjs",
     "privacy:worker": "node --env-file-if-exists=.env.local scripts/privacy.mjs --apply --watch",
