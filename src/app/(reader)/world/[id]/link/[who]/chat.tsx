@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Talk } from "../../../../../../lib/sns";
 import { Pic } from "../../../../../studio/ui";
 import { State } from "../../../../cards";
-import { Top, useSns } from "../../social";
+import { tint, Top, useSns } from "../../social";
 
 type Line = { key: string; note: string; mine: boolean; text: string };
 const linesOf = (t: Talk): Line[] =>
@@ -60,17 +60,21 @@ function Room({ t }: { t: Talk }) {
   const ask = done ? t.notes.at(-1) : undefined;
   return (
     <div className="absolute inset-0 flex h-(--tall) flex-col overflow-hidden bg-[#120C1C] pb-(--dock) text-white">
-      <div className="relative h-[48%] shrink-0 overflow-hidden">
-        <Pic
-          id={t.picture}
-          alt=""
-          position="50% 5%"
-          className="absolute! inset-0 bg-[#15121b]!"
-        />
-        <div className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_58%,#120C1C)]" />
-        <div className="absolute inset-x-5 bottom-2.5">
+      <div className="absolute inset-x-0 top-0 h-[64%] overflow-hidden">
+        <span className="sns-drift absolute inset-0">
+          <Pic
+            id={t.picture}
+            alt=""
+            position="50% 5%"
+            className="absolute! inset-0 bg-[#15121b]!"
+          />
+        </span>
+        <div className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_44%,rgb(18_12_28/.8)_74%,#120C1C)]" />
+      </div>
+      <div className="relative h-[46%] shrink-0">
+        <div className="absolute inset-x-5 bottom-2.5 [text-shadow:0_1px_3px_#120C1C,0_0_14px_#120C1C]">
           <h2
-            className="truncate text-[29px] font-extrabold leading-[1.3]"
+            className="truncate text-[32px] font-extrabold leading-[1.3]"
             style={{ color: t.color }}
           >
             {t.short}
@@ -84,16 +88,19 @@ function Room({ t }: { t: Talk }) {
         role="log"
         aria-label={t.short + " 대화"}
         onClick={() => !done && setShown(lines.length)}
-        className="st-strip min-h-0 flex-1 overflow-y-auto overscroll-contain px-[18px]"
+        className="st-strip relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-[18px] [mask-image:linear-gradient(to_bottom,transparent,#000_14px)]"
       >
-        <div className="flex min-h-full flex-col gap-[7px] py-2">
+        <div className="flex min-h-full flex-col justify-end gap-[7px] pb-3 pt-4">
           {lines.slice(0, shown).map((l) => (
             <p
               key={l.key}
               className={
                 "sns-line max-w-[84%] break-keep rounded-[5px] px-[15px] py-2.5 text-[16px] leading-[1.45] " +
-                (l.mine ? "self-end bg-[#6A3FB5]" : "self-start bg-[#33264A]")
+                (l.mine
+                  ? "self-end bg-[linear-gradient(100deg,#C2347F,#7B3FC9)]"
+                  : "self-start")
               }
+              style={l.mine ? undefined : { background: tint(t.color) }}
             >
               {l.text}
             </p>
@@ -101,7 +108,8 @@ function Room({ t }: { t: Talk }) {
           {next && !next.mine && (
             <p
               aria-label="입력하고 있어요"
-              className="sns-typing flex h-[43px] items-center gap-1 self-start rounded-[5px] bg-[#33264A] px-4"
+              className="sns-typing flex h-[43px] items-center gap-1 self-start rounded-[5px] px-4"
+              style={{ background: tint(t.color), color: t.color }}
             >
               <i />
               <i />
@@ -115,7 +123,7 @@ function Room({ t }: { t: Talk }) {
         <div
           role="group"
           aria-label="답장 고르기"
-          className="flex shrink-0 flex-col gap-2 px-[18px] pb-4 pt-2"
+          className="sns-rise relative flex shrink-0 flex-col gap-2 px-[18px] pb-4 pt-1"
         >
           {ask.replies.map((text, i) => (
             <button
@@ -127,7 +135,7 @@ function Room({ t }: { t: Talk }) {
                 await answer(ask.id, i as 0 | 1);
                 setBusy(false);
               }}
-              className="min-h-[52px] break-keep rounded-[6px] border-[1.5px] border-[#9B82D8] bg-[#1D1430] px-4 py-2 text-[16px] font-bold leading-[1.4] disabled:opacity-60"
+              className="min-h-[52px] break-keep rounded-[6px] border-[1.5px] border-[#B59AF0] bg-[#1D1430] active:bg-[#33264A] px-4 py-2 text-[16px] font-bold leading-[1.4] disabled:opacity-60"
             >
               {text}
             </button>

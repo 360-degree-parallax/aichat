@@ -11,7 +11,7 @@ import {
 import { call } from "../../../../lib/browser";
 import type { Sns } from "../../../../lib/sns";
 import { useLoad } from "../../../session";
-import { Icon, useToast } from "../../../studio/ui";
+import { Icon, Pic, useToast } from "../../../studio/ui";
 import { State } from "../../cards";
 import { useReader } from "../../frame";
 
@@ -114,6 +114,32 @@ export const Top = ({
     </h1>
     {children}
   </header>
+);
+// What someone says sits on a dark shade of their own colour.
+export const tint = (color: string) =>
+  "color-mix(in srgb, " + color + " 20%, #21172F)";
+// A tall portrait cut down to its face.
+export const Face = ({
+  id,
+  size,
+  ring,
+}: {
+  id: string | null;
+  size: number;
+  ring?: string;
+}) => (
+  <span
+    className="block shrink-0 rounded-full"
+    style={ring ? { boxShadow: "0 0 0 2px #120C1C, 0 0 0 4px " + ring } : {}}
+  >
+    <Pic
+      id={id}
+      alt=""
+      position="50% 7%"
+      className="rounded-full bg-[#33264A]! text-white/60!"
+      size={size}
+    />
+  </span>
 );
 export const New = ({ n }: { n: number }) =>
   n > 0 && (
