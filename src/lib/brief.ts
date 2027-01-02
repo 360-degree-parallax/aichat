@@ -12,6 +12,10 @@ const length = (s: string) => Array.from(s).length;
 function chunks(source: string) {
   const out: string[] = [];
   for (const paragraph of source.split(/\r?\n/)) {
+    if (paragraph.trim().startsWith("[고정]")) {
+      out.push(paragraph.trim());
+      continue;
+    }
     let chars = Array.from(paragraph.trim());
     while (chars.length > 500) {
       let n = 500;

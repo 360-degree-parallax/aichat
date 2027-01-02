@@ -2158,8 +2158,9 @@ test("quality clamps both directions, rejects unknown actors and impossible thre
     );
 });
 
-const { profile: profile50, feedback: feedback50 } =
+const { profile: profile50, feedback: legacyFeedback } =
   await import("../src/lib/prose.ts");
+const feedback50 = (answers) => legacyFeedback(answers, 54);
 test("quality 50 counts visible Unicode and adjusts length and shape without echoing history", () => {
   const raw = "[대사|진] 네🌿\n[독백|진] 음\n밤\n[선택] 비공개";
   assert.deepEqual(profile50(raw), {
@@ -2171,7 +2172,7 @@ test("quality 50 counts visible Unicode and adjusts length and shape without ech
     pattern: "말글",
   });
   for (const n of [1000, 1300])
-    assert.equal(profile50("가".repeat(n)).range, "target");
+    assert.equal(profile50("가".repeat(n), 54).range, "target");
   assert.match(feedback50([raw, raw, raw]).join(), /1250.*지문으로 시작.*교차/);
   assert.doesNotMatch(feedback50([raw, raw, raw]).join(), /비공개|진|🌿/);
   assert.match(

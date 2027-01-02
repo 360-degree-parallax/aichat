@@ -453,10 +453,11 @@ async function handlePOST(req: Request) {
     abort.signal,
     AbortSignal.timeout(90000),
   ]);
-  const { version, rules } = await activePrompts();
+  const { version: promptVersion, rules } = await activePrompts();
+  const version = activeStyle(job.curated.genre);
   const usage: Record<string, unknown> = {
     parentCount: rows.at(-1)?.free_actions?.length ?? 0,
-    promptVersion: version,
+    promptVersion,
     tier: r.opening?.tier,
 
     trial: live() && !verified(profile),
@@ -676,7 +677,6 @@ async function handlePOST(req: Request) {
       .slice(-2)
       .flatMap((row) => [row.question, row.answer])
       .join("\n");
-    const version = activeStyle(job.curated.genre);
     const policy =
       version !== 55
         ? undefined
@@ -950,7 +950,7 @@ async function handlePOST(req: Request) {
           if (scenePlan) {
             usage.prose = {
               version: version === 65 ? "1.2" : version === 57 ? "1.1" : "1.0",
-              ...proseProfile(answer),
+              ...proseProfile(answer, version),
             };
             const reason = scenePlan.qualityCheck(answer);
             if (reason || usage.outputTruncated || !valid(answer)) {
