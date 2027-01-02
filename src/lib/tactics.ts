@@ -606,6 +606,13 @@ export function clash(x: Scene, order: Order | undefined, aim?: string) {
   return over();
 }
 
+// Picks "로" after vowel or ㄹ, otherwise "으로".
+export const ro = (s: string) => {
+  const c = s.charCodeAt(s.length - 1) - 0xac00;
+  const jong = c >= 0 && c < 11172 ? c % 28 : -1;
+  return jong === 0 || jong === 8 ? "로" : "으로";
+};
+
 // What happened, for the story model. The same words the plain rules use.
 export const told = (b: Beat) => {
   const what: Record<Beat["kind"], string> = {
@@ -616,7 +623,7 @@ export const told = (b: Beat) => {
     state: b.name + " 걸림",
     cure: b.name + " 풀림",
     tick: b.name + " HP" + (b.n! > 0 ? "+" : "") + b.n,
-    stuck: b.name + "으로 못 움직임",
+    stuck: b.name + ro(b.name ?? "") + " 못 움직임",
     guard: "방어 자세",
     charge: "힘을 모음(다음 공격 2배)",
     watch: "지켜봄",
