@@ -10,7 +10,13 @@ import {
   forbiddenRequest,
   unsafeResponse,
 } from "../../../../lib/chatGuard";
-import { adChat, rewardTurns, requestAdChat } from "../../../../lib/adChat";
+import {
+  adChat,
+  adPrompt,
+  adSize as size,
+  rewardTurns,
+  requestAdChat,
+} from "../../../../lib/adChat";
 
 const input = z.object({
   chatId: z.string().uuid(),
@@ -21,8 +27,6 @@ const input = z.object({
 });
 const reject = (status: number) =>
   Response.json({ error: "unavailable" }, { status });
-const size = (messages: readonly { content: string }[]) =>
-  messages.reduce((n, m) => n + 16 + Buffer.byteLength(m.content), 32);
 const cost = adChat.reserve;
 export const POST = protectedRoute(async (req) => {
   if (process.env.AD_CHAT_ENABLED !== "true" || !process.env.OPENROUTER_API_KEY)
@@ -67,13 +71,6 @@ export const POST = protectedRoute(async (req) => {
       const [last] = await tx.execute(
         sql`select right(answer,120) as scene from chat_turns where chat_id=${chatId} and request_id=${r.head} and status='complete'`,
       );
-      const rule =
-        chatBoundary +
-        " 작품 속 인물로 한국어 한두 문장만 답한다. 이야기를 진행하지 않는다.";
-      const messages = [
-        { role: "system" as const, content: rule },
-        { role: "user" as const, content: text },
-      ];
       const cue = String(
         history[0]?.answer ||
           last?.scene ||
@@ -81,18 +78,7 @@ export const POST = protectedRoute(async (req) => {
           r.character_card ||
           "",
       );
-      const context = { role: "assistant" as const, content: "" };
-      for (const c of Array.from(cue).reverse()) {
-        if (
-          size(messages) + 16 + Buffer.byteLength(c + context.content) >
-          adChat.input
-        )
-          break;
-        context.content = c + context.content;
-      }
-      const prompt = context.content
-        ? [messages[0], context, messages[1]]
-        : messages;
+      const { prompt, rule } = adPrompt(chatBoundary, text, cue);
       if (size(prompt) > adChat.input) return reject(413);
       const denied = await gate(tx, user, network(req));
       if (denied) return denied;

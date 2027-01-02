@@ -81,3 +81,28 @@ export async function requestAdChat(
     throw new Error("Incomplete ad chat response");
   return { answer, usage };
 }
+
+export const adSize = (messages: readonly { content: string }[]) =>
+  messages.reduce((n, m) => n + 16 + Buffer.byteLength(m.content), 32);
+export function adPrompt(chatBoundary: string, text: string, cue: string) {
+  const rule =
+    chatBoundary +
+    " 작품 속 인물로 한국어 한두 문장만 답한다. 이야기를 진행하지 않는다.";
+  const messages = [
+    { role: "system" as const, content: rule },
+    { role: "user" as const, content: text },
+  ];
+  const context = { role: "assistant" as const, content: "" };
+  for (const c of Array.from(cue).reverse()) {
+    if (
+      adSize(messages) + 16 + Buffer.byteLength(c + context.content) >
+      adChat.input
+    )
+      break;
+    context.content = c + context.content;
+  }
+  const prompt = context.content
+    ? [messages[0], context, messages[1]]
+    : messages;
+  return { prompt, rule };
+}
