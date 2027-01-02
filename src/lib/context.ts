@@ -249,9 +249,7 @@ export async function context(
       : "") +
     (sceneGuide
       ? version === 65
-        ? state.profile === "vice" || state.profile === "rouge"
-          ? style65.replace("800~1000자", "1300자")
-          : style65
+        ? style65
         : version === 57
           ? style57
           : version === 54

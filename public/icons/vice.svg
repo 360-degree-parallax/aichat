@@ -1,4 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="128" height="128">
-  <linearGradient id="vice" x2="0.85" y2="1"><stop stop-color="#FF8262"/><stop offset="1" stop-color="#C22585"/></linearGradient>
-  <path fill="url(#vice)" fill-rule="evenodd" d="M46 92C25 79 8 60 10 41Q12 24 26 15Q24 33 39 37Q57 30 52 5Q76 14 72 39Q83 36 85 23C100 50 83 74 55 92Q51 95 46 92ZM50 77C55 70 68 63 67 54C66 45 55 44 50 52C44 44 33 46 33 55C33 64 45 71 50 77Z"/>
+  <linearGradient id="vice" x1=".24" y1=".04" x2=".74" y2=".96">
+    <stop stop-color="#FF8262"/>
+    <stop offset="1" stop-color="#C22585"/>
+  </linearGradient>
+  <path fill="url(#vice)" fill-rule="evenodd" d="M46 94C23 80 7 63 8 43Q9 27 22 16Q26 13 26 18Q25 32 37 37C50 30 55 19 51 8Q49 2 55 5C69 12 77 25 73 41Q82 37 84 26Q85 21 88 26C102 57 80 80 54 94Q50 96.5 46 94ZM50 78C56 71 70 63 70 53C70 42 56 40 50 50C44 40 30 42 30 53C30 63 44 71 50 78Z"/>
 </svg>
