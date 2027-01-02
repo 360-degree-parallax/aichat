@@ -348,7 +348,7 @@ export function Home() {
           </Ask>
         )}
         {row("FEVER가 고른 이야기", "오늘 밤엔 뭘 읽을까?", from("pick"))}
-        <Ask about="LINK" title="지금 누가 말을 걸었을까?">
+        <Ask about="링크" title="지금 누가 말을 걸었을까?">
           <Link
             href="/world"
             className="relative mx-4 block h-[168px] overflow-hidden rounded-[20px] border border-white/12"
@@ -368,7 +368,7 @@ export function Home() {
                 이야기에서 만난 사람이 먼저 연락해 와요
               </b>
               <span className="mt-1.5 flex items-center gap-1 text-[13px] text-white/75">
-                LINK 보러 가기
+                링크 보러 가기
                 <Icon name="right" size={13} />
               </span>
             </span>

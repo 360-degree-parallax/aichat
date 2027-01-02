@@ -7,7 +7,7 @@ import { Icon, type Shape } from "./studio/ui";
 const tabs: [string, string, Shape, string[]][] = [
   ["/", "홈", "home", ["/works", "/search", "/start", "/authors"]],
   ["/talks", "스토리", "chat", ["/play", "/book", "/news"]],
-  ["/world", "LINK", "link", []],
+  ["/world", "링크", "link", []],
   [
     "/me",
     "마이",

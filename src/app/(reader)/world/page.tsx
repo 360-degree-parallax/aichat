@@ -25,7 +25,7 @@ export default function Worlds() {
           이야기에서 만난 사람이 연락해 와요
         </h1>
         <span className="text-balance">
-          이야기를 시작하면 이야기마다 LINK가 하나씩 생겨요.
+          이야기를 시작하면 이야기마다 링크가 하나씩 생겨요.
         </span>
         <Link
           href="/"
@@ -38,7 +38,7 @@ export default function Worlds() {
   return (
     <>
       <header className="flex h-14 items-center justify-between pl-5 pr-2">
-        <h1 className="text-[22px] font-extrabold">LINK</h1>
+        <h1 className="text-[22px] font-extrabold">링크</h1>
         {pages.controls}
       </header>
       <div className="px-5 pb-4">
@@ -80,7 +80,7 @@ export default function Worlds() {
                       </span>
                     ) : !s.worlds ? (
                       <span className="mt-2.5 text-[13px] text-white/75">
-                        LINK를 준비하고 있어요
+                        링크를 준비하고 있어요
                       </span>
                     ) : (
                       <>

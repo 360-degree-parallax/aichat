@@ -579,36 +579,7 @@ dialog.sheet-up::backdrop {
   content: none;
 }
 .mood-deed {
-  font-size: calc(14px * var(--say, 1));
   color: #d9c9dc;
-}
-.mood-deed:not(:last-child) {
-  margin-bottom: 2px;
-}
-.mood-deed:not(:first-child) {
-  margin-top: 2px;
-}
-/* A ring that fills as far as the luck goes. */
-.mood-odds {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  filter: drop-shadow(0 0 7px rgb(255 107 166 / 0.45));
-  background:
-    radial-gradient(closest-side, rgb(30 12 34 / 0.92) 86%, transparent 88%),
-    conic-gradient(
-      from 0deg,
-      #ff6ba6,
-      #b46bff var(--odds),
-      rgb(255 255 255 / 0.16) 0
-    );
-}
-.mood-odds b {
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  color: #fff;
 }
 /* The one thing most readers will do next: lit like the hour it is now. */
 .mood-choice.mood-main {

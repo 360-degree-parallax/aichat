@@ -127,7 +127,7 @@ function People({ id, sns }: { id: string; sns: Sns }) {
         </p>
       )}
       {now && <Dots n={pairs.length} at={flip.at} colors={now} />}
-      <Top back="/world" label="이야기 고르기로" title="LINK">
+      <Top back="/world" label="이야기 고르기로" title="링크">
         <span className="text-[15px] font-semibold text-white/85">
           {list.length} / {sns.people}명
         </span>
