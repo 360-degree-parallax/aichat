@@ -67,10 +67,10 @@ async function sdk() {
       const s = document.createElement("script");
       s.src = "https://js.tosspayments.com/v2/standard";
       s.onload = () => resolve();
-      s.onerror = () => reject(Error("결제창 연결 실패"));
+      s.onerror = () => reject(Error("결제창을 열지 못했어요. 잠시 뒤 다시 시도해 주세요."));
       document.head.append(s);
     });
-  if (!g.TossPayments) throw Error("결제창 연결 실패");
+  if (!g.TossPayments) throw Error("결제창을 열지 못했어요. 잠시 뒤 다시 시도해 주세요.");
   return g.TossPayments;
 }
 const fmt = (n: number) => n.toLocaleString("ko-KR");
@@ -257,7 +257,7 @@ export default function Credits() {
                   </button>
                 ))}
               </div>
-              <p>1 C = 1원 · 부가세 포함 · 카드 결제</p>
+              <p>1크레딧(C) = 1원 · 부가세 포함 · 카드 결제</p>
               <button
                 className="pay"
                 disabled={!available}
@@ -283,7 +283,7 @@ export default function Credits() {
                   <div>
                     <b>{fmt(o.amount)}원</b>
                     <span>
-                      {o.review_at ? "운영자 확인 필요" : names[o.state]}
+                      {o.review_at ? "결제 확인 중" : names[o.state]}
                     </span>
                   </div>
                   <p>

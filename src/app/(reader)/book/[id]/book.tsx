@@ -61,7 +61,7 @@ function Memory({
             await call("chats", "PATCH", { chatId: id, pinned });
             put({ ...data, room: { ...data.room, pinned: pinned.trim() } });
             setDraft(null);
-            toast("저장했어요. 다음 대답부터 기억해요.");
+            toast("저장했어요. 다음 답에 반영돼요.");
           } catch (e) {
             toast(explain(e));
           } finally {

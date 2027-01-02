@@ -149,7 +149,7 @@ function One({
         )}
         {!numbers.length && !words.length && !tie && (
           <p className="mt-3 text-[14px] text-[#E0D6E4]">
-            아직 보여 드릴 상태가 없어요.
+            아직 변화가 없어요.
           </p>
         )}
       </div>

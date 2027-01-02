@@ -118,13 +118,13 @@ export function Menu({
         />
         <Row
           icon="clock"
-          text="상태 히스토리"
+          text="상태 기록"
           onClick={() => open("history")}
         />
         <Row icon="text" text="지난 대화" onClick={() => open("past")} />
         <Row
           icon="ai"
-          text="AI 모델"
+          text="대화 모델"
           side={chat.prices.find((p) => p.id === chat.model)?.name}
           onClick={() => open("model")}
         />
@@ -338,7 +338,7 @@ export function Models({
           );
         })}
       <p className="px-1 text-[13px] text-[#C9BFD0]">
-        바꾼 모델은 다음 대답부터 써요. 언제든 다시 바꿀 수 있어요.
+        다음 답부터 적용돼요.
       </p>
     </div>
   );

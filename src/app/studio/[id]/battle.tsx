@@ -114,7 +114,7 @@ function Base({
       <Group title="전투 방식">
         <Switch
           label="기술과 상태 이상이 있는 턴제 전투"
-          note="RPG 만들기 2003처럼 속도에 따라 차례가 돌아오고, 기술, 상태 이상, 적의 행동 패턴, 치명타를 써요. 새로 시작하는 대화부터 적용돼요."
+          note="속도에 따라 차례가 돌아오고, 기술, 상태 이상, 적의 행동 패턴, 치명타를 써요. 새로 시작하는 대화부터 적용돼요."
           on={!!c.tactics}
           onChange={(on) => edit((c) => void (c.tactics = on))}
         />

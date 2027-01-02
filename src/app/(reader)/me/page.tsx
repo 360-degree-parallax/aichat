@@ -365,7 +365,7 @@ function Profile({ account, onClose, onSaved }: Part) {
               },
               (e) => {
                 if (e instanceof Failure && e.status === 409)
-                  setError("이미 누가 쓰고 있는 이름이에요.");
+                  setError("이미 사용 중인 닉네임이에요.");
                 else throw e;
               },
             ),
@@ -440,7 +440,7 @@ function Selves({ account, onClose, onSaved }: Part) {
             onChange={(description) => setEdit({ ...edit, description })}
           />
           <p className="text-[13px] text-[#71717A]">
-            새로 시작하는 회차부터 쓰여요. 이미 읽던 회차는 그대로예요.
+            새 회차부터 적용돼요.
           </p>
           <button disabled={busy || !edit.name.trim()} className={main}>
             저장하기
