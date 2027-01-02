@@ -76,7 +76,7 @@ function Posters({
                 alt=""
                 // A finished poster has its title near the foot.
                 position={poster ? "50% 85%" : "50% 30%"}
-                className="h-[calc(100%-135px)] w-full bg-[#0A080E]!"
+                className="h-[calc(100%-165px)] w-full bg-[#0A080E]!"
               />
             )}
             {ink === "#fff" && (
@@ -85,7 +85,7 @@ function Posters({
             <span
               className={
                 "home-foot absolute inset-x-0 bottom-0 " +
-                (poster ? "h-[230px] [--solid:95px]" : "h-[58%]")
+                (poster ? "h-[260px] [--solid:95px]" : "h-[58%]")
               }
             />
             <span className="absolute inset-x-0 bottom-0 flex flex-col items-center px-5 pb-10 text-center">
@@ -107,8 +107,16 @@ function Posters({
                   </span>
                 ))}
               </span>
-              <b className="line-clamp-2 text-balance break-keep text-[19px] leading-[1.4] tracking-[-.3px]">
-                {w.pitch || opening(w.intro)}
+              <b className="line-clamp-3 break-keep text-[19px] leading-[1.4] tracking-[-.3px]">
+                {/* A new line in the editor's words stands a little apart. */}
+                {(w.pitch || opening(w.intro)).split(/\n+/).map((l, k) => (
+                  <span
+                    key={k}
+                    className={"block text-balance " + (k ? "mt-1.5" : "")}
+                  >
+                    {l}
+                  </span>
+                ))}
               </b>
             </span>
           </Link>

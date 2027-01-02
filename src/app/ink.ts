@@ -33,10 +33,15 @@ export function inkOver(img?: HTMLImageElement | null) {
           sum.forEach((_, k) => (sum[k] += data[i * 4 + k]));
       return sum.map((v) => v / ((to - from) * 4));
     };
-    // The brand sits on the left and the buttons on the right.
-    const sides = [mean(1, 11), mean(25, 32)];
-    if (sides.some(([r, g, b]) => 0.299 * r + 0.587 * g + 0.114 * b < 150))
-      return white;
+    // The brand sits on the left and the buttons on the right. One dark spot
+    // under either would swallow dark letters.
+    const dark = (i: number) => {
+      const [r, g, b] = mean(i, i + 1);
+      return 0.299 * r + 0.587 * g + 0.114 * b < 140;
+    };
+    for (let i = 1; i < 32; i++)
+      if ((i < 12 || i > 24) && dark(i)) return white;
+    const sides = [mean(1, 12), mean(25, 32)];
     const [r, g, b] = sides[0].map((v, k) => (v + sides[1][k]) / 2);
     const max = Math.max(r, g, b);
     const d = max - Math.min(r, g, b);

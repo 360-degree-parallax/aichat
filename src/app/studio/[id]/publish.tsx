@@ -181,9 +181,10 @@ export function Publish() {
               value={d.intro}
               onChange={(v) => change((d) => void (d.intro = v))}
             />
-            <Input
+            <Area
+              rows={2}
               label="MD 추천 문구"
-              hint="홈에서 그림 아래에 나와요. 비우면 소개글 첫 문장이 나와요."
+              hint="홈에서 그림 아래에 나와요. 줄을 바꾸면 그대로 보이고, 비우면 소개글 첫 문장이 나와요."
               max={60}
               value={d.pitch ?? ""}
               onChange={(v) => change((d) => void (d.pitch = v || undefined))}
