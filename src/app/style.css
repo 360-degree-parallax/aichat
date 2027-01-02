@@ -1261,7 +1261,7 @@ dialog.sheet-up::backdrop {
     );
 }
 .model-symbol > * {
-  width: clamp(84px, calc(var(--tall) * 0.165), 140px);
+  width: clamp(72px, calc(var(--tall) * 0.25 - 72px), 140px);
   height: auto;
   filter: drop-shadow(
     0 10px 34px color-mix(in srgb, var(--a) 65%, transparent)

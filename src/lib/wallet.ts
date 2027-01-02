@@ -6,7 +6,7 @@ const credits = z.coerce.number().int().min(0).max(1000000);
 // Call under the same per-account advisory lock used for turn submission.
 export async function wallet(tx: Tx, user: string, eligible: boolean) {
   // Everyone gets the same gift, once, with or without an address.
-  const initial = credits.parse(process.env.WELCOME_CREDITS ?? 120);
+  const initial = credits.parse(process.env.WELCOME_CREDITS ?? 450);
   const created = await tx.execute(
     sql`insert into wallets(owner_id,balance) values(${user},0) on conflict do nothing returning owner_id`,
   );

@@ -192,7 +192,7 @@ test("live access, trial upgrade, budget holds and emergency pause", async (t) =
   await assert.rejects(
     drizzle(db).transaction(async (tx) => {
       const ip = crypto.randomUUID();
-      assert.equal((await wallet(tx, user, false)).available, 120);
+      assert.equal((await wallet(tx, user, false)).available, 450);
       process.env.AI_FREE_IP_DAILY = "3";
       for (let i = 0; i < 3; i++)
         assert.equal(await gate(tx, user, ip), undefined);
@@ -201,7 +201,7 @@ test("live access, trial upgrade, budget holds and emergency pause", async (t) =
       process.env.AI_FREE_IP_DAILY = "100";
       // Confirming an address later does not pay the gift twice.
       for (let i = 0; i < 2; i++)
-        assert.equal((await wallet(tx, user, true)).available, 120);
+        assert.equal((await wallet(tx, user, true)).available, 450);
       process.env.AI_USER_RPM = "3";
       assert.equal((await gate(tx, user, ip)).status, 429);
       process.env.AI_USER_RPM = "10";
