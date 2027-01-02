@@ -36,7 +36,15 @@ export function estimate(
   if (input < 0 || input + read + write !== inputTokens) return unknown;
   const counts = { input, output: outputTokens, read, write };
   try {
-    const rates = rate.parse(JSON.parse(config || "{}")[model]);
+    const defaults: Record<string, unknown> = {
+      "gemini-3.8-flash": { input: 1.5, output: 7.5, read: 0.15, write: 0 },
+      "gemini-4-argon": { input: 4, output: 20, read: 0.2, write: 0 },
+      "gemini-3.1-pro-preview": { input: 2, output: 12, read: 0.2, write: 0 },
+    };
+    const rates = rate.parse(
+      JSON.parse(config || "{}")[model] ??
+        (config === process.env.MODEL_RATES_USD ? defaults[model] : undefined),
+    );
     const cost = (Object.keys(counts) as (keyof typeof counts)[]).reduce(
       (sum, k) => sum + counts[k] * Math.round(rates[k] * 1000),
       0,

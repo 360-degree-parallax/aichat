@@ -1,67 +1,35 @@
-import { modes, type Tier } from "./plot";
-import { z } from "zod";
-import { models as claude } from "./models";
-import { vertexIds, vertexPricing } from "./vertex";
+import type { Tier } from "./plot";
+import { models, catalog, type Model } from "./models";
 import { cover, plan } from "./hierarchy";
 import type { Step } from "./rooms";
-
-export const models = z
-  .enum([...claude.options, ...vertexIds])
-  .refine((id) => claude.safeParse(id).success || !!vertexPricing(id));
-export type Model = z.infer<typeof models>;
-const rates = {
-  "claude-haiku-5-5": { name: "Haiku 5.5", base: 10, step: 1 },
-  "claude-sonnet-5-5": { name: "Sonnet 5.5", base: 85, step: 5 },
-  "claude-opus-5-5": { name: "Opus 5.5", base: 160, step: 10 },
-};
-// In a plotted work a picked model costs the same as the mode that always uses it.
-const same: Partial<Record<Model, Tier>> = {
-  "claude-haiku-5-5": "light",
-  "claude-sonnet-5-5": "cinematic",
-};
-// Stories start on the cheapest model. The reader may pick any other.
-export const first: Model = "claude-haiku-5-5";
-
-// Only persisted summaries on the selected path remove turns from the price.
+export { models, type Model };
+export const first: Model = "veil";
 export function quote(
   rows: Step[],
   model: Model = first,
   paid = process.env.CHAT_MODE === "claude",
-  interval = rows.at(-1)?.summary_every ?? 10,
+  _interval = 10,
   tier?: Tier,
 ) {
   const end = cover(rows).at(-1)?.end ?? 0;
-  const ungrouped = rows.length - end;
-  const entry = (
-    id: string,
-    { name, base, step }: { name: string; base: number; step: number },
-  ) => {
-    const cap = base + step * (interval - 1);
-    const listPrice = Math.min(cap, base + step * ungrouped);
+  const prices = models.options.map((id) => {
+    const { name, price } = catalog[id];
     return {
       id,
       name,
-      base,
-      step,
-      cap,
-      listPrice,
-      price: paid ? listPrice : 0,
+      base: price,
+      step: 0,
+      cap: price,
+      listPrice: price,
+      price: paid ? price : 0,
     };
-  };
-  const prices = [...claude.options, ...vertexIds].flatMap((id) => {
-    const config =
-      id in rates ? rates[id as keyof typeof rates] : vertexPricing(id);
-    if (!config) return [];
-    const mode = tier && same[id];
-    return entry(id, mode ? { ...config, ...modes[mode] } : config);
   });
-  const selected = prices.find((p) => p.id === model)!;
   return {
     ...(tier ? { tier } : {}),
     model,
-    turnPrice: selected.price,
+    turnPrice: paid ? catalog[model].price : 0,
     prices,
-    unsummarizedTurns: ungrouped,
+    unsummarizedTurns: rows.length - end,
     summaryPending: plan(rows)[0].some((b) => b.end >= end),
   };
 }

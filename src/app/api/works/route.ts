@@ -3,6 +3,7 @@ import { protectedRoute } from "../../../lib/security";
 import { gatePolicy, reader } from "../../../lib/safety";
 import { usage, leadText } from "../../../lib/budget";
 import { lock, type Tx } from "../../../lib/rooms";
+import { publicModel } from "../../../lib/models";
 import { quote } from "../../../lib/pricing";
 import { discover } from "../../../lib/discover";
 import { sql } from "drizzle-orm";
@@ -47,6 +48,12 @@ async function handleGET(req: Request) {
   return work
     ? Response.json({
         ...work,
+        draft: work.draft.ai
+          ? {
+              ...work.draft,
+              ai: { ...work.draft.ai, model: publicModel(work.draft.ai.model) },
+            }
+          : work.draft,
         budget: usage(work.draft, leadText(work.draft.cast[0])),
         problems: unready(work.draft),
         // What the first answer costs, shown before anything is sent.

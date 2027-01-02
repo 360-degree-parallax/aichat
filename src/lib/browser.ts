@@ -123,7 +123,11 @@ export async function uploadAudio(file: File, name: string) {
       : e;
   return ((await e.json()) as { id: string }).id;
 }
+const gifLimit = 4 * 1024 * 1024;
 export async function uploadImage(file: File, kind: Kind, name: string) {
+  // The host turns a bigger one away before our own answer.
+  if (file.type === "image/gif" && kind === "cover" && file.size > gifLimit)
+    throw new Failure(413, { error: "gif_large" });
   const title = Array.from(name.trim() || "이미지")
     .slice(0, 60)
     .join("");
@@ -134,6 +138,8 @@ export async function uploadImage(file: File, kind: Kind, name: string) {
   };
 }
 const reasons: Record<string, string> = {
+  gif_large:
+    "움직이는 그림이 너무 크거나 길어요. 4MB 이하로, 크기나 길이를 줄여 주세요.",
   busy: "앞선 대답이 아직 끝나지 않았어요.",
   blocked: "지금은 할 수 없는 행동이에요. 엠버는 쓰지 않았어요.",
   cooldown: "잠시 뒤에 다시 시도해 주세요.",
@@ -154,7 +160,7 @@ export function explain(e: unknown) {
       403: "이 계정으로는 열 수 없어요. 계정을 확인해 주세요.",
       409: "다른 곳에서 먼저 바뀌었어요. 새로고침해 주세요.",
       413: "내용이 너무 커요. 15MB 이하 이미지나 짧은 글로 줄여 주세요.",
-      415: "PNG, JPG, WebP 이미지만 올릴 수 있어요.",
+      415: "PNG, JPG, WebP 이미지만 올릴 수 있어요. 움직이는 그림은 썸네일에만 돼요.",
       428: "이용 확인을 먼저 해 주세요.",
       429: "요청이 많아요. 잠시 뒤에 다시 시도해 주세요.",
       503: "지금은 답을 만들 수 없어요. 30초쯤 뒤에 다시 시도해 주세요.",

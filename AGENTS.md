@@ -383,3 +383,7 @@ Node 24의 npm run author로 설계 JSON과 스튜디오 draft를 분리한다. 
 
 Claude 채팅은 기본 최소 추론. CLAUDE_CHAT_EFFORT=low|medium|high는 상시 추론 모델 본문에만 적용한다. Sonnet 5.5는 between_tools, Haiku 5.5는 disabled 유지. 판정·요약에는 본문 상향 설정을 적용하지 않는다.
 게임 상태는 공개 범위 필터링 후 소유자·값별로 묶고 본문 권장량은 유지한다. 중복 세계관 줄과 요약에 그대로 있는 기억만 생략하며 원본은 보존한다.
+
+## 93차 모델 선택과 정액 과금
+
+공개 ID와 완료 1턴 가격은 veil 45, reve 60, lune 120, rose 150, rouge 150, eclat 180이다. 이 규칙이 기존 차등 가격보다 우선한다. 요약 주기와 작품 등급은 가격에 영향을 주지 않는다. 실패·중단은 청구하지 않는다. 공개 API와 클라이언트는 src/lib/models.ts만 사용한다. 공급자 매핑은 서버 전용 generation93.ts에 두고 변경 시 MODEL.md도 갱신한다.

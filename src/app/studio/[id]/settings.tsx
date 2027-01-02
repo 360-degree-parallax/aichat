@@ -1,15 +1,9 @@
 "use client";
-import type { Model } from "../../../lib/models";
+import { type Model, models, catalog } from "../../../lib/models";
 
 import { Box, Choice, Head, Label, NumberInput, Switch } from "../ui";
 import { useEditor } from "./editor";
 import { Main } from "./parts";
-const notes: Record<Model, string> = {
-  "claude-haiku-5-5": "빠르고 가벼워요",
-  "claude-sonnet-5-5": "말투와 속도가 고르게 좋아요",
-  "claude-opus-5-5": "긴 이야기를 섬세하게",
-};
-const order = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"];
 export function Ai() {
   const { d, work, change } = useEditor();
   const { ai } = d;
@@ -25,12 +19,12 @@ export function Ai() {
           label="기본 AI 모델"
           value={ai.model}
           onChange={(model) => change((d) => void (d.ai.model = model))}
-          options={order.map((id) => {
+          options={models.options.map((id) => {
             const p = work.prices.find((p) => p.id === id)!;
             return [
               id as Model,
               p.name,
-              notes[id as Model] + " · 엠버 " + p.listPrice + "부터",
+              catalog[id].note + " · 턴당 " + p.listPrice,
             ];
           })}
         />

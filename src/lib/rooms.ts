@@ -2,6 +2,7 @@ import type { Check, Fate } from "./fate";
 import { heal } from "./options";
 import { sql } from "drizzle-orm";
 import { database } from "./history";
+import { publicModel } from "./models";
 import { z } from "zod";
 import { intervals } from "./cadence";
 export const summaryEvery = z.literal(intervals);
@@ -55,7 +56,10 @@ export function visible(r: Room) {
     character_card: r.character_card.split("\n")[0].trim(),
   };
 }
-export function shown(opening: Room["opening"]) {
+export function shown(input: Room["opening"]) {
+  const opening = input?.model
+    ? { ...input, model: publicModel(input.model) }
+    : input;
   if (!opening?.guided || opening.preview) return opening;
   const { scene, ...scenario } = opening.scenario;
   return { ...opening, scenario };

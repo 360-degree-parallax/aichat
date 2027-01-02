@@ -1,4 +1,5 @@
 import { catalog, writer } from "../../../lib/originals";
+import { animate } from "../../../lib/animation";
 import { protectedRoute } from "../../../lib/security";
 import { gatePolicy, reader } from "../../../lib/safety";
 import sharp from "sharp";
@@ -93,7 +94,8 @@ async function receive(req: Request, limit: number) {
   }
   return Buffer.concat(chunks);
 }
-async function convert(req: Request) {
+// Only thumbnails may move.
+async function convert(req: Request, moving: boolean) {
   const source = await receive(req, limit);
   if (source instanceof Response) return source;
   const image = sharp(source, {
@@ -101,12 +103,18 @@ async function convert(req: Request) {
     failOn: "warning",
   });
   const meta = await image.metadata();
+  const moves = meta.format === "gif" || (meta.pages ?? 1) > 1;
   if (
-    !["png", "jpeg", "webp"].includes(meta.format) ||
+    !["png", "jpeg", "webp", "gif"].includes(meta.format) ||
     req.headers.get("content-type") !== "image/" + meta.format ||
-    (meta.pages ?? 1) > 1
+    (moves && !moving)
   )
     return status(415);
+  if (moves)
+    return (
+      (await animate(source)) ??
+      Response.json({ error: "gif_large" }, { status: 413 })
+    );
   const { data, info } = await image
     .autoOrient()
     .webp({ quality: 90 })
@@ -135,9 +143,9 @@ async function handlePOST(req: Request) {
   );
   if (!input.success) return status(400);
   const { kind, name, alt } = input.data;
-  const result = await (kind === "audio" ? record(req) : convert(req)).catch(
-    () => status(415),
-  );
+  const result = await (
+    kind === "audio" ? record(req) : convert(req, kind === "cover")
+  ).catch(() => status(415));
   if (result instanceof Response) return result;
   const { data, info, transparent } = result;
   const [item] = await database()

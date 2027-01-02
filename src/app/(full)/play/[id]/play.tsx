@@ -42,7 +42,7 @@ const motionNames = [
 ] as const;
 export function Talk({ id }: { id: string }) {
   const router = useRouter();
-  const [model, setModel] = usePref<string>("model:" + id, "");
+  const [model, setModel] = usePref<string>("fever-model:" + id, "");
   const [size, setSize] = usePref<Size>("size", "normal");
   const [auto, setAuto] = usePref<Flag>("auto", "on");
   const [pace, setPace] = usePref<Pace>("pace", "1");

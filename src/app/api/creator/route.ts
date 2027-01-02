@@ -25,7 +25,7 @@ async function handleGET(req: Request) {
  calendar as (select today-i as day from dates,generate_series(0,${Number(days) - 1}) i),
  mine as (select id,draft->>'title' title from works where owner_id=${user}),
  events as (
- select w.id,c.owner_id reader,t.model,(t.created_at at time zone 'Asia/Seoul')::date as day
+ select w.id,c.owner_id reader,case when t.model in ('veil','reve','lune','rose','rouge','eclat') then upper(t.model) else 'FEVER' end model,(t.created_at at time zone 'Asia/Seoul')::date as day
  from mine w join chats c on lower(c.opening->>'workId')=w.id::text
  join chat_turns t on t.chat_id=c.id and t.owner_id=c.owner_id
  where c.opening->>'preview'='false' and c.owner_id<>${user} and t.status='complete'

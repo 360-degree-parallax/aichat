@@ -127,11 +127,11 @@ test("Vertex ADC streaming, token counts and configured prices", async (t) => {
   process.env.MODEL_RATES_USD = JSON.stringify({
     [id]: { input: 1, output: 2, read: 0.1, write: 0 },
   });
-  assert.equal(models.safeParse(id).success, true);
-  assert.equal(quote([], id, true).turnPrice, 15);
+  assert.equal(models.safeParse(id).success, false);
+  assert.equal(quote([], "veil", true).turnPrice, 45);
   assert.equal(
-    quote([{ summary_every: 5, levels: {} }], id, true).turnPrice,
-    17,
+    quote([{ summary_every: 5, levels: {} }], "veil", true).turnPrice,
+    45,
   );
   let url, auth;
   t.mock.method(globalThis, "fetch", async (u, init) => {

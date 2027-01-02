@@ -96,7 +96,7 @@ test("author-defined stats gate events once, stay editable in tests and hide rul
       folders: [{ id: "f", name: "소품", when: "사진을 볼 때" }],
       items: [{ assetId: photo, name: "사진", folder: "f", use: "ai" }],
     },
-    ai: { model: "claude-haiku-5-5", minimal: true, dice: { min: 1, max: 6 } },
+    ai: { model: "veil", minimal: true, dice: { min: 1, max: 6 } },
     direction: { view: "novel", stage: "group", announce: true },
     stats: {
       player: [
@@ -172,7 +172,7 @@ test("author-defined stats gate events once, stay editable in tests and hide rul
   };
   const value = (c, key) => c.play.stats.find((s) => s.id === key)?.value;
   let chat = await read();
-  assert.equal(chat.model, "claude-haiku-5-5");
+  assert.equal(chat.model, "veil");
   assert.equal(chat.play.view, "novel");
   const [line, talk] = chat.reader.openingFrames;
   assert.deepEqual([line.text, line.background], ["차가 멈췄다.", alley]);

@@ -58,7 +58,7 @@ async function sendTurn(token: string, chatId: string, head: string | null,
 | DELETE /characters | id, version | 204 |
 | POST /lorebook | characterId 또는 workId, text, state?, history? | version, relationship, entries |
 | GET /assets | id? | assets 배열 또는 image/webp 바이너리 |
-| POST /assets | 쿼리 kind, name, alt. 본문은 Content-Type이 일치하는 PNG, JPEG, WebP 원본 | 201 id, kind, name, alt, width, height, transparent, bytes |
+| POST /assets | 쿼리 kind, name, alt. 본문은 Content-Type이 일치하는 PNG, JPEG, WebP 원본. kind=cover는 4MB 이하 GIF와 움직이는 WebP도 받아 움직이는 WebP로 저장 | 201 id, kind, name, alt, width, height, transparent, bytes |
 | PATCH /assets | id, name, alt | 변경된 메타데이터 |
 | DELETE /assets | id | 204. 참조 중이면 409 |
 | POST /assets/cutout | id(내 이미지) | 201 배경을 지운 새 이미지. 단색 배경이 아니면 422 |
@@ -216,3 +216,7 @@ GET /api/admin/operations의 analytics 권한 응답에 sampledAt과 economics�
 ## 31차 자체 제작 작품
 
 [ORIGINALS.md](ORIGINALS.md)에 작성자 권한, 작품 상세·플레이·시뮬레이션과 모드 가격 규약을 정리했다.
+
+## 93차 모델 선택과 정액 과금
+
+공개 ID와 완료 1턴 가격은 veil 45, reve 60, lune 120, rose 150, rouge 150, eclat 180이다. 이 규칙이 기존 차등 가격보다 우선한다. 요약 주기와 작품 등급은 가격에 영향을 주지 않는다. 실패·중단은 청구하지 않는다. 공개 API와 클라이언트는 src/lib/models.ts만 사용한다. 공급자 매핑은 서버 전용 generation93.ts에 두고 변경 시 MODEL.md도 갱신한다.

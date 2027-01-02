@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { catalog, publicModel } from "../../../../lib/models";
 import { ModelIcon } from "../../../model-icon";
 import { Coin, Price } from "../../../coin";
 import { Drop } from "../../../drop";
@@ -293,11 +294,6 @@ export function History({ play }: { play: Chat["play"] }) {
     </ol>
   );
 }
-const notes: Record<string, string> = {
-  "claude-haiku-5-5": "가볍고 빨라요",
-  "claude-sonnet-5-5": "감정과 묘사가 섬세해요",
-  "claude-opus-5-5": "가장 깊이 있게 써요",
-};
 export function Models({
   chat,
   pick,
@@ -327,9 +323,9 @@ export function Models({
               <ModelIcon id={p.id} name={p.name} />
               <span className="flex-1">
                 <b className="block text-[16px] font-semibold">{p.name}</b>
-                {notes[p.id] && (
+                {catalog[publicModel(p.id)].note && (
                   <span className="text-[13px] text-[#C9BFD0]">
-                    {notes[p.id]}
+                    {catalog[publicModel(p.id)].note}
                   </span>
                 )}
               </span>
