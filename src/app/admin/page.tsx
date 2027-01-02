@@ -985,7 +985,7 @@ function SecondFactor() {
         }
         const result = await mfa.enroll({
           factorType: "totp",
-          issuer: "LUCID",
+          issuer: "FEVER",
         });
         if (result.error) throw result.error;
         setQr(result.data.totp.qr_code);
