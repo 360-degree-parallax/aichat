@@ -805,6 +805,7 @@ async function handlePOST(req: Request) {
       version,
       {
         values: stats,
+        profile: selected,
         dice,
         fate,
         skills: skills(stats).map((a) => a.name),

@@ -136,6 +136,7 @@ export async function context(
     values: Values;
     dice: number | null;
     skills?: string[];
+    profile?: import("./models").Model;
     fate?: Fate | null;
   } = { values: {}, dice: null },
 ) {
@@ -149,7 +150,9 @@ export async function context(
   const story = blocks.map((b) => b.value.summary).slice(-12);
   const recent = rows
     .slice(blocks.at(-1)?.end ?? 0)
-    .slice(-Math.max(12, room.summary_every ?? 10));
+    .slice(
+      state.profile === "vice" ? -2 : -Math.max(12, room.summary_every ?? 10),
+    );
   if (sceneGuide && process.env.PROMPT_COMPACT !== "off") {
     for (let i = 0; i < recent.length - 2; i++)
       recent[i] = { ...recent[i], answer: compactNarration(recent[i].answer) };

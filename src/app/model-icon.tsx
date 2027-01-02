@@ -6,6 +6,8 @@ const symbols = new Map([
   ["베일", "veil"],
   ["reve", "reve"],
   ["레브", "reve"],
+  ["vice", "vice"],
+  ["바이스", "vice"],
   ["lune", "lune"],
   ["루네", "lune"],
   ["rose", "rose"],

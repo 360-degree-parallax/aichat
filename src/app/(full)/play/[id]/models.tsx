@@ -27,6 +27,12 @@ const looks: Record<
     fit: ["감정", "관계", "오래"],
     genre: "순애물, 성장 로맨스",
   },
+  vice: {
+    from: "#FF8262",
+    to: "#C22585",
+    fit: ["끌림", "직진", "열기"],
+    genre: "성인 로맨스, 앙숙 로맨스",
+  },
   lune: {
     from: "#30D7BC",
     to: "#2072C7",
@@ -54,7 +60,7 @@ const looks: Record<
 };
 const names = (id: Model) => catalog[id].name.split(" ");
 
-// One model fills the screen. The row at the foot holds all six with their
+// One model fills the screen. The row at the foot holds all models with their
 // prices, and turns to the one that is pressed.
 export function Models({
   chat,
@@ -171,7 +177,12 @@ export function Models({
             다음 답부터 {names(seen.id)[1]}로 쓰기
           </Plate>
         )}
-        <div className="mt-3 grid grid-cols-6 gap-1">
+        <div
+          className="mt-3 grid gap-1"
+          style={{
+            gridTemplateColumns: "repeat(" + list.length + ", minmax(0,1fr))",
+          }}
+        >
           {list.map(({ id, price }, i) => (
             <button
               key={id}

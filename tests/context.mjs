@@ -822,3 +822,13 @@ test("every Claude request limits thinking so the answer fits the output limit",
   assert.deepEqual(await sent("claude-opus-5-5"), [undefined, "low", 4096]);
   assert.equal(restrain("gemini-x"), undefined);
 });
+
+test("Vice limits recent dialogue independently of other profiles on the same engine", async () => {
+  const rows = Array.from({ length: 6 }, row);
+  const build = (profile) =>
+    context(room, rows, "기차", relation, signal, undefined,
+      "gemini-3.1-pro-preview", "", undefined, undefined, [], undefined,
+      undefined, 65, { values: {}, dice: null, profile });
+  assert.equal((await build("vice")).metrics.recentTurns, 2);
+  assert.equal((await build("rouge")).metrics.recentTurns, 6);
+});

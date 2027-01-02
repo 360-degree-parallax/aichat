@@ -219,7 +219,7 @@ GET /api/admin/operations의 analytics 권한 응답에 sampledAt과 economics�
 
 ## 93차 모델 선택과 정액 과금
 
-공개 ID와 완료 1턴 가격은 veil 45, reve 60, lune 120, rose 150, rouge 150, eclat 180이다. 이 규칙이 기존 차등 가격보다 우선한다. 요약 주기와 작품 등급은 가격에 영향을 주지 않는다. 실패·중단은 청구하지 않는다. 공개 API와 클라이언트는 src/lib/models.ts만 사용한다. 공급자 매핑은 서버 전용 generation93.ts에 두고 변경 시 MODEL.md도 갱신한다.
+공개 ID와 완료 1턴 가격은 veil 45, reve 60, vice 100, lune 120, rose 150, rouge 150, eclat 180이다. 이 규칙이 기존 차등 가격보다 우선한다. 요약 주기와 작품 등급은 가격에 영향을 주지 않는다. 실패·중단은 청구하지 않는다. 공개 API와 클라이언트는 src/lib/models.ts만 사용한다. 공급자 매핑은 서버 전용 generation93.ts에 두고 변경 시 MODEL.md도 갱신한다.
 
 ## 99차 채팅 요청 검사
 

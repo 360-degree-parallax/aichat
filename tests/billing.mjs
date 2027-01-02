@@ -117,6 +117,7 @@ test("fixed prices persist across summaries, across cadence changes", () => {
     for (const [id, base, step] of [
       ["veil", 45, 0],
       ["reve", 60, 0],
+      ["vice", 100, 0],
       ["lune", 120, 0],
       ["rose", 150, 0],
       ["rouge", 150, 0],
@@ -278,6 +279,7 @@ test("plotted works charge by model in every mode, by persisted summary boundari
     for (const [m, base, step] of [
       ["veil", 45, 0],
       ["reve", 60, 0],
+      ["vice", 100, 0],
       ["lune", 120, 0],
       ["rose", 150, 0],
       ["rouge", 150, 0],

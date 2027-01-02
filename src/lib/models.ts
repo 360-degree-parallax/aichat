@@ -2,6 +2,7 @@ import { z } from "zod";
 export const models = z.enum([
   "veil",
   "reve",
+  "vice",
   "lune",
   "rose",
   "rouge",
@@ -18,6 +19,11 @@ export const catalog = {
     name: "RÊVE 레브",
     price: 60,
     note: "함께한 시간이 쌓일수록, 말투와 행동 사이로 깊어진 감정이 드러나요.",
+  },
+  vice: {
+    name: "VICE 바이스",
+    price: 100,
+    note: "숨길 수 없는 끌림과 뜨거워지는 순간을 생생하게 담아내요.",
   },
   lune: {
     name: "LUNE 루네",
