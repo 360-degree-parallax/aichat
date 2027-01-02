@@ -21,7 +21,13 @@ import { draft } from "../../../lib/studio";
 import { upgrade, type Full } from "../../../lib/upgrade";
 import { Shell } from "../shell";
 import { Button, Icon, Pic, useToast, type Shape } from "../ui";
-import { EditorContext, type Editor, type Launch, type Work } from "./editor";
+import {
+  EditorContext,
+  replaceImage,
+  type Editor,
+  type Launch,
+  type Work,
+} from "./editor";
 import { World } from "./world";
 import { Cast } from "./cast";
 import { Images } from "./images";
@@ -394,6 +400,38 @@ function Studio({
     },
     [toast],
   );
+  const cut = useCallback(
+    async (ids: string[]) => {
+      let done = 0;
+      let plain = 0;
+      for (const [i, from] of ids.entries()) {
+        setBusy("배경을 지우는 중이에요 " + (i + 1) + " / " + ids.length);
+        try {
+          const r = await call<{ id: string }>("assets/cutout", "POST", {
+            id: from,
+          });
+          change((d) => replaceImage(d, from, r.id));
+          done++;
+        } catch (e) {
+          if (e instanceof Failure && e.status === 422) plain++;
+          else {
+            toast(explain(e));
+            break;
+          }
+        }
+      }
+      setBusy("");
+      if (done || plain)
+        toast(
+          (done ? done + "장의 배경을 지웠어요. " : "") +
+            (plain
+              ? plain +
+                "장은 배경이 복잡해서 그대로 두었어요. 한 가지 색 배경만 지울 수 있어요."
+              : ""),
+        );
+    },
+    [change, toast],
+  );
   const notices = useMemo(() => review(d, work.played), [d, work.played]);
   const editor = useMemo<Editor>(
     () => ({
@@ -408,6 +446,7 @@ function Studio({
       reload,
       act,
       upload,
+      cut,
       busy,
       launch,
       setLaunch,
@@ -424,6 +463,7 @@ function Studio({
       reload,
       act,
       upload,
+      cut,
       busy,
       launch,
     ],

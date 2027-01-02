@@ -53,6 +53,7 @@ export function readStory(room: Room, rows: Step[], mode: "vn" | "novel") {
   const opening = room.opening
     ? stage(blocks(room.opening.prologue), room.visuals, background)
     : [];
+  const met = new Set(opening.map((f) => f.speaker));
   background = opening.at(-1)?.background ?? background;
   let music = opening.at(-1)?.music;
   const turns = rows.map((row) => {
@@ -71,6 +72,7 @@ export function readStory(room: Room, rows: Step[], mode: "vn" | "novel") {
       { kind: "player", speaker: "나", text: row.question },
       ...blocks(row.answer),
     ];
+    for (const b of list) met.add(b.speaker);
     const staged = work
       ? stage(list, room.visuals, background, mood, music)
       : null;
@@ -111,6 +113,10 @@ export function readStory(room: Room, rows: Step[], mode: "vn" | "novel") {
     };
   });
   return {
+    // Every look of those who have spoken, for an answer still being written.
+    faces: (work ? (room.visuals?.cast ?? []) : [])
+      .filter((c) => c.expressions.length && met.has(c.name))
+      .map(({ name, expressions }) => ({ name, expressions })),
     opening: shown(room.opening),
     openingFrames: opening.map((b, i) => ({ id: "opening." + i, ...b })),
     mode,

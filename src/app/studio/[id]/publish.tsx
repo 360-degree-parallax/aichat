@@ -27,7 +27,6 @@ import {
   Count,
 } from "../ui";
 import { useEditor, type Edition } from "./editor";
-import { Logo } from "./logo";
 import { Main } from "./parts";
 const genres = ["현대", "로맨스", "판타지", "스릴러", "오피스", "학원"];
 function Preview() {
@@ -81,7 +80,7 @@ function Posters() {
     <div className="flex flex-col gap-2.5">
       <Label text="통썸네일 4:5" note={list.length + " / " + most} />
       <p className="-mt-1 text-[13px] text-[#71717A]">
-        제목까지 그려 넣은 완성 이미지예요. 올리면 로고와 글자를 얹지 않고
+        제목까지 그려 넣은 완성 이미지예요. 올리면 글자를 얹지 않고
         그대로 보여요. 맨 앞이 대표이고, 홈에서는 차례로 바뀌어요. GIF와
         움직이는 WebP는 4MB까지 움직이는 그대로 올라가요.
       </p>
@@ -192,7 +191,6 @@ export function Publish() {
           </div>
         </div>
         <Posters />
-        {!d.posters?.length && <Logo />}
         <div className="flex flex-col gap-2">
           <Label text="장르" />
           <div className="flex flex-wrap gap-2">

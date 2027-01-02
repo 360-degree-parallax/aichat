@@ -216,7 +216,7 @@ export function editor(
 
       const tag = /^\[(대사|독백)\|([^\]]+)\]/u.exec(line);
       if (tag) {
-        const who = tag[2].trim();
+        const who = tag[2].split("|")[0].trim();
         const said = normalize(line.slice(tag[0].length));
         if (
           voices

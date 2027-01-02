@@ -27,9 +27,27 @@ export type Editor = {
   reload: () => Promise<void>;
   act: (body: Record<string, unknown>) => Promise<void>;
   upload: (file: File, kind: Kind, name: string) => Promise<string | null>;
+  cut: (ids: string[]) => Promise<void>;
   busy: string;
   launch: Launch | null;
   setLaunch: (launch: Launch | null) => void;
 };
 export const EditorContext = createContext<Editor | null>(null);
 export const useEditor = () => useContext(EditorContext)!;
+// Every place in a draft that can point at one image.
+export function replaceImage(d: Full, from: string, to: string) {
+  const swap = (id?: string) => (id === from ? to : id);
+  d.cover = swap(d.cover);
+  d.posters = d.posters?.map((id) => swap(id)!);
+  for (const c of d.cast)
+    if (c.visuals) {
+      c.visuals.portrait = swap(c.visuals.portrait);
+      for (const e of c.visuals.expressions) e.assetId = swap(e.assetId)!;
+    }
+  for (const b of d.backgrounds) b.assetId = swap(b.assetId);
+  for (const m of d.media.items) m.assetId = swap(m.assetId)!;
+  if (d.motions[from]) {
+    d.motions[to] = d.motions[from];
+    delete d.motions[from];
+  }
+}

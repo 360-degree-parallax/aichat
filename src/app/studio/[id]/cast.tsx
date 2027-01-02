@@ -1,5 +1,5 @@
 "use client";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { lengthOf, leadText } from "../../../lib/budget";
 import { rewrite } from "../../../lib/script";
 import { castLimit } from "../../../lib/stats";
@@ -7,18 +7,23 @@ import type { Full } from "../../../lib/upgrade";
 import {
   Area,
   Button,
+  Chip,
   Count,
+  fileLook,
   Files,
   Grip,
   Head,
+  Icon,
   Input,
   Label,
   moved,
   Pic,
   Square,
+  Switch,
   useSort,
   Words,
 } from "../ui";
+import { AddMood, Cell, useBulk } from "./cells";
 import { useEditor } from "./editor";
 import { another, Column, Empty, Main } from "./parts";
 import { Budget } from "./world";
@@ -38,10 +43,13 @@ export function rename(d: Full, from: string, to: string) {
     );
 }
 export function Cast() {
-  const { d, change, item, select, upload } = useEditor();
+  const { d, change, item, select, upload, cut } = useEditor();
+  const [adding, setAdding] = useState(false);
   const before = useRef("");
+  const bulk = useBulk();
   const i = Math.min(item, d.cast.length - 1);
   const c = d.cast[i];
+  const main = !i || !!c?.main;
   const set = (patch: Partial<Full["cast"][number]>) =>
     change((d) => void Object.assign(d.cast[i], patch));
   const sort = useSort((a, b) =>
@@ -56,7 +64,7 @@ export function Cast() {
       <Empty
         title="캐릭터를 만들어 주세요"
         note={
-          "처음 만든 캐릭터가 메인 캐릭터예요. 모두 " +
+          "처음 만든 캐릭터는 메인 캐릭터가 돼요. 메인은 몇 명이든 정할 수 있고, 모두 " +
           castLimit +
           "명까지 만들 수 있어요."
         }
@@ -64,6 +72,10 @@ export function Cast() {
         onAdd={add}
       />
     );
+  const images = [
+    c.visuals?.portrait,
+    ...(c.visuals?.expressions ?? []).map((e) => e.assetId),
+  ].filter((x): x is string => !!x);
   return (
     <>
       <Column
@@ -75,14 +87,18 @@ export function Cast() {
         onAdd={add}
         addLabel="캐릭터 추가"
         onMove={(a, b) => {
-          change((d) => void (d.cast = moved(d.cast, a, b)));
+          change((d) => {
+            // Whoever was first stays a main character further down the list.
+            if (d.cast[0]) d.cast[0].main = true;
+            d.cast = moved(d.cast, a, b);
+          });
           select(b);
         }}
         items={d.cast.map((c, index) => ({
           key: c.id,
           index,
           title: c.name || "이름 없음",
-          note: index ? "서브 캐릭터" : "메인 캐릭터",
+          note: index && !c.main ? "서브 캐릭터" : "메인 캐릭터",
           pic: (
             <Pic
               id={c.visuals?.portrait}
@@ -140,10 +156,21 @@ export function Cast() {
             삭제
           </Button>
         </Head>
-        {i === 0 && <Budget />}
+        <Switch
+          label="메인 캐릭터"
+          note={
+            i
+              ? "몇 명이든 켤 수 있어요. 3,000자 제한이 없어지고, 장면에 없을 때도 AI가 설정을 기억해요."
+              : "맨 위 캐릭터는 항상 메인이에요. 아래 캐릭터도 몇 명이든 메인으로 켤 수 있어요."
+          }
+          on={main}
+          locked={!i}
+          onChange={(on) => set({ main: on || undefined })}
+        />
+        {main && <Budget />}
         <div className="flex items-end gap-3.5">
           <Files
-            label={(c.name || "캐릭터") + " 이미지 넣기"}
+            label={(c.name || "캐릭터") + " 기본 이미지 넣기"}
             className="h-[74px] w-[74px] shrink-0 overflow-hidden rounded-xl"
             onFiles={async ([file]) => {
               const id = await upload(file, "portrait", c.name || "캐릭터");
@@ -193,9 +220,9 @@ export function Cast() {
           required
           hidden
           rows={6}
-          max={i ? 3000 : undefined}
+          max={main ? undefined : 3000}
           error={
-            i && lengthOf(leadText(c)) > 3000
+            !main && lengthOf(leadText(c)) > 3000
               ? "서브 캐릭터는 프로필과 말투 예시를 합쳐 3,000자까지 쓸 수 있어요."
               : undefined
           }
@@ -259,6 +286,56 @@ export function Cast() {
             </Button>
           )}
         </div>
+        <div className="flex flex-col gap-2">
+          <Label
+            text="스탠딩과 표정"
+            note={images.length + " / 20 · 씬으로 보기에서 말할 때 나와요"}
+          >
+            <Button
+              icon="cut"
+              small
+              disabled={!images.length}
+              onClick={() => cut([...new Set(images)])}
+            >
+              배경 제거
+            </Button>
+            <Files
+              multiple
+              label="이미지 일괄 업로드"
+              className={fileLook + " h-8! px-2.5! text-[13px]!"}
+              onFiles={bulk}
+            >
+              <Icon name="up" />
+              일괄 업로드
+            </Files>
+          </Label>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2.5">
+            {[null, ...d.emotions].map((mood) => (
+              <div key={mood ?? ""} className="flex flex-col gap-1.5">
+                <Cell cast={c} mood={mood} className="h-[150px]" />
+                <span
+                  className={
+                    "text-center text-[13px] " +
+                    (mood === null ? "font-bold" : "text-[#52525B]")
+                  }
+                >
+                  {mood ?? "기본"}
+                </span>
+              </div>
+            ))}
+            {d.emotions.length < 19 && (
+              <button
+                type="button"
+                className="flex h-[150px] flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#A1A1AA] text-[13px] font-semibold hover:bg-[#F8F8FA]"
+                onClick={() => setAdding(true)}
+              >
+                <Icon name="plus" />
+                표정 추가
+              </button>
+            )}
+          </div>
+        </div>
+        {adding && <AddMood onClose={() => setAdding(false)} />}
       </Main>
     </>
   );

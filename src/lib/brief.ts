@@ -3,6 +3,7 @@ import { spoken } from "./script";
 type Source = {
   world: string;
   lead: { name: string; description: string };
+  mains?: { name: string; description: string }[];
   style: string;
   examples: string[];
   secretPrompt: string;
@@ -79,6 +80,15 @@ export function brief(
     }
   }
   collect("주인공", base.lead.description, 1000);
+  // The other main characters share the room, and what does not fit is still
+  // found when the scene is about it.
+  const others = base.mains ?? [];
+  for (const c of others)
+    collect(
+      c.name,
+      c.description,
+      Math.max(300, Math.min(1000, Math.floor(4000 / others.length))),
+    );
   collect("세계관", base.world, 1000);
   collect("문체", base.style, 500);
   collect("서문", spoken(opening.prologue), 500);

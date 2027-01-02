@@ -79,11 +79,13 @@ const presets: [string, Motion][] = [
 // The picture exactly as framed on a phone. Drag to place, wheel to zoom.
 function Frame({
   id,
+  face,
   spot,
   onSpot,
   children,
 }: {
   id: string;
+  face?: boolean;
   spot: Spot;
   onSpot?: (spot: Spot) => void;
   children?: ReactNode;
@@ -132,7 +134,7 @@ function Frame({
               className="absolute inset-0"
               style={{ transform: placed(spot) }}
             >
-              <Picture url={url} />
+              <Picture url={url} face={face} />
             </div>
           ))}
       </div>
@@ -188,7 +190,7 @@ function Spots({
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 // Where one image stands and how it moves whenever it comes on.
-export function Framing({ id }: { id: string }) {
+export function Framing({ id, face }: { id: string; face?: boolean }) {
   const { d, change } = useEditor();
   const m = d.motions[id] ?? plain;
   const url = useImage(id);
@@ -247,13 +249,15 @@ export function Framing({ id }: { id: string }) {
       </div>
       {auto && (
         <p className="text-[13px] text-[#71717A]">
-          그림이 나올 때마다 여덟 가지 움직임이 차례로 바뀌어요.
+          {face
+            ? "제자리에 가만히 서 있어요. 표정만 부드럽게 바뀌어요."
+            : "그림이 나올 때마다 여덟 가지 움직임이 차례로 바뀌어요."}
         </p>
       )}
-      <Frame id={id} spot={spot} onSpot={place}>
+      <Frame id={id} face={face} spot={spot} onSpot={place}>
         {run > 0 && url ? (
           <Moving key={run} motion={m} spot={m.to} first move={null}>
-            <Picture url={url} />
+            <Picture url={url} face={face} />
           </Moving>
         ) : undefined}
       </Frame>
@@ -335,6 +339,26 @@ export function Framing({ id }: { id: string }) {
     </section>
   );
 }
+export function FramingDialog({
+  id,
+  face,
+  title,
+  onClose,
+}: {
+  id: string;
+  face?: boolean;
+  title: string;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <Framing id={id} face={face} />
+      <Button look="main" onClick={onClose}>
+        완료
+      </Button>
+    </Dialog>
+  );
+}
 export const effectNames = {
   set: "장면 세트",
   shake: "흔들기",
@@ -358,6 +382,7 @@ export const fresh: Record<Effect["kind"], Effect> = {
 export function EffectDialog({
   value,
   id,
+  face,
   spot,
   onChange,
   onRemove,
@@ -365,6 +390,7 @@ export function EffectDialog({
 }: {
   value: Effect;
   id: string | null;
+  face?: boolean;
   spot: Spot;
   onChange: (e: Effect) => void;
   onRemove: () => void;
@@ -420,13 +446,14 @@ export function EffectDialog({
         >
           <Frame
             id={id ?? ""}
+            face={face}
 
             spot={value.kind === "move" ? value.to : spot}
             onSpot={value.kind === "move" ? (to) => set({ to }) : undefined}
           >
             {value.kind === "move" && run > 0 && url ? (
               <Trial key={run} from={spot} move={value}>
-                <Picture url={url} />
+                <Picture url={url} face={face} />
               </Trial>
             ) : undefined}
           </Frame>

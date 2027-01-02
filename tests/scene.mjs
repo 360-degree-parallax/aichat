@@ -9,7 +9,7 @@ registerHooks({
 const { arrivals, split } = await import("../src/lib/scene.ts");
 const { habit, sway } = await import("../src/lib/cue.ts");
 const { scenery } = await import("../src/lib/scenery.ts");
-const { blocks, stage } = await import("../src/lib/script.ts");
+const { blocks, stage, write } = await import("../src/lib/script.ts");
 const look = {
   cast: [
     {
@@ -100,4 +100,82 @@ test("without a stage each full picture comes once, where it first comes on", ()
   // An answer that asks for it again gets it again.
   const later = show("{media::그림}\n다시 켜졌다.", 0);
   assert.equal(arrivals(split([...show(text), ...later])).at(-1), "그림");
+});
+test("the one who speaks stands in the place, with the face of that line", () => {
+  const list = split(
+    show(
+      '{bg::역}\n밤이다.\n윤_불쾌::"누구야."\n바람이 분다.\n행인::"실례."\n윤::"그래."\n{media::그림}\n기차다.\n진::"나야."\n{bg::집}\n집이다.',
+    ),
+  );
+  assert.deepEqual(
+    list.map((l) => l.cg ?? (l.who ? l.who.id + (l.who.shade ? "~" : "") : "")),
+    ["", "윤불쾌", "윤불쾌", "윤불쾌~", "윤기본", "그림", "진기본", ""],
+  );
+});
+test("a person keeps their own movement while only the face changes", () => {
+  const sway = {
+    from: { x: 0, y: 0, zoom: 100 },
+    to: { x: 5, y: 0, zoom: 110 },
+  };
+  const list = split(
+    stage(
+      blocks('윤::"가자."\n윤_불쾌::"싫어."\n진::"왜."'),
+      { ...look, motions: { 윤기본: sway } },
+      null,
+    ).map((f) => ({ ...f, turn: 0 })),
+  );
+  assert.deepEqual(
+    list.map((l) => [l.first, l.spot.x]),
+    [
+      [true, 5],
+      [false, 5],
+      [true, 0],
+    ],
+  );
+});
+test("a picture stays for the turns or the lines its author gave it", () => {
+  const talk = '윤::"하나."\n진::"둘."\n윤::"셋."';
+  const ids = (list) => list.map((l) => l.cg ?? "-").join("");
+  const two = split([
+    ...show("{bg::역}\n{media::그림|2턴}\n" + talk),
+    ...show(talk, 0),
+    ...show(talk, 1),
+  ]);
+  assert.equal(ids(two), "그림".repeat(6) + "---");
+  // In a story it is set between the lines once, not again with every answer.
+  assert.equal(arrivals(two).filter(Boolean).length, 1);
+  assert.equal(
+    ids(split(show("{bg::역}\n{media::그림|2줄}\n" + talk))),
+    "그림그림-",
+  );
+  assert.equal(
+    ids(
+      split(show("{bg::역}\n{media::그림|3턴}\n" + talk + "\n{bg::집}\n집.")),
+    ),
+    "그림그림그림-",
+  );
+  assert.equal(write(blocks("{media::그림| 3 턴}")[0]), "{media::그림|3턴}");
+  assert.deepEqual(blocks("[상황|그림|3턴]"), blocks("{media::그림|3턴}"));
+});
+test("naming the same place again brings the story back to it", () => {
+  const list = split([
+    ...show("{bg::역}\n하나.", 0),
+    ...show("둘.", 1),
+    ...show("{bg::역}\n셋.", 2),
+  ]);
+  assert.deepEqual(
+    list.map((l) => l.named),
+    [0, 0, 2],
+  );
+});
+test("the song of a place comes with its picture", () => {
+  const look = {
+    places: [
+      { name: "항구", assetId: "h", music: "s" },
+      { name: "숲", assetId: "f" },
+    ],
+    sounds: [{ name: "파도", assetId: "s", volume: 40 }],
+  };
+  assert.deepEqual(scenery(look, "항구").music, { id: "s", volume: 40 });
+  assert.equal(scenery(look, "숲").music, undefined);
 });

@@ -7,6 +7,7 @@ import { defaultInterval } from "../../../../lib/cadence";
 import { personaText } from "../../../../lib/persona";
 import { genderLine, genders } from "../../../../lib/taste";
 import { sql } from "drizzle-orm";
+import { mains } from "../../../../lib/budget";
 import { z } from "zod";
 import { owner, database } from "../../../../lib/history";
 import {
@@ -90,16 +91,19 @@ async function handlePOST(req: Request) {
       ...(d.ai ? { model: d.ai.model } : {}),
       ...d.direction,
     };
-    const cast = d.cast.map(({ name, description, examples }) => ({
+    const cast = d.cast.map(({ name, main, description, examples }) => ({
       name,
+      ...(main ? { main } : {}),
       description: fill(description),
       ...(examples?.length ? { examples: examples.map(fill) } : {}),
     }));
     const tracked = slots(d.stats, d.cast);
     const settings = {
       stats: tracked,
-      // Only old rooms still ask the model for feelings, to pick a face.
-      emotions: [],
+      // Each line names a feeling, so that the speaker's picture can follow it.
+      emotions: (d.emotions ?? []).filter((mood) =>
+        d.cast.some((c) => c.visuals?.expressions.some((e) => e.mood === mood)),
+      ),
       media: (d.media?.items ?? [])
         .filter((m) => m.use === "ai" && m.name)
         .map((m) => ({
@@ -135,7 +139,7 @@ async function handlePOST(req: Request) {
     );
 
     await tx.execute(
-      sql`insert into chat_secrets(chat_id,prompt,lorebook,events,cast_data,settings) values(${chat.id},${JSON.stringify({ genre: d.plot ? d.genre : undefined, plot: d.plot, secretPrompt: fill(d.secretPrompt), style: fill(d.style), examples: d.examples, world: fill(d.world), lead: cast[0] })},${conditional(d.lorebook)}::jsonb,${conditional(d.events)}::jsonb,${JSON.stringify(cast)}::jsonb,${JSON.stringify(d.stats || d.ai || d.emotions?.length ? settings : {})}::jsonb)`,
+      sql`insert into chat_secrets(chat_id,prompt,lorebook,events,cast_data,settings) values(${chat.id},${JSON.stringify({ genre: d.plot ? d.genre : undefined, plot: d.plot, secretPrompt: fill(d.secretPrompt), style: fill(d.style), examples: d.examples, world: fill(d.world), lead: cast[0], mains: mains(cast).slice(1) })},${conditional(d.lorebook)}::jsonb,${conditional(d.events)}::jsonb,${JSON.stringify(cast)}::jsonb,${JSON.stringify(d.stats || d.ai || d.emotions?.length ? settings : {})}::jsonb)`,
     );
     return Response.json({ ...chat, opening: shown(opening) }, { status: 201 });
   });

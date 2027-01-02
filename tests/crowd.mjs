@@ -113,3 +113,28 @@ test("the prompt of a large cast carries the lead and whoever was named", async 
   const sent = JSON.parse(built.messages.at(-1).content);
   assert.equal(sent.stats.length, 3);
 });
+test("any number of main characters may pass the limit for the others", () => {
+  const long = "가".repeat(3500);
+  const cast = (main) =>
+    ["진", "윤", "한", "서"].map((name) => ({
+      name,
+      description: long,
+      ...(main ? { main } : {}),
+    }));
+  assert.equal(
+    draft.safeParse({ title: "별", cast: cast(false) }).success,
+    false,
+  );
+  assert.equal(
+    draft.safeParse({ title: "별", cast: cast(true) }).success,
+    true,
+  );
+  // All of them share one allowance.
+  assert.equal(
+    draft.safeParse({
+      title: "별",
+      cast: cast(true).map((c) => ({ ...c, description: long + long })),
+    }).success,
+    false,
+  );
+});

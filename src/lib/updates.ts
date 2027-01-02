@@ -4,6 +4,14 @@ export type Update = { date: string; title: string; lines: string[] };
 export const updates: Update[] = [
   {
     date: "2027-01-02",
+    title: "말하는 인물을 보면서 읽어요",
+    lines: [
+      "씬으로 보기에서 말하는 인물이 표정과 함께 나와요.",
+      "장소를 옮기면 배경음악도 그곳의 곡으로 바뀌어요.",
+    ],
+  },
+  {
+    date: "2027-01-02",
     title: "홈의 그림이 더 커졌어요",
     lines: [
       "화면을 꽉 채운 그림을 옆으로 넘기며 이야기를 골라 보세요.",

@@ -70,7 +70,7 @@ test("a rename touches only the lines that use the name", () => {
     '  재하_긴장::"가."\n재하는 웃었다.\n`{bg::골목}`',
   );
 });
-test("frames take the portrait, whatever the mood", () => {
+test("frames keep the portrait, and name the face of the mood apart", () => {
   const d = {
     cast: [
       {
@@ -85,6 +85,10 @@ test("frames take the portrait, whatever the mood", () => {
     media: { folders: [], items: [{ name: "정장", assetId: "suit" }] },
   };
   const frames = stage(blocks(text), lookOf(d), null);
+  assert.deepEqual(
+    frames.flatMap((f) => (f.face ? [f.face] : [])),
+    ["tense"],
+  );
   assert.deepEqual(
     frames.map((f) => [f.kind, f.portrait, f.background, f.media ?? null]),
     [

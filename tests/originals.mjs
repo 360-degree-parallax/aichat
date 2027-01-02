@@ -654,6 +654,9 @@ test("speaker changes isolate prior dialogue, shared summaries, aliases and know
   assert.equal(permittedSpeech("[선택] 은 빛-열\u200b쇠", init.scope), false);
   assert.equal(permittedSpeech("[독백|진] 아무 말", init.scope), false);
   assert.equal(permittedSpeech("[대사|윤] 그래", init.scope), true);
+  // A feeling after the name changes only the picture.
+  assert.equal(permittedSpeech("[대사|윤|불쾌] 그래", init.scope), true);
+  assert.equal(permittedSpeech("[대사|진|불쾌] 그래", init.scope), false);
   const rows = [
     {
       ...row36("탄다"),
@@ -1910,6 +1913,9 @@ test("ensemble prioritizes mentions, alternates and validates every speaker befo
   assert.equal(run43(["안녕"], "둘이 얘기해").current.speaker, "윤");
   assert.equal(run43(["안녕"], "고백").current.speaker, "진");
   assert.ok(permittedSpeech("[대사|윤] 안녕\n[대사|진] 반가워", a.scope));
+  assert.ok(
+    permittedSpeech("[대사|윤|설렘] 안녕\n[대사|진|피로] 반가워", a.scope),
+  );
   for (const bad of [
     "[대사|윤] 혼자",
     "[대사|진] 먼저\n[대사|윤] 안녕",

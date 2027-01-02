@@ -161,7 +161,12 @@ async function handleGET(req: Request) {
         art: scenery(
           r.visuals,
           scene.world?.place,
-          foePicture(frozen.plan as Plot, scene.world?.challenge?.foe),
+          await foePicture(
+            tx,
+            r,
+            frozen.plan as Plot,
+            scene.world?.challenge?.foe,
+          ),
           scene.arrived,
         ),
       };
@@ -218,10 +223,22 @@ async function handleGET(req: Request) {
 }
 // An author may pick the first model of a work without a plot. Everything else
 // starts on the cheapest one, and the reader may choose another for any turn.
-const foePicture = (plan: Plot, foe?: string) =>
-  foe
-    ? plan.world?.combat?.foes?.find((f) => f.id === foe)?.assetId
-    : undefined;
+// A room keeps the work as it was. Only a picture drawn later is taken from the
+// edition readers see now.
+async function foePicture(
+  tx: Parameters<typeof path>[0],
+  r: { opening: { workId?: string } | null },
+  plan: Plot,
+  foe?: string,
+) {
+  if (!foe) return;
+  const own = plan.world?.combat?.foes?.find((f) => f.id === foe)?.assetId;
+  if (own || !r.opening?.workId) return own;
+  const [now] = await tx.execute<{ id: string | null }>(
+    sql`select f->>'assetId' as id from works w join editions e on e.work_id=w.id and e.version=w.published, jsonb_array_elements(e.content->'plot'->'world'->'combat'->'foes') f where w.id=${r.opening.workId}::uuid and f->>'id'=${foe} limit 1`,
+  );
+  return now?.id ?? undefined;
+}
 const preferred = (r: { opening: { model?: string; tier?: string } | null }) =>
   (!r.opening?.tier && models.safeParse(r.opening?.model).data) || first;
 async function* mock(text: string, facts: string[]) {
@@ -392,7 +409,8 @@ async function handlePOST(req: Request) {
             }
           : actor;
         secret.cast_data = [lead];
-        Object.assign(base, { lead });
+        // Someone who speaks for themselves does not read the others' settings.
+        Object.assign(base, { lead, mains: undefined });
       }
       secret.prompt = JSON.stringify({ ...base, examples: [] });
       blocked = [...plot.avoid, ...scenePlan.hidden];

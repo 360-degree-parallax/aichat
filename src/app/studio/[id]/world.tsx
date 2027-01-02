@@ -1,13 +1,13 @@
 "use client";
 import { useState } from "react";
-import { leadText, usage } from "../../../lib/budget";
+import { mainText, usage } from "../../../lib/budget";
 import { ImportDialog, place } from "../import";
 import { Area, Button, Head, useToast } from "../ui";
 import { useEditor } from "./editor";
 import { Main } from "./parts";
 export function Budget() {
   const { d } = useEditor();
-  const { used, limit } = usage(d, leadText(d.cast[0]));
+  const { used, limit } = usage(d, mainText(d.cast));
   return (
     <div className="flex items-center gap-3.5 rounded-xl bg-[#F8F8FA] px-4 py-2.5">
       <span className="shrink-0 text-[13px] font-bold">

@@ -2,7 +2,7 @@ import { logoNames } from "./logo";
 import { toneNames } from "./tone";
 import { validMinds } from "./minds";
 import { plot } from "./plot";
-import { creative, prose, usage, lengthOf, leadText } from "./budget";
+import { creative, prose, usage, lengthOf, leadText, mainText } from "./budget";
 import { entry } from "./character";
 import { models } from "./models";
 import { blocks, lookOf, named, stage } from "./script";
@@ -26,6 +26,8 @@ const name = (limit: number) => field(limit).regex(/^[^\r\n|\[\]]*$/);
 const character = z.strictObject({
   id: field(36).min(1).optional(),
   name: name(40),
+  // The first one is a main character without it.
+  main: z.boolean().optional(),
   description: prose.default(""),
   // Shown to readers before they play. The description above never is.
   line: field(80).optional(),
@@ -181,8 +183,8 @@ export const draft = z
   })
   .refine(
     (d) =>
-      usage(d, leadText(d.cast[0])).remaining >= 0 &&
-      d.cast.slice(1).every((c) => lengthOf(leadText(c)) <= 3000),
+      usage(d, mainText(d.cast)).remaining >= 0 &&
+      d.cast.every((c, i) => !i || c.main || lengthOf(leadText(c)) <= 3000),
   );
 export type Draft = z.infer<typeof draft>;
 const repeated = (names: string[]) =>
@@ -333,6 +335,7 @@ export function pictures(d: Draft) {
       prologueOf(d, i).flatMap((f) => [
         f.background,
         f.portrait,
+        f.face,
         f.media,
         // Built-in sounds have no file.
         ...[f.music?.id, ...(f.sounds ?? []).map((s) => s.id)].filter((id) =>
