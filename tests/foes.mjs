@@ -159,6 +159,51 @@ test("buying and giving follow the seller, the price and the taste", () => {
   assert.equal(run(p, [], "구매 · 꽃 · 민").action.status, "applied");
   assert.equal(run(p, [], "판매 · 꽃 · 민").action.status, "blocked");
 });
+test("the bag lists what can be done here, and keeps tastes to itself", () => {
+  const p = plot.parse(raw());
+  const fresh = run(p, []).world.inventory;
+  const find = (v, op, item) =>
+    v.deals.find((d) => d.op === op && d.item === item);
+  assert.deepEqual(find(fresh, "buy", "꽃"), {
+    command: "구매 · 꽃 · 민",
+    op: "buy",
+    item: "꽃",
+    actor: "민",
+    free: true,
+    able: true,
+  });
+  // Nothing to sell or give yet, and a worn thing is only taken off.
+  assert.equal(find(fresh, "sell", "꽃"), undefined);
+  assert.equal(find(fresh, "gift", "꽃"), undefined);
+  assert.ok(find(fresh, "equip", "철검"));
+  const armed = run(p, ["장착 · 철검"]).world.inventory;
+  assert.equal(find(armed, "equip", "철검"), undefined);
+  assert.ok(find(armed, "unequip", "철검").free);
+  // The price is known before the present, the reaction only after it.
+  const held = run(p, ["구매 · 꽃 · 민"]).world.inventory;
+  assert.equal(find(held, "buy", "꽃").able, false);
+  assert.equal(find(held, "gift", "꽃").command, "민에게 꽃 선물하기");
+  assert.deepEqual(held.goods.find((g) => g.id === "꽃").given, []);
+  const given = run(p, ["구매 · 꽃 · 민", "민에게 꽃 선물하기"]);
+  assert.deepEqual(
+    given.world.inventory.goods.find((g) => g.id === "꽃").given,
+    [{ actor: "민", affinity: 8 }],
+  );
+  const fighting = run(p, ["의뢰 나가기"]).world.inventory;
+  assert.equal(fighting.deals, undefined);
+});
+test("anyone can be given a present, and indifference is not told before", () => {
+  const plain = raw();
+  plain.world.inventory.tastes = [];
+  const p = plot.parse(plain);
+  const held = run(p, ["구매 · 꽃 · 민"]).world.inventory;
+  assert.ok(held.deals.some((d) => d.op === "gift" && d.actor === "민"));
+  const given = run(p, ["구매 · 꽃 · 민", "민에게 꽃 선물하기"]).world
+    .inventory;
+  assert.deepEqual(given.goods.find((g) => g.id === "꽃").given, [
+    { actor: "민", affinity: 0 },
+  ]);
+});
 test("the story model picks from the list and the list decides the numbers", () => {
   const foe = { id: "가로등 도깨비", hp: 99, attack: 3, places: ["부두"] };
   const p = (only) =>

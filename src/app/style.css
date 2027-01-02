@@ -341,41 +341,12 @@ dialog.sheet-up::backdrop {
     );
   background-blend-mode: soft-light, normal, normal, normal;
 }
-/* Passing lines dissolve under the picture. */
+/* Passing lines dissolve under the top row. */
 .mood-log {
   mask-image: linear-gradient(to bottom, transparent, #000 44px);
 }
 .mood-line {
   transition: opacity 0.45s;
-}
-.mood-stage {
-  height: 66%;
-}
-.mood-stage[data-small="true"] {
-  height: 50%;
-}
-@media (max-height: 720px) {
-  .mood-stage[data-small="true"] {
-    height: 28%;
-  }
-}
-/* The day panel needs more of the screen than the choices do. */
-.mood-stage[data-day="true"] {
-  height: 42.5%;
-}
-@media (max-height: 720px) {
-  .mood-stage[data-day="true"] {
-    height: 24%;
-  }
-}
-/* Health and moves take the place of plain choices. */
-.mood-stage[data-fight="true"] {
-  height: 38%;
-}
-@media (max-height: 720px) {
-  .mood-stage[data-fight="true"] {
-    height: 22%;
-  }
 }
 .fight-move {
   color: #f3ecf4;
@@ -416,9 +387,6 @@ dialog.sheet-up::backdrop {
   transform: rotate(45deg);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .mood-stage {
-    transition: height 0.4s ease-out;
-  }
   .mood-line {
     animation: mood-ink 0.45s ease-out;
   }
@@ -434,25 +402,6 @@ dialog.sheet-up::backdrop {
     opacity: 0.3;
     translate: 0 4px;
   }
-}
-.mood-cut {
-  mask-image: linear-gradient(to bottom, #000 78%, transparent);
-}
-/* Everyone but the speaker stands in shade. */
-.mood-person {
-  transition:
-    transform 0.4s ease-out,
-    filter 0.4s ease-out;
-}
-.mood-person[data-lead="true"] {
-  z-index: 1;
-}
-.mood-person[data-shade="true"] {
-  filter: brightness(0.5);
-}
-.mood-plain {
-  isolation: isolate;
-  background: radial-gradient(80% 70% at 50% 34%, #f4f2f1, #b5b1b1);
 }
 /* A choice reads as one more line of the story, a step quieter than the text. */
 .mood-choice {
@@ -486,6 +435,9 @@ dialog.sheet-up::backdrop {
 }
 .mood-choice.tall::before {
   top: calc(12px + 0.775em - 3px);
+}
+.mood-choice.faced::before {
+  top: calc(50% - 3px);
 }
 /* The one thing most readers will do next: lit like the hour it is now. */
 .mood-choice.mood-main {
@@ -541,6 +493,98 @@ dialog.sheet-up::backdrop {
   box-shadow:
     inset 0 0 0 1px rgb(255 255 255 / 0.08),
     inset 0 1px rgb(255 255 255 / 0.12);
+}
+/* The place, seen as if at night, so the words stay easy to read. */
+.mood-ground img {
+  filter: brightness(0.5) saturate(0.9);
+}
+.mood-ground::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    rgb(10 8 12 / 0.45),
+    rgb(10 8 12 / 0.5) 35%,
+    rgb(10 8 12 / 0.78)
+  );
+}
+/* A picture behind the head of a panel. It sinks into the page both ways. */
+.backdrop {
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, #000 22%, #000 52%, transparent);
+}
+.fight-stage .backdrop {
+  mask-image: linear-gradient(#000 48%, rgb(0 0 0 / 0.5) 78%, transparent);
+}
+.backdrop-who {
+  filter: drop-shadow(-10px 6px 22px rgb(0 0 0 / 0.55));
+}
+.fight-stage :is(b, span) {
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.9);
+}
+.fight-stage[data-over] .backdrop {
+  filter: grayscale(0.85) brightness(0.6);
+  transition: filter 1.2s;
+}
+.fight-bare {
+  color: rgb(255 92 127 / 0.28);
+  background: radial-gradient(
+    circle at 50% 42%,
+    rgb(142 44 78 / 0.45),
+    transparent 62%
+  );
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fight-struck-0 {
+    animation: fight-struck-0 0.55s ease-out;
+  }
+  .fight-struck-1 {
+    animation: fight-struck-1 0.55s ease-out;
+  }
+  @keyframes fight-struck-0 {
+    0% {
+      filter: brightness(2.1) contrast(1.15);
+      transform: scale(1.07) translateX(7px);
+    }
+    35% {
+      transform: scale(1.05) translateX(-6px);
+    }
+  }
+  @keyframes fight-struck-1 {
+    0% {
+      filter: brightness(2.1) contrast(1.15);
+      transform: scale(1.07) translateX(7px);
+    }
+    35% {
+      transform: scale(1.05) translateX(-6px);
+    }
+  }
+  .fight-hurt {
+    animation: fight-hurt 0.7s ease-out;
+  }
+  @keyframes fight-hurt {
+    0% {
+      box-shadow: 0 0 0 5px #ff4d6d;
+      transform: translateX(-5px);
+    }
+    30% {
+      transform: translateX(4px);
+    }
+  }
+}
+/* A thing under a small lamp. */
+.bag-art {
+  color: #ffd9ea;
+  background:
+    radial-gradient(
+      circle at 50% 30%,
+      rgb(255 207 154 / 0.24),
+      transparent 68%
+    ),
+    linear-gradient(160deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.03));
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.1),
+    inset 0 1px rgb(255 255 255 / 0.14);
 }
 /* The day as a line: what has passed, where it stands, what is left. */
 .day-slots {
@@ -864,8 +908,4 @@ dialog.sheet-up::backdrop {
   border: 0;
   border-radius: 50%;
   background: #fff;
-}
-/* White paper and a cut-out both end up on the same plain wall. */
-.mood-plain > * {
-  mix-blend-mode: multiply;
 }

@@ -176,10 +176,7 @@ test("author-defined stats gate events once, stay editable in tests and hide rul
   assert.equal(chat.play.view, "novel");
   const [line, talk] = chat.reader.openingFrames;
   assert.deepEqual([line.text, line.background], ["차가 멈췄다.", alley]);
-  assert.deepEqual(
-    [talk.portrait, talk.text],
-    [tense, "당신은 내리지 마세요."],
-  );
+  assert.deepEqual([talk.portrait, talk.text], [face, "당신은 내리지 마세요."]);
   assert.equal(value(chat, "trust:j"), 50);
   assert.equal(value(chat, "time"), null);
 
@@ -314,7 +311,6 @@ test("author-defined stats gate events once, stay editable in tests and hide rul
     reader,
   );
   for (const id of [face, song]) await api("assets", "DELETE", { id }, 409);
-  await api("assets/cutout", "POST", { id: song }, 404);
 });
 
 test("unfinished drafts save, block publication by topic and import keeps every line", async () => {
@@ -365,49 +361,4 @@ test("unfinished drafts save, block publication by topic and import keeps every 
   assert.equal(d.starts[0].prologue, "차가 멈췄다.");
   assert.match(d.starts[0].scene, /밤이다/);
   assert.equal(d.secretPrompt, "재하는 첩자다.");
-});
-
-test("plain backdrops are cut out and busy pictures are refused", async () => {
-  const { author, reader, api } = await setup();
-  const figure = await sharp({
-    create: { width: 40, height: 40, channels: 3, background: "#f2f2f2" },
-  })
-    .composite([
-      {
-        input: await sharp({
-          create: { width: 16, height: 30, channels: 3, background: "#222" },
-        })
-          .png()
-          .toBuffer(),
-        left: 12,
-        top: 10,
-      },
-    ])
-    .png()
-    .toBuffer();
-  const id = await upload(author, "portrait", figure);
-  await api("assets/cutout", "POST", { id }, 404, reader);
-  const cut = await api("assets/cutout", "POST", { id }, 201);
-  assert.equal(cut.transparent, true);
-  const { data, info } = await sharp(
-    Buffer.from(await api("assets?id=" + cut.id)),
-  )
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-  const alpha = (x, y) => data[(y * info.width + x) * info.channels + 3];
-  assert.equal(alpha(1, 1), 0);
-  assert.equal(alpha(20, 25), 255);
-  const noise = await sharp({
-    create: {
-      width: 40,
-      height: 40,
-      channels: 3,
-      background: "#888",
-      noise: { type: "gaussian", mean: 128, sigma: 90 },
-    },
-  })
-    .png()
-    .toBuffer();
-  const busy = await upload(author, "portrait", noise);
-  await api("assets/cutout", "POST", { id: busy }, 422);
 });

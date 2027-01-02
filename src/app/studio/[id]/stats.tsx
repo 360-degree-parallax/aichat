@@ -271,7 +271,7 @@ export function StatsScreen() {
           <Group
             title="주인공 상태"
             who="player"
-            max={5}
+            max={8}
             selected={shown?.key}
             onSelect={pick}
           />
@@ -309,9 +309,6 @@ function Edit({ s, onRemoved }: { s: Stat; onRemoved: () => void }) {
   const others = d.cast.filter((c) => !s.members.some((m) => m.id === c.id));
   const top = every(d).find((x) => x.key === d.stats.lead);
   const gauge = percent(s);
-  const place = d.backgrounds.find((b) => b.assetId)?.assetId;
-  const face = (own ? d.cast[0] : d.cast.find((c) => c.id === s.members[0]?.id))
-    ?.visuals?.portrait;
   const startField = (
     value: string,
     label: string,
@@ -583,26 +580,25 @@ function Edit({ s, onRemoved }: { s: Stat; onRemoved: () => void }) {
                 })
               }
             />
+            {s.type === "number" && (
+              <Switch
+                label="오르면 나쁜 값"
+                note="오염도나 빚처럼, 오를 때 붉게 보여요"
+                on={!!s.bad}
+                onChange={(on) =>
+                  change((d) => {
+                    if (on) at(d).bad = true;
+                    else delete at(d).bad;
+                  })
+                }
+              />
+            )}
           </Box>
           {s.visible && (
             <div className="flex flex-col gap-2">
               <Label text="플레이 화면에서" />
-              <div className="relative h-[190px] overflow-hidden rounded-[14px] bg-[#27272A]">
-                <Pic
-                  id={place}
-                  alt=""
-                  position="50% 50%"
-                  className="absolute inset-0 h-full w-full bg-[#27272A]! text-transparent!"
-                />
-                {face && (
-                  <Pic
-                    id={face}
-                    alt=""
-                    position="50% 0%"
-                    className="absolute bottom-0 left-1/2 h-[150px] w-[220px] -translate-x-1/2 bg-transparent!"
-                  />
-                )}
-                <div className="absolute inset-x-2.5 top-2.5 rounded-[10px] bg-[#0A080E]/80 px-3 py-2 text-white">
+              <div className="relative overflow-hidden rounded-[14px] bg-[#27272A] p-2.5">
+                <div className="rounded-[10px] bg-[#0A080E]/80 px-3 py-2 text-white">
                   <div className="flex justify-between gap-2 text-[13px]">
                     <span>
                       {!own &&

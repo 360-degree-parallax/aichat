@@ -8,7 +8,6 @@ const routes = {
   "admin/simulate": "POST",
   "admin/settings": "GET POST",
   assets: "GET POST PATCH DELETE",
-  "assets/cutout": "POST",
   characters: "GET POST PATCH DELETE",
   chat: "GET POST",
   creator: "GET",

@@ -5,14 +5,25 @@ import type { z } from "zod";
 type Command = {
   command: string;
   intent: string;
+  // What the reader's own line says instead of the command.
+  alias?: string;
+  // Done at once, without an answer and without credits.
+  freeAction?: true;
   challenge?: z.infer<typeof challenge>;
   transaction?: z.infer<typeof transaction>;
 };
+const gift = (item: string, actor: string): Command => ({
+  command: ["선물", item, actor].join(" · "),
+  intent: actor + "에게 " + item + " 선물",
+  alias: actor + "에게 " + item + " 선물하기",
+  transaction: { op: "gift", item, actor, count: 1 },
+});
 // Commands every item brings along, in a fixed order: chats replay them by
 // their place in the list. Items without a kind keep to the written rules.
 export function kit(
   bag: z.infer<typeof inventory> | undefined,
   fights: boolean,
+  people: string[] = [],
 ): Command[] {
   const list: Command[] = [];
   for (const i of bag?.items ?? []) {
@@ -31,6 +42,7 @@ export function kit(
         list.push({
           command: name + " · " + i.id,
           intent: i.id + " " + verb,
+          freeAction: true,
           transaction: { op, item: i.id, owner: "player" },
         });
     for (const p of bag!.prices.filter((p) => p.item === i.id))
@@ -42,14 +54,18 @@ export function kit(
           list.push({
             command: [name, i.id, p.actor].join(" · "),
             intent: p.actor + "에게 " + i.id + " " + name,
+            freeAction: true,
             transaction: { op, item: i.id, actor: p.actor, count: 1 },
           });
     for (const t of bag!.tastes.filter((t) => t.item === i.id))
-      list.push({
-        command: ["선물", i.id, t.actor].join(" · "),
-        intent: t.actor + "에게 " + i.id + " 선물",
-        transaction: { op: "gift", item: i.id, actor: t.actor, count: 1 },
-      });
+      list.push(gift(i.id, t.actor));
   }
+  // Anyone can be handed a present. Were only those who care for it offered,
+  // the list would give their tastes away. Last, so no older place moves.
+  for (const i of bag?.items ?? [])
+    if (i.kind === "선물")
+      for (const who of people)
+        if (!bag!.tastes.some((t) => t.item === i.id && t.actor === who))
+          list.push(gift(i.id, who));
   return list;
 }

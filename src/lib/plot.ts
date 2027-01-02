@@ -274,6 +274,9 @@ export function direct(
     for (const who of felt.people)
       bySpeaker.set(who, feel(who, bySpeaker.get(who) ?? null));
   }
+  // A present moves the stat where the work has one, and is counted once.
+  const fondness = (who: string) =>
+    state?.giftAffinity(who, !felt.heart(who)) ?? 0;
   const gains: Effect[] = [];
   let index = 0;
   function onSchedule(
@@ -287,12 +290,7 @@ export function direct(
     failed = false,
   ) {
     if (command && !failed)
-      love.apply(
-        command,
-        roster(current),
-        bySpeaker,
-        (name) => state?.giftAffinity(name) ?? 0,
-      );
+      love.apply(command, roster(current), bySpeaker, fondness);
     if (command && !failed) threads?.fire({ action: command }, index);
     if (command && !failed) mind?.run({ action: command }, index);
     if (state?.fighting()) return [];
@@ -327,10 +325,8 @@ export function direct(
         (!e.requiresMind || mind?.allows(e.requiresMind)) &&
         (!e.requiresBeat || arc?.has(e.requiresBeat)) &&
         (!e.requiresAction || result?.command === e.requiresAction) &&
-        Math.max(
-          0,
-          (rel?.affinity ?? 0) + (state?.giftAffinity(current.speaker) ?? 0),
-        ) >= e.affinity &&
+        Math.max(0, (rel?.affinity ?? 0) + fondness(current.speaker)) >=
+          e.affinity &&
         (rel?.trust ?? 0) >= e.trust &&
         e.requires.every((k) => clues.has(k)) &&
         (!e.keywords.length || e.keywords.some((k) => question.includes(k))),
@@ -409,7 +405,16 @@ export function direct(
       }
     }
   }
+  // The turn in which the reader last went somewhere else.
+  let stood = state?.where(),
+    arrived: number | undefined;
+  const moved = (at: number) => {
+    if (state?.where() === stood) return;
+    stood = state?.where();
+    arrived = at;
+  };
   for (const [at, row] of rows.entries()) {
+    moved(at - 1);
     values = (at ? rows[at - 1].stats : undefined) ?? values;
     measure();
     replay(rows[at - 1], row.parent_count ?? 0);
@@ -459,10 +464,13 @@ export function direct(
       enter();
     }
   }
+  moved(rows.length - 1);
   values = rows.at(-1)?.stats ?? values;
   measure();
   freeApplied = 0;
   if (!ended) replay(rows.at(-1));
+  // Spent or earned since the last answer, and already shown.
+  const settled = purse === undefined ? 0 : state!.purse!.balance() - purse;
   gains.length = 0;
   focus(text);
   const people = roster(current);
@@ -724,9 +732,7 @@ export function direct(
       "상점일부(판매자,품명,구매가,판매가,재고유무)": visible?.inventory?.offers
         .slice(0, 8)
         .map((x) => [x.actor, x.item, x.buy, x.sell, x.available]),
-      선물호감보정: visible?.inventory?.gifts.find(
-        (g) => g.actor === current.speaker,
-      )?.affinity,
+      선물호감보정: fondness(current.speaker) || undefined,
       달력: visible?.calendar && [
         visible.calendar.date,
         "월화수목금토일"[visible.calendar.weekday - 1],
@@ -796,6 +802,7 @@ export function direct(
                   실행: action.intent,
                   경과분: resolution?.minutes,
                   기대효과: action.gain,
+                  받는이반응: action.present && reaction(action.present),
                 }
               : actions.length
                 ? "미승인. 대화만, 성공 묘사✕"
@@ -864,12 +871,27 @@ export function direct(
     finalTurn,
     gains,
     coin:
-      coin && purse !== undefined && state!.purse!.balance() !== purse
-        ? { stat: coin, delta: state!.purse!.balance() - purse }
+      coin &&
+      purse !== undefined &&
+      (settled || state!.purse!.balance() !== purse)
+        ? {
+            stat: coin,
+            delta: state!.purse!.balance() - purse,
+            ...(settled ? { settled } : {}),
+          }
+        : undefined,
+    // How far a present moved the stat of whoever got it.
+    heart:
+      action?.present && felt.heart(action.present.actor)
+        ? {
+            stat: felt.heart(action.present.actor)!,
+            delta: action.present.affinity,
+          }
         : undefined,
     actions,
     action,
     world: visible,
+    arrived,
     privateWorld: state?.view(true, current.id),
     current,
     turn,
@@ -889,6 +911,16 @@ export function direct(
     hidden,
   };
 }
+const reaction = (p: { again: boolean; affinity: number }) =>
+  p.again
+    ? "이미 받은 적 있는 물건"
+    : p.affinity >= 5
+      ? "아주 좋아하는 물건"
+      : p.affinity > 0
+        ? "마음에 드는 물건"
+        : p.affinity < 0
+          ? "싫어하는 물건"
+          : "특별한 취향은 아닌 물건";
 export function routeModel(
   tier: Tier,
   important: boolean,

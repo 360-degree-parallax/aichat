@@ -22,11 +22,13 @@ export const stat = z.strictObject({
     .max(21)
     .default([]),
   visible: z.boolean().default(true),
+  // Bad news when it rises, like a wound or a debt.
+  bad: z.boolean().optional(),
 });
 export type Stat = z.infer<typeof stat>;
 export const stats = z
   .strictObject({
-    player: z.array(stat).max(5).default([]),
+    player: z.array(stat).max(8).default([]),
     cast: z.array(stat).max(3).default([]),
     pinned: z.array(text(36)).max(5).default([]),
     lead: text(36).nullable().default(null),

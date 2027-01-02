@@ -1,18 +1,15 @@
 "use client";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { lengthOf, leadText } from "../../../lib/budget";
 import { rewrite } from "../../../lib/script";
 import type { Full } from "../../../lib/upgrade";
 import {
   Area,
   Button,
-  Chip,
   Count,
-  fileLook,
   Files,
   Grip,
   Head,
-  Icon,
   Input,
   Label,
   moved,
@@ -21,7 +18,6 @@ import {
   useSort,
   Words,
 } from "../ui";
-import { AddMood, Cell, useBulk } from "./cells";
 import { useEditor } from "./editor";
 import { another, Column, Empty, Main } from "./parts";
 import { Budget } from "./world";
@@ -41,10 +37,8 @@ export function rename(d: Full, from: string, to: string) {
     );
 }
 export function Cast() {
-  const { d, change, item, select, upload, cut } = useEditor();
-  const [adding, setAdding] = useState(false);
+  const { d, change, item, select, upload } = useEditor();
   const before = useRef("");
-  const bulk = useBulk();
   const i = Math.min(item, d.cast.length - 1);
   const c = d.cast[i];
   const set = (patch: Partial<Full["cast"][number]>) =>
@@ -65,10 +59,6 @@ export function Cast() {
         onAdd={add}
       />
     );
-  const images = [
-    c.visuals?.portrait,
-    ...(c.visuals?.expressions ?? []).map((e) => e.assetId),
-  ].filter((x): x is string => !!x);
   return (
     <>
       <Column
@@ -148,7 +138,7 @@ export function Cast() {
         {i === 0 && <Budget />}
         <div className="flex items-end gap-3.5">
           <Files
-            label={(c.name || "캐릭터") + " 기본 이미지 넣기"}
+            label={(c.name || "캐릭터") + " 이미지 넣기"}
             className="h-[74px] w-[74px] shrink-0 overflow-hidden rounded-xl"
             onFiles={async ([file]) => {
               const id = await upload(file, "portrait", c.name || "캐릭터");
@@ -264,53 +254,6 @@ export function Cast() {
             </Button>
           )}
         </div>
-        <div className="flex flex-col gap-2">
-          <Label text="캐릭터 이미지" note={images.length + " / 20"}>
-            <Button
-              icon="cut"
-              small
-              disabled={!images.length}
-              onClick={() => cut([...new Set(images)])}
-            >
-              배경 제거
-            </Button>
-            <Files
-              multiple
-              label="이미지 일괄 업로드"
-              className={fileLook + " h-8! px-2.5! text-[13px]!"}
-              onFiles={bulk}
-            >
-              <Icon name="up" />
-              일괄 업로드
-            </Files>
-          </Label>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2.5">
-            {[null, ...d.emotions].map((mood) => (
-              <div key={mood ?? ""} className="flex flex-col gap-1.5">
-                <Cell cast={c} mood={mood} className="h-[150px]" />
-                <span
-                  className={
-                    "text-center text-[13px] " +
-                    (mood === null ? "font-bold" : "text-[#52525B]")
-                  }
-                >
-                  {mood ?? "기본"}
-                </span>
-              </div>
-            ))}
-            {d.emotions.length < 19 && (
-              <button
-                type="button"
-                className="flex h-[150px] flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#A1A1AA] text-[13px] font-semibold hover:bg-[#F8F8FA]"
-                onClick={() => setAdding(true)}
-              >
-                <Icon name="plus" />
-                감정 추가
-              </button>
-            )}
-          </div>
-        </div>
-        {adding && <AddMood onClose={() => setAdding(false)} />}
       </Main>
     </>
   );

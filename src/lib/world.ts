@@ -15,6 +15,7 @@ import {
   validateStock,
   possessions,
   outcome,
+  worn,
 } from "./inventory";
 import { calendar, schedule, validCalendar } from "./calendar";
 import { allowed } from "./bonds";
@@ -551,9 +552,15 @@ export function createWorld(
     w = { ...w, rules };
   }
   // Commands that come with the items: use, wear, buy, sell and give.
-  const own = kit(w.inventory, !!w.combat).filter(
+  const own = kit(
+    w.inventory,
+    !!w.combat,
+    w.actors.filter((a) => !a.hidden).map((a) => a.id),
+  ).filter(
     (x) =>
-      !w.rules.some((r) => r.command === x.command || r.alias === x.command),
+      !w.rules.some((r) =>
+        [r.command, r.alias].some((s) => s && [x.command, x.alias].includes(s)),
+      ),
   );
   const extras = new Set(own.map((x) => x.command));
   if (own.length)
@@ -871,6 +878,63 @@ export function createWorld(
         : [],
     );
   }
+  // What can be done with the things at hand, for the bag and the shop.
+  function deals(scene: string) {
+    const here = locations.get("player");
+    const met = new Set(
+      w.actors
+        .filter((a) => !a.hidden && locations.get(a.id) === here)
+        .map((a) => a.id),
+    );
+    return own.flatMap((x) => {
+      const { command, alias, freeAction } = x;
+      const grown = x.challenge?.kind === "grow" && x.challenge.item;
+      const t = grown ? { op: "grow" as const, item: grown } : x.transaction;
+      if (!t || ("actor" in t && !met.has(t.actor))) return [];
+      if (t.op !== "buy" && !bag!.amount("player", t.item)) return [];
+      if ("owner" in t && bag!.worn("player", t.item) === (t.op === "equip"))
+        return [];
+      const r = groups.get(command)!.find((r) => eligible(r, scene));
+      return [
+        {
+          command: alias ?? command,
+          op: t.op,
+          item: t.item,
+          ...("actor" in t ? { actor: t.actor } : {}),
+          ...(freeAction ? { free: true as const } : {}),
+          able: !!r && !!ready(r),
+        },
+      ];
+    });
+  }
+  // What the reader may know of a thing they hold or see for sale, and which
+  // of the people they know have had it. Tastes show only after a present.
+  function goods(ids: string[]) {
+    return [...new Set(ids)].flatMap((id) => {
+      const i = bag!.spec(id)!;
+      if (!i.kind) return [];
+      const plus = worn.some((k) => k === i.kind) || i.kind === "성장약";
+      return [
+        {
+          id,
+          kind: i.kind,
+          about: i.about,
+          note: [
+            plus && i.attack && "공격 +" + i.attack,
+            plus && i.defense && "방어 +" + i.defense,
+            plus && i.speed && "속도 +" + i.speed,
+            outcome(i),
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          given: w.actors.flatMap((a) => {
+            const affinity = a.hidden ? undefined : bag!.received(a.id, id);
+            return affinity === undefined ? [] : [{ actor: a.id, affinity }];
+          }),
+        },
+      ];
+    });
+  }
   function candidates(scene: string, text: string) {
     if (groups.has(text.trim()) || aliases.has(text.trim())) return [];
     return w.rules
@@ -906,6 +970,7 @@ export function createWorld(
         failed: false,
         plan: undefined,
         gain: undefined,
+        present: undefined,
       };
     }
     if (
@@ -945,6 +1010,8 @@ export function createWorld(
     const before = clock,
       origin = locations.get("player")!;
     used.set(r, Math.floor(clock / 1440) + 1);
+    const given = r.transaction?.op === "gift" ? r.transaction : undefined;
+    const again = given && bag!.received(given.actor, given.item) !== undefined;
     if (r.transaction) bag!.apply(r.transaction);
     if (r.challenge) judge!.run(r.challenge, r.command!);
     const failed = !!r.challenge && judge?.failed();
@@ -976,7 +1043,14 @@ export function createWorld(
     if (r.command && !failed)
       auto.run(before, clock, r.command, origin, locations.get("player")!);
 
-    if (r.command && !failed && !r.challenge && !mail?.stop())
+    // Nobody jumps out while the bag is open.
+    if (
+      r.command &&
+      !failed &&
+      !r.challenge &&
+      !extras.has(r.command) &&
+      !mail?.stop()
+    )
       judge?.ambush(r.command, Math.floor(clock / 1440) + 1);
     if (r.command && !judge?.active() && mail) {
       mail.tick(clock, failed ? undefined : r.command);
@@ -985,6 +1059,11 @@ export function createWorld(
     return {
       plan: r.challenge ? undefined : step?.plan,
       gain: failed ? undefined : step?.gain,
+      present: given && {
+        actor: given.actor,
+        again: !!again,
+        affinity: again ? 0 : bag!.received(given.actor, given.item)!,
+      },
       failed,
       status: "applied" as const,
       command: r.command,
@@ -1060,6 +1139,22 @@ export function createWorld(
     encountered.push(chosen.id);
     return chosen.id;
   }
+  function satchel(privateView: boolean, scene: string) {
+    const seen = bag!.view(privateView);
+    if (privateView || !own.length || judge?.active())
+      return { ...seen, deals: undefined, goods: undefined };
+    return {
+      ...seen,
+      deals: deals(scene),
+      goods: goods([
+        ...seen.items.map((i) => i.item),
+        ...seen.offers.map((o) => o.item),
+        ...w.inventory!.tastes.flatMap((t) =>
+          bag!.received(t.actor, t.item) === undefined ? [] : [t.item],
+        ),
+      ]),
+    };
+  }
   function view(privateView = false, scene = "") {
     const place = locations.get("player")!;
     const actors = w.actors
@@ -1123,7 +1218,7 @@ export function createWorld(
       ...(judge ? { challenge: { ...judge.view(), moves: moves(scene) } } : {}),
       ...(training ? { growth: training.view(privateView) } : {}),
       ...(scheduleDay ? { timetable: timetableNow(scene) } : {}),
-      ...(bag ? { inventory: bag.view(privateView) } : {}),
+      ...(bag ? { inventory: satchel(privateView, scene) } : {}),
       ...(agenda ? { calendar: agenda.view(privateView) } : {}),
       day: Math.floor(clock / 1440) + 1,
       minute: clock % 1440,
@@ -1133,6 +1228,7 @@ export function createWorld(
     };
   }
   return {
+    where: () => locations.get("player"),
     planNPC,
     nextLife: (turn: number, input: unknown) => {
       if (!life.ids.size || judge?.active() || free) return;
@@ -1215,7 +1311,8 @@ export function createWorld(
     },
     fighting: () => !!judge?.active(),
     foe: () => judge?.about(),
-    giftAffinity: (actor?: string) => bag?.affinity(actor) ?? 0,
+    giftAffinity: (actor?: string, presents = true) =>
+      bag?.affinity(actor, presents) ?? 0,
     purse: bag && { balance: bag.balance, fund: bag.fund },
     init: () => advance(0),
     score: (values: Values) => void (scores = values),

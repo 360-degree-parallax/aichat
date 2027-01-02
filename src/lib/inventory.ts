@@ -199,7 +199,7 @@ export function possessions(c: Config, locations: Map<string, string>) {
   const balances = new Map(c.wallets.map((x) => [x.owner, x.balance]));
   const gear = new Map<string, string>(),
     bonus = new Map<string, number>(),
-    given = new Set<string>();
+    given = new Map<string, number>();
   const defs = new Map(c.items.map((x) => [x.id, x]));
   const amount = (who: string, id: string) => counts.get(pair(who, id)) ?? 0;
   const balance = (who: string) => balances.get(who) ?? 0;
@@ -260,10 +260,10 @@ export function possessions(c: Config, locations: Map<string, string>) {
       if (t.op === "gift") {
         const k = pair(t.actor, id);
         if (!given.has(k)) {
-          given.add(k);
           const delta =
             c.tastes.find((x) => x.actor === t.actor && x.item === id)
               ?.affinity ?? 0;
+          given.set(k, delta);
           bonus.set(
             t.actor,
             Math.max(-100, Math.min(100, (bonus.get(t.actor) ?? 0) + delta)),
@@ -372,7 +372,19 @@ export function possessions(c: Config, locations: Map<string, string>) {
       return { currency: c.currency, paid, item, gained, actor, change };
     },
     award: (id: string, count: number) => move("world", player, id, count),
-    affinity: (actor?: string) => (actor ? (bonus.get(actor) ?? 0) : 0),
+    // Without presents, where the work already counts them in a stat.
+    affinity: (actor?: string, presents = true) =>
+      !actor
+        ? 0
+        : (bonus.get(actor) ?? 0) -
+          (presents
+            ? 0
+            : [...given].reduce(
+                (n, [k, v]) => n + (JSON.parse(k)[0] === actor ? v : 0),
+                0,
+              )),
+    // What a present did, once it has been given.
+    received: (actor: string, id: string) => given.get(pair(actor, id)),
     balance: () => balance(player),
     fund: (n: number) =>
       void balances.set(

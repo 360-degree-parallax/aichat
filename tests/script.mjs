@@ -70,7 +70,7 @@ test("a rename touches only the lines that use the name", () => {
     '  재하_긴장::"가."\n재하는 웃었다.\n`{bg::골목}`',
   );
 });
-test("frames take the picture of the mood and fall back to the portrait", () => {
+test("frames take the portrait, whatever the mood", () => {
   const d = {
     cast: [
       {
@@ -89,7 +89,7 @@ test("frames take the picture of the mood and fall back to the portrait", () => 
     frames.map((f) => [f.kind, f.portrait, f.background, f.media ?? null]),
     [
       ["narration", null, "alley", null],
-      ["dialogue", "tense", "alley", null],
+      ["dialogue", "base", "alley", null],
       ["monologue", "base", "alley", null],
       ["media", null, "alley", "suit"],
     ],

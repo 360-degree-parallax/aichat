@@ -285,7 +285,9 @@ export function lookOf(d: {
   const cast = d.cast.map((c) => ({
     name: c.name,
     portrait: c.visuals?.portrait,
-    expressions: c.visuals?.expressions ?? [],
+    // Faces per feeling were drawn for people standing on a stage. No screen
+    // has one now, so they stay in old works unseen.
+    expressions: [],
   }));
   const places = (d.backgrounds ?? []).flatMap((b) =>
     b.assetId ? [{ ...b, assetId: b.assetId }] : [],

@@ -79,13 +79,11 @@ const presets: [string, Motion][] = [
 // The picture exactly as framed on a phone. Drag to place, wheel to zoom.
 function Frame({
   id,
-  face,
   spot,
   onSpot,
   children,
 }: {
   id: string;
-  face: boolean;
   spot: Spot;
   onSpot?: (spot: Spot) => void;
   children?: ReactNode;
@@ -126,7 +124,7 @@ function Frame({
       onPointerUp={() => (from.current = null)}
       onPointerCancel={() => (from.current = null)}
     >
-      <div className={"absolute inset-0 " + (face ? "mood-plain" : "")}>
+      <div className="absolute inset-0">
         {url &&
           (children ?? (
             <div
@@ -134,7 +132,7 @@ function Frame({
               className="absolute inset-0"
               style={{ transform: placed(spot) }}
             >
-              <Picture url={url} face={face} />
+              <Picture url={url} />
             </div>
           ))}
       </div>
@@ -190,19 +188,18 @@ function Spots({
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 // Where one image stands and how it moves whenever it comes on.
-export function Framing({ id, face = false }: { id: string; face?: boolean }) {
+export function Framing({ id }: { id: string }) {
   const { d, change } = useEditor();
   const m = d.motions[id] ?? plain;
   const url = useImage(id);
   const [side, setSide] = useState<"from" | "to">("to");
   const [run, setRun] = useState(0);
   const moves = m.seconds > 0;
+  // Without a choice the picture moves by itself, each in its own way.
+  const auto = !d.motions[id];
   const put = (next: Motion) => {
     setRun(0);
-    change((d) => {
-      if (same(next, plain)) delete d.motions[id];
-      else d.motions[id] = next;
-    });
+    change((d) => void (d.motions[id] = next));
   };
   const place = (spot: Spot) =>
     put(moves ? { ...m, [side]: spot } : { ...m, from: spot, to: spot });
@@ -221,12 +218,23 @@ export function Framing({ id, face = false }: { id: string; face?: boolean }) {
         </Button>
       </div>
       <div className="flex flex-wrap gap-1.5">
+        <Button
+          small
+          look={auto ? "soft" : "plain"}
+          aria-pressed={auto}
+          onClick={() => {
+            setRun(0);
+            change((d) => void delete d.motions[id]);
+          }}
+        >
+          자동
+        </Button>
         {presets.map(([name, p]) => (
           <Button
             key={name}
             small
-            look={same(m, p) ? "soft" : "plain"}
-            aria-pressed={same(m, p)}
+            look={!auto && same(m, p) ? "soft" : "plain"}
+            aria-pressed={!auto && same(m, p)}
             onClick={() => {
               put(p);
               setSide("to");
@@ -237,10 +245,15 @@ export function Framing({ id, face = false }: { id: string; face?: boolean }) {
           </Button>
         ))}
       </div>
-      <Frame id={id} face={face} spot={spot} onSpot={place}>
+      {auto && (
+        <p className="text-[13px] text-[#71717A]">
+          그림이 나올 때마다 여덟 가지 움직임이 차례로 바뀌어요.
+        </p>
+      )}
+      <Frame id={id} spot={spot} onSpot={place}>
         {run > 0 && url ? (
           <Moving key={run} motion={m} spot={m.to} first move={null}>
-            <Picture url={url} face={face} />
+            <Picture url={url} />
           </Moving>
         ) : undefined}
       </Frame>
@@ -322,26 +335,6 @@ export function Framing({ id, face = false }: { id: string; face?: boolean }) {
     </section>
   );
 }
-export function FramingDialog({
-  id,
-  face,
-  title,
-  onClose,
-}: {
-  id: string;
-  face?: boolean;
-  title: string;
-  onClose: () => void;
-}) {
-  return (
-    <Dialog title={title} onClose={onClose}>
-      <Framing id={id} face={face} />
-      <Button look="main" onClick={onClose}>
-        완료
-      </Button>
-    </Dialog>
-  );
-}
 export const effectNames = {
   set: "장면 세트",
   shake: "흔들기",
@@ -365,7 +358,6 @@ export const fresh: Record<Effect["kind"], Effect> = {
 export function EffectDialog({
   value,
   id,
-  face,
   spot,
   onChange,
   onRemove,
@@ -373,7 +365,6 @@ export function EffectDialog({
 }: {
   value: Effect;
   id: string | null;
-  face: boolean;
   spot: Spot;
   onChange: (e: Effect) => void;
   onRemove: () => void;
@@ -422,20 +413,20 @@ export function EffectDialog({
   };
   return (
     <Dialog title={effectNames[value.kind]} onClose={onClose}>
-      {(id || value.kind === "set") && (
+      {id || value.kind !== "move" ? (
         <div
           ref={box}
           className="relative mx-auto w-full max-w-[280px] overflow-hidden rounded-xl"
         >
           <Frame
             id={id ?? ""}
-            face={face}
+
             spot={value.kind === "move" ? value.to : spot}
             onSpot={value.kind === "move" ? (to) => set({ to }) : undefined}
           >
             {value.kind === "move" && run > 0 && url ? (
               <Trial key={run} from={spot} move={value}>
-                <Picture url={url} face={face} />
+                <Picture url={url} />
               </Trial>
             ) : undefined}
           </Frame>
@@ -457,6 +448,10 @@ export function EffectDialog({
             </>
           )}
         </div>
+      ) : (
+        <p className="rounded-xl bg-[#F8F8FA] px-4 py-6 text-center text-[#71717A]">
+          이 줄에는 움직일 그림이 없어요. 그림을 먼저 불러 주세요.
+        </p>
       )}
       {value.kind === "move" && (
         <Spots spot={value.to} onChange={(to) => set({ to })} />
@@ -538,7 +533,7 @@ export function EffectDialog({
         <div className="flex gap-2">
           <Button
             icon="play"
-            disabled={!id && value.kind !== "set"}
+            disabled={!id && value.kind === "move"}
             onClick={() => test()}
           >
             해 보기

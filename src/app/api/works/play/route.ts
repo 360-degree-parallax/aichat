@@ -98,7 +98,8 @@ async function handlePOST(req: Request) {
     const tracked = slots(d.stats, d.cast);
     const settings = {
       stats: tracked,
-      emotions: d.emotions ?? [],
+      // Only old rooms still ask the model for feelings, to pick a face.
+      emotions: [],
       media: (d.media?.items ?? [])
         .filter((m) => m.use === "ai" && m.name)
         .map((m) => ({

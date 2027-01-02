@@ -25,6 +25,8 @@ export function bonds(slots: Slot[] = []) {
   return {
     people: [...people.keys()],
     has: (who: string) => people.has(who),
+    // The stat that keeps how much someone likes the reader.
+    heart: (who: string) => people.get(who)?.affinity?.id,
     // A relation with its numbers taken from the stats.
     read<T extends { affinity: number; trust: number }>(
       who: string,
