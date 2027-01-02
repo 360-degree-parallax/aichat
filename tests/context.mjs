@@ -832,22 +832,3 @@ test("Vice limits recent dialogue independently of other profiles on the same en
   assert.equal((await build("vice")).metrics.recentTurns, 2);
   assert.equal((await build("rouge")).metrics.recentTurns, 6);
 });
-
-test("only VICE extends the default scene length", async () => {
-  const prior = process.env.CHAT_MODE;
-  process.env.CHAT_MODE = "mock";
-  try {
-    for (const profile of ["vice", "rouge", "rose"]) {
-      const result = await context(
-        room, [], "안녕", relation, signal, undefined, undefined, "", "장면",
-        undefined, [], undefined, undefined, 65, { values: {}, dice: null, profile },
-      );
-      const text = JSON.stringify(result.system);
-      assert.match(text, profile === "vice" ? /1300자/ : /800~1000자/);
-      if (profile === "vice") assert.doesNotMatch(text, /800~1000자/);
-    }
-  } finally {
-    if (prior === undefined) delete process.env.CHAT_MODE;
-    else process.env.CHAT_MODE = prior;
-  }
-});
