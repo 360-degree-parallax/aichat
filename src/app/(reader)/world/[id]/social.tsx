@@ -8,7 +8,7 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import { call } from "../../../../lib/browser";
+import { call, explain, Failure } from "../../../../lib/browser";
 import type { Sns, Talk } from "../../../../lib/sns";
 import { useLoad } from "../../../session";
 import { Icon, Pic, useToast } from "../../../studio/ui";
@@ -20,7 +20,8 @@ type Shared = {
   sns?: Sns;
   // Marks what was read. Several in a row go together.
   see: (item: string) => void;
-  answer: (item: string, pick: 0 | 1) => Promise<boolean>;
+  // Sends the reader's own words. Says what went wrong, if anything did.
+  write: (who: string, text: string) => Promise<"short" | "fail" | null>;
 };
 const Context = createContext<Shared | null>(null);
 export const useSns = () => useContext(Context)!;
@@ -67,19 +68,43 @@ export function Social({ id, children }: { id: string; children: ReactNode }) {
     },
     [flush],
   );
-  const fail = () => toast("방금 한 일을 저장하지 못했어요.");
-  const answer = (item: string, pick: 0 | 1) =>
-    send({ reply: { id: item, pick } }).then(
-      () => true,
-      () => {
-        fail();
-        return false;
-      },
-    );
+  const write = (who: string, text: string) => {
+    const job = line.current.then(async () => {
+      try {
+        now.current(
+          await call<Sns>("sns", "POST", {
+            chatId: id,
+            requestId: crypto.randomUUID(),
+            who,
+            text,
+            expectedPrice: data!.price,
+          }),
+        );
+        return null;
+      } catch (e) {
+        const code = e instanceof Failure ? e.status : 0;
+        if (code === 402) return "short" as const;
+        toast(
+          code === 422
+            ? "보낼 수 없는 말이 들어 있어요. 고쳐서 보내 주세요."
+            : code === 409
+              ? "다른 답을 기다리고 있어요. 잠시 뒤에 다시 보내 주세요."
+              : code === 503
+                ? "답장이 오지 않았어요. 재화는 쓰지 않았어요."
+                : explain(e),
+        );
+        // It may have arrived though the answer got lost on the way.
+        if (!code) reload();
+        return "fail" as const;
+      }
+    });
+    line.current = job;
+    return job;
+  };
   if (!library) return <State error={libraryError} retry={reloadLibrary} />;
   if (path && !data) return <State error={error} retry={reload} />;
   return (
-    <Context.Provider value={{ id, sns: path ? data : undefined, see, answer }}>
+    <Context.Provider value={{ id, sns: path ? data : undefined, see, write }}>
       {children}
     </Context.Provider>
   );
