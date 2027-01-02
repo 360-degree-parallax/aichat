@@ -1,11 +1,11 @@
 "use client";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { byTaste } from "../../lib/taste";
 import { keywords } from "../../lib/logo";
 import { toneOf } from "../../lib/tone";
 import { FeverBrand, FeverMark } from "../fever";
-import { Step } from "../flip";
+import { inkOver } from "../ink";
 import { light } from "../mood";
 import { ago, short, useLoad, usePref } from "../session";
 import { Icon, Pic } from "../studio/ui";
@@ -23,9 +23,20 @@ export type Topics = {
 type Slide = { key: string; work: Work; poster?: string };
 // One picture fills the screen up to the top edge. Its foot fades out, and the
 // words stand there.
-function Posters({ slides }: { slides: Slide[] }) {
+function Posters({
+  slides,
+  ink,
+  setInk,
+}: {
+  slides: Slide[];
+  ink: string;
+  setInk: (ink: string) => void;
+}) {
   const [at, setAt] = useState(0);
   const box = useRef<HTMLDivElement>(null);
+  const look = () =>
+    setInk(inkOver(box.current?.children[at]?.querySelector("img")));
+  useEffect(look, [at, setInk]);
   const n = slides.length;
   const step = () => {
     const [a, b] = box.current!.children as unknown as HTMLElement[];
@@ -43,6 +54,7 @@ function Posters({ slides }: { slides: Slide[] }) {
       <div
         ref={box}
         className="st-strip relative flex snap-x snap-mandatory overflow-x-auto"
+        onLoadCapture={look}
         onScroll={(e) =>
           setAt(
             Math.min(n - 1, Math.round(e.currentTarget.scrollLeft / step())),
@@ -64,60 +76,65 @@ function Posters({ slides }: { slides: Slide[] }) {
                 alt=""
                 // A finished poster has its title near the foot.
                 position={poster ? "50% 85%" : "50% 30%"}
-                className="h-[85%] w-full bg-[#0A080E]!"
+                className="h-[calc(100%-135px)] w-full bg-[#0A080E]!"
               />
             )}
-            <span className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/65 to-transparent" />
+            {ink === "#fff" && (
+              <span className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/65 to-transparent" />
+            )}
             <span
               className={
                 "home-foot absolute inset-x-0 bottom-0 " +
-                (poster ? "h-[30%] [--solid:50%]" : "h-[58%]")
+                (poster ? "h-[230px] [--solid:95px]" : "h-[58%]")
               }
             />
-            {w.exclusive && (
-              <span className="absolute left-4 top-[58px] flex">
-                <Only />
-              </span>
-            )}
-            <span className="absolute inset-x-0 bottom-0 flex flex-col px-5 pb-3">
+            <span className="absolute inset-x-0 bottom-0 flex flex-col items-center px-5 pb-10 text-center">
               {!poster && (
-                <span className="mb-4 block">
+                <span className="mb-4 flex w-full flex-col">
                   <Title bare work={w} />
                 </span>
               )}
-              <span className="truncate text-[14px] font-semibold text-[#FFB3D1]">
-                {keywords(w.tags, w.genre).join(" · ")}
+              {w.exclusive && (
+                <span className="mb-2.5 flex">
+                  <Only />
+                </span>
+              )}
+              <span className="mb-1.5 flex max-w-full gap-2 overflow-hidden whitespace-nowrap text-[12px] font-medium text-[#E7DDF0]">
+                {keywords(w.tags, w.genre).map((k) => (
+                  <span key={k}>
+                    <span className="mr-px text-[#FF8CBC]">#</span>
+                    {k}
+                  </span>
+                ))}
               </span>
-              <b className="mt-1 line-clamp-2 break-keep text-[19px] leading-[1.4] tracking-[-.3px]">
+              <b className="line-clamp-2 text-balance break-keep text-[19px] leading-[1.4] tracking-[-.3px]">
                 {w.pitch || opening(w.intro)}
               </b>
-              <span className="mt-1.5 flex h-7 items-center gap-3 text-[13px] text-white/80">
-                <span className="flex items-center gap-1 text-[14px] font-semibold text-white">
-                  지금 읽기
-                  <Icon name="right" size={13} />
-                </span>
-                {w.likes > 0 && (
-                  <span className="flex items-center gap-1">
-                    <Icon name="heart" size={15} />
-                    <span className="sr-only">좋아요</span>
-                    {short(w.likes)}
-                  </span>
-                )}
-                {w.plays > 0 && (
-                  <span className="flex items-center gap-1">
-                    <Icon name="chat" size={15} />
-                    <span className="sr-only">대화</span>
-                    {short(w.plays)}
-                  </span>
-                )}
-              </span>
             </span>
           </Link>
         ))}
       </div>
-      <div className="pointer-events-none absolute bottom-1 right-2 text-white">
-        <Step flip={{ at, go }} count={n} />
-      </div>
+      {n > 1 && (
+        <div className="absolute inset-x-0 bottom-0 flex justify-center">
+          {slides.map(({ key }, i) => (
+            <button
+              key={key}
+              type="button"
+              aria-label={i + 1 + "번째 그림"}
+              aria-current={i === at}
+              className="flex h-9 items-center px-[3.5px]"
+              onClick={() => go(i)}
+            >
+              <span
+                className={
+                  "h-[7px] rounded-full transition-all duration-300 motion-reduce:transition-none " +
+                  (i === at ? "w-[26px] bg-[#FFF]" : "w-[7px] bg-[#FFF]/35")
+                }
+              />
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -215,6 +232,7 @@ export function Home() {
   const mine = useLoad<List>("works?scope=public&sort=foryou");
   const topics = useLoad<Topics>("works/topics");
   const { library, account } = useReader();
+  const [ink, setInk] = useState("#fff");
   const ready =
     featured.error || picked.error || (ids && (!ids.length || picked.data));
   if (!top.data || !ready)
@@ -279,9 +297,12 @@ export function Home() {
   const world = talks.find((s) => s.worlds > 0);
   return (
     <div className="relative pb-8 text-white">
-      <header className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between pl-4 pr-2">
+      <header
+        style={{ color: ink }}
+        className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between pl-4 pr-2"
+      >
         <h1 className="text-[20px] font-extrabold tracking-[.5px]">
-          <FeverBrand />
+          <FeverBrand plain />
         </h1>
         <div className="flex">
           <Link
@@ -294,7 +315,7 @@ export function Home() {
           <Bell />
         </div>
       </header>
-      <Posters slides={slides} />
+      <Posters slides={slides} ink={ink} setInk={setInk} />
       <div className="mt-8 flex flex-col gap-9">
         {talks.length > 0 && (
           <Ask about="이어서 읽기" title="이어 읽기" href="/talks">
