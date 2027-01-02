@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ModelIcon } from "../../../model-icon";
 import { Coin, Price } from "../../../coin";
 import { Drop } from "../../../drop";
 import { useLoad } from "../../../session";
@@ -323,6 +324,7 @@ export function Models({
                   : "border-white/10 bg-white/[.06]")
               }
             >
+              <ModelIcon id={p.id} name={p.name} />
               <span className="flex-1">
                 <b className="block text-[16px] font-semibold">{p.name}</b>
                 {notes[p.id] && (
