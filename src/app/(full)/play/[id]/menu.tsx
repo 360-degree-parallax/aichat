@@ -2,8 +2,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { catalog, publicModel } from "../../../../lib/models";
-import { ModelIcon } from "../../../model-icon";
 import { Coin, Price } from "../../../coin";
 import { Drop } from "../../../drop";
 import { useLoad } from "../../../session";
@@ -292,53 +290,5 @@ export function History({ play }: { play: Chat["play"] }) {
         </li>
       ))}
     </ol>
-  );
-}
-export function Models({
-  chat,
-  pick,
-}: {
-  chat: Chat;
-  pick: (id: string) => void;
-}) {
-  return (
-    <div role="group" aria-label="AI 모델" className="flex flex-col gap-2.5">
-      {chat.prices
-        .toSorted((a, b) => a.price - b.price)
-        .map((p) => {
-          const on = p.id === chat.model;
-          return (
-            <button
-              key={p.id}
-              type="button"
-              aria-pressed={on}
-              onClick={() => pick(p.id)}
-              className={
-                "flex min-h-[64px] items-center gap-3 rounded-2xl border px-4 py-3 text-left " +
-                (on
-                  ? "border-[var(--high)] bg-white/[.12]"
-                  : "border-white/10 bg-white/[.06]")
-              }
-            >
-              <ModelIcon id={p.id} name={p.name} />
-              <span className="flex-1">
-                <b className="block text-[16px] font-semibold">{p.name}</b>
-                {catalog[publicModel(p.id)].note && (
-                  <span className="mt-0.5 block text-pretty break-keep text-[13px] leading-[1.45] text-[#C9BFD0]">
-                    {catalog[publicModel(p.id)].note}
-                  </span>
-                )}
-              </span>
-              <span className="text-[13px] text-[#C9BFD0]">
-                {p.price ? <Price n={p.price} /> : "무료"}
-              </span>
-              <span className={on ? "text-[var(--high)]" : "invisible"}>
-                <Icon name="check" size={20} />
-              </span>
-            </button>
-          );
-        })}
-      <p className="px-1 text-[13px] text-[#C9BFD0]">다음 답부터 적용돼요.</p>
-    </div>
   );
 }
