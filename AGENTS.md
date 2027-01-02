@@ -386,4 +386,6 @@ Claude 채팅은 기본 최소 추론. CLAUDE_CHAT_EFFORT=low|medium|high는 상
 
 ## 93차 모델 선택과 정액 과금
 
+모델 고르는 화면(`play/[id]/models.tsx`)은 한 화면에 한 모델이다. 옆으로 넘기거나 아래 아이콘을 눌러 바꾸고, 색은 심볼의 두 색을 쓴다.
+
 공개 ID와 완료 1턴 가격은 veil 45, reve 60, lune 120, rose 150, rouge 150, eclat 180이다. 이 규칙이 기존 차등 가격보다 우선한다. 요약 주기와 작품 등급은 가격에 영향을 주지 않는다. 실패·중단은 청구하지 않는다. 공개 API와 클라이언트는 src/lib/models.ts만 사용한다. 공급자 매핑은 서버 전용 generation93.ts에 두고 변경 시 MODEL.md도 갱신한다.

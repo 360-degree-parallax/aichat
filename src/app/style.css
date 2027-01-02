@@ -1246,3 +1246,47 @@ dialog.sheet-up::backdrop {
     #0a080e var(--solid, 60%)
   );
 }
+/* Each model has its own light, taken from its symbol. */
+.model-air {
+  background:
+    radial-gradient(
+      75% 42% at 50% 27%,
+      color-mix(in srgb, var(--a) 42%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      120% 62% at 50% 12%,
+      color-mix(in srgb, var(--b) 52%, transparent),
+      transparent
+    );
+}
+.model-symbol > * {
+  width: clamp(84px, calc(var(--tall) * 0.165), 140px);
+  height: auto;
+  filter: drop-shadow(
+    0 10px 34px color-mix(in srgb, var(--a) 65%, transparent)
+  );
+}
+.model-name {
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--a) 45%, #fff),
+    #fff 55%,
+    color-mix(in srgb, var(--b) 40%, #fff)
+  );
+  background-clip: text;
+  color: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .model-symbol {
+    animation: model-float 5s ease-in-out infinite alternate;
+  }
+  @keyframes model-float {
+    from {
+      transform: translateY(4px) rotate(-2deg);
+    }
+    to {
+      transform: translateY(-5px) rotate(3deg);
+    }
+  }
+}

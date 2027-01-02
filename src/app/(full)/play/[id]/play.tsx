@@ -18,7 +18,8 @@ import { sizeNames, sizes, usePref, type Size } from "../../../session";
 import { Icon } from "../../../studio/ui";
 import { split } from "../../../../lib/scene";
 import { Book, Lines, read, today, useTalk } from "../../../talk";
-import { History, Media, Menu, Models, type Page } from "./menu";
+import { History, Media, Menu, type Page } from "./menu";
+import { Models } from "./models";
 import { Choose, Group, Pick, Sheet, Toggle, Volume } from "./options";
 
 type Flag = "on" | "off";
