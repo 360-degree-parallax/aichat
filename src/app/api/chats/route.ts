@@ -1,3 +1,4 @@
+import { forbiddenRequest } from "../../../lib/chatGuard";
 import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
 import { personaText } from "../../../lib/persona";
@@ -64,6 +65,8 @@ async function handlePOST(req: Request) {
     ? await personaText(user, personaId)
     : data.data.persona;
   if (persona === null) return status(404);
+  if ([persona, pinned, character].some((v) => v && forbiddenRequest(v)))
+    return status(422);
   if (characterId) {
     return database().transaction(async (tx) => {
       await lock(tx, user);
@@ -92,6 +95,7 @@ async function modify(req: Request) {
   const data = edit.safeParse(await req.json().catch(() => null));
   if (!data.success) return status(400);
   const { chatId, head, pinned } = data.data;
+  if (pinned && forbiddenRequest(pinned)) return status(422);
   return database().transaction(async (tx) => {
     await lock(tx, user);
     const r = await room(tx, user, chatId);

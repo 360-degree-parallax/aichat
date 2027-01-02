@@ -630,9 +630,13 @@ test("Claude caches summaries across changing inputs and leaves Vertex unmarked"
   const a = await get("첫 요청", "claude-sonnet-5-5"),
     b = await get("다른 질문", "claude-sonnet-5-5");
   assert.deepEqual(a.system, b.system);
-  assert.equal(a.metrics.cacheBreakpoints, 4);
+  assert.equal(a.metrics.cacheBreakpoints, 3);
+  assert.doesNotMatch(JSON.stringify(a.system), /여행자|필수메모/);
+  const fields = JSON.parse(a.messages.at(-1).content);
+  assert.equal(fields.persona, room.persona);
+  assert.equal(fields.pinned, room.pinned);
   assert.equal(
-    a.system[2].providerOptions.anthropic.cacheControl.type,
+    a.system[1].providerOptions.anthropic.cacheControl.type,
     "ephemeral",
   );
   assert.equal(a.messages.at(-1).providerOptions, undefined);
