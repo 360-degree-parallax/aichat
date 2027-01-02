@@ -578,9 +578,6 @@ dialog.sheet-up::backdrop {
 .mood-choice.mood-pick::before {
   content: none;
 }
-.mood-deed {
-  color: #d9c9dc;
-}
 /* The one thing most readers will do next: lit like the hour it is now. */
 .mood-choice.mood-main {
   /* The light runs out to the edge of the page. */

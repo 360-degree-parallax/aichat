@@ -1167,8 +1167,7 @@ const voiced = (c: string) =>
   c
     .split(/(["“][^"”]+["”])/)
     .map((s) => s.trim())
-    .filter(Boolean)
-    .map((text) => ({ text, said: /^["“]/.test(text) }));
+    .filter(Boolean);
 // Screen commands and sounds of the page that just opened.
 function useCues(
   leaf: Leaf | undefined,
@@ -2167,17 +2166,9 @@ export function Book(p: Common) {
                               className="mood-choice mood-pick font-serif"
                             >
                               <span className="min-w-0 flex-1">
-                                {voiced(c).map((s, k, all) => (
-                                  <span
-                                    key={k}
-                                    className={
-                                      "block " +
-                                      (all.length > 1 && !s.said
-                                        ? "mood-deed"
-                                        : "")
-                                    }
-                                  >
-                                    {s.text}
+                                {voiced(c).map((s, k) => (
+                                  <span key={k} className="block">
+                                    {s}
                                   </span>
                                 ))}
                               </span>
