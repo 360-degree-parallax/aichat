@@ -2,6 +2,8 @@
 import { useEffect, useId, useRef } from "react";
 import { period } from "../lib/calendar";
 import type { createWorld } from "../lib/world";
+import type { Scenery } from "../lib/scenery";
+import { Backdrop, Face } from "./backdrop";
 import { Sheet } from "./(full)/play/[id]/options";
 
 type World = ReturnType<ReturnType<typeof createWorld>["view"]>;
@@ -14,6 +16,9 @@ export type Agenda = Pick<
   | "freeCommands"
   | "bars"
   | "events"
+  | "inventory"
+  | "place"
+  | "actors"
 >;
 
 const weekdays = "월화수목금토일";
@@ -21,15 +26,14 @@ const weekdays = "월화수목금토일";
 // What can be done with the time left today, in place of the lines.
 export function DayPanel({
   agenda,
-  over,
+  art,
   busy,
   onPick,
   onWeek,
   onClose,
 }: {
   agenda: Agenda;
-  // Stands under the text, where there is no picture to sit under.
-  over: boolean;
+  art?: Scenery;
   busy: boolean;
   onPick: (command: string) => void;
   onWeek: (from: HTMLElement) => void;
@@ -45,6 +49,8 @@ export function DayPanel({
       on = el.children[now.index] as HTMLElement;
     el.scrollLeft = on.offsetLeft - (el.clientWidth - on.clientWidth) / 2;
   }, [now.index]);
+  // Who is around, as far as they have a face.
+  const here = agenda.actors.filter((a) => art?.people[a.id]);
   const first = now.choices.find((c) => !("blocked" in c));
   // Ways to skip ahead stand side by side under the things worth doing.
   const skips = now.choices.some((c) => c.gain)
@@ -95,12 +101,33 @@ export function DayPanel({
       ref={box}
       tabIndex={-1}
       aria-labelledby={name}
-      className={
-        "mood-rise st-strip flex flex-col overflow-y-auto outline-none! " +
-        (over ? "relative max-h-[82%] shrink-0" : "absolute inset-0")
-      }
+      className="mood-rise st-strip relative flex max-h-[82%] shrink-0 flex-col overflow-y-auto outline-none!"
     >
-      <div className="mt-auto px-6 pb-1 pt-4">
+      {art?.place && (
+        <Backdrop id={art.place} dim className="top-0 h-[230px]" />
+      )}
+      <div
+        className={
+          "relative mt-auto px-6 pb-1 " + (art?.place ? "pt-[118px]" : "pt-4")
+        }
+      >
+        {here.length > 0 && (
+          <p className="mb-2 flex items-center gap-2.5 text-[13px] text-white/90 [text-shadow:0_1px_8px_#000]">
+            <span className="flex -space-x-2.5">
+              {here.slice(0, 4).map((a) => (
+                <Face
+                  key={a.id}
+                  id={art!.people[a.id]}
+                  size={38}
+                  className="ring-2 ring-black/50"
+                />
+              ))}
+            </span>
+            <span className="min-w-0 truncate">
+              {here.map((a) => a.id.split(" ")[0]).join(", ")}
+            </span>
+          </p>
+        )}
         <div className="flex items-end justify-between gap-4">
           <h2
             id={name}
@@ -110,6 +137,7 @@ export function DayPanel({
               DAY {agenda.day}
               {agenda.calendar &&
                 " " + weekdays[agenda.calendar.weekday - 1] + "요일"}
+              {art && agenda.place && " · " + agenda.place}
             </span>
             {now.title}
           </h2>

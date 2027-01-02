@@ -2,31 +2,22 @@ import { rest, type Effect, type Motion, type Sound, type Spot } from "./cue";
 import type { Frame } from "./script";
 
 export type Shown = Frame & { turn: number };
-// Someone standing in the place, and where their picture was last put.
-export type Person = { name: string; id: string; spot: Spot };
-export type Scene = {
-  cg: string | null;
-  back: string | null;
-  cast: Person[];
-  // Who spoke last. Between their lines everyone stands in shade.
-  lead: string | null;
-  speaking: boolean;
-};
-const most = 3;
-const leading = (s: Scene) => s.cast.find((p) => p.name === s.lead);
-// The picture that motions and screen commands are about.
-export const shownIn = (s: Scene) => s.cg ?? leading(s)?.id ?? s.back;
 export type Leaf = {
   turn: number;
   from: number;
   to: number;
-  scene: Scene;
+  // The full picture that is up, until someone speaks or the place changes.
+  cg: string | null;
+  // The place behind the words.
+  back: string | null;
+  // The turn that last named a place.
+  named: number;
   lines: Shown[];
   // Where the picture stands, and whether it just came on.
   spot: Spot;
   motion?: Motion;
   first: boolean;
-  // A full picture or a place came on, not just another speaker.
+  // A full picture or a place came on.
   turned: boolean;
   move: Extract<Effect, { kind: "move" }> | null;
   effects: Effect[];
@@ -34,57 +25,45 @@ export type Leaf = {
   music?: Sound | null;
 };
 // One line to a step. Pictures, effects and sounds come with the line after them.
-// A full picture stays until someone speaks or the place changes. A new place
-// starts empty. Whoever speaks steps in and stays.
 export function split(frames: Shown[]) {
   const list: Leaf[] = [];
-  let scene: Scene = {
-    cg: null,
-    back: null,
-    cast: [],
-    lead: null,
-    speaking: false,
-  };
+  let cg: string | null = null;
+  let back: string | null = null;
+  let named = -1;
   let spot = rest;
   let song: Sound | null | undefined;
   const motions: Record<string, Motion> = {};
   for (const [i, f] of frames.entries()) {
-    const was = scene;
+    const was = { cg, back };
     let now = list.at(-1);
-    scene = { ...scene, speaking: false };
-    // A full picture lasts for its own turn, then the speaker returns.
-    if (now && now.turn !== f.turn && (was.cast.length || was.back))
-      scene.cg = null;
-    if (f.background && f.background !== scene.back)
-      scene = { ...scene, cg: null, back: f.background, cast: [], lead: null };
-    if (f.media) scene.cg = f.media;
-    else if (f.portrait && f.speaker) {
-      const [name, id] = [f.speaker, f.portrait];
-      const before = scene.cast.find((p) => p.name === name);
-      scene.cast = before
-        ? scene.cast.map((p) => (p === before ? { ...p, id } : p))
-        : [...scene.cast, { name, id, spot: rest }].slice(-most);
-      scene.lead = name;
-      scene.speaking = true;
-      // A picture written right before a line belongs to that line.
-      if (!frames[i - 1]?.media || frames[i - 1].turn !== f.turn)
-        scene.cg = null;
-    }
+    // A full picture lasts for its own turn.
+    if (now && now.turn !== f.turn) cg = null;
+    if (f.background && f.background !== back)
+      [cg, back, named] = [null, f.background, f.turn];
+    if (f.media) cg = f.media;
+    // A picture written right before a line belongs to that line.
+    else if (
+      (f.kind === "dialogue" || f.kind === "monologue") &&
+      (!frames[i - 1]?.media || frames[i - 1].turn !== f.turn)
+    )
+      cg = null;
     if (
       !now ||
       now.turn !== f.turn ||
       now.lines.length ||
-      (f.media && now.scene.cg && scene.cg !== was.cg)
+      (f.media && now.cg && cg !== was.cg)
     )
       list.push(
         (now = {
           turn: f.turn,
           from: i,
           to: i,
-          scene,
+          cg,
+          back,
+          named,
           lines: [],
           spot,
-          motion: motions[shownIn(was) ?? ""],
+          motion: motions[was.cg ?? ""],
           first: false,
           turned: false,
           move: null,
@@ -93,39 +72,35 @@ export function split(frames: Shown[]) {
         }),
       );
     Object.assign(motions, f.motions);
-    const id = shownIn(scene);
-    if (id && id !== shownIn(was)) {
-      now.motion = motions[id];
+    if (cg && cg !== was.cg) {
+      now.motion = motions[cg];
       now.first = true;
       now.move = null;
       now.spot = spot = now.motion?.to ?? rest;
     }
-    if (scene.cg ? scene.cg !== was.cg : scene.back !== was.back || was.cg)
-      now.turned = true;
+    if (cg ? cg !== was.cg : back !== was.back) now.turned = true;
     for (const e of f.effects ?? [])
       if (e.kind === "move") {
         now.move = e;
         spot = e.to;
       } else now.effects.push(e);
-    if (!scene.cg)
-      scene.cast = scene.cast.map((p) =>
-        p.name === scene.lead ? { ...p, spot } : p,
-      );
     now.sounds.push(...(f.sounds ?? []));
     // A line that says nothing about music leaves the song playing.
     if (f.music !== undefined) song = f.music;
     now.music = song;
     now.to = i;
-    now.scene = scene;
+    now.cg = cg;
+    now.back = back;
+    now.named = named;
     if (!f.media) now.lines.push(f);
   }
   return list;
 }
-// Where a full picture comes on, for reading without a stage. Each is seen
-// once, even when the script brings the same one back a few lines later.
+// Where a full picture comes on between the lines. Each is seen once, even
+// when the script brings the same one back a few lines later.
 export function arrivals(list: Leaf[]) {
   let last: string | null = null;
-  return list.map(({ turn, scene: { cg } }, i) => {
+  return list.map(({ turn, cg }, i) => {
     if (turn !== list[i - 1]?.turn) last = null;
     if (!cg || cg === last) return null;
     return (last = cg);

@@ -83,19 +83,6 @@ export function review(d: Draft, played: string[]): Notice[] {
     blocking: true,
     ...copy[p],
   }));
-  const empty = (d.emotions ?? []).filter((mood) =>
-    d.cast.some((c) => !c.visuals?.expressions.some((e) => e.mood === mood)),
-  );
-  if (empty.length)
-    list.push({
-      blocking: false,
-      title:
-        empty[0] +
-        (empty.length > 1 ? " 외 " + (empty.length - 1) + "개" : "") +
-        " 감정 이미지가 비어 있어요",
-      hint: "연출 씬에서 기본 이미지로 나와요. 그대로 발행해도 돼요.",
-      screen: "images",
-    });
   const fresh = d.starts.filter((s) => s.title && !played.includes(s.title));
   if (fresh.length && !problems(d).includes("starts"))
     list.push({

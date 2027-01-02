@@ -10,6 +10,7 @@ import { paceRelation } from "../../../lib/quality";
 import { dialogue, permittedSpeech } from "../../../lib/minds";
 import { copies, selectSamples } from "../../../lib/references";
 import { direct, acceptable, type Plot } from "../../../lib/plot";
+import { scenery } from "../../../lib/scenery";
 import { acquire, complete, Overload } from "../../../lib/traffic";
 import { vertexModel } from "../../../lib/vertex";
 import { protectedRoute } from "../../../lib/security";
@@ -106,6 +107,7 @@ async function handleGET(req: Request) {
     const rows = await path(tx, r);
     const model = selected.data ?? preferred(r);
     let progress;
+    let spent: { stat: string; delta: number } | undefined;
     let relationRows = rows;
     if (r.opening?.tier) {
       const [frozen] = await tx.execute(
@@ -121,6 +123,7 @@ async function handleGET(req: Request) {
         undefined,
         tracked(r, frozen.settings as Partial<Settings>),
       );
+      spent = scene.coin;
       if (scene.scope)
         relationRows = dialogue(rows, {
           ...scene.scope,
@@ -135,6 +138,12 @@ async function handleGET(req: Request) {
         ended: scene.ended,
         world: scene.world,
         story: scene.story,
+        art: scenery(
+          r.visuals,
+          scene.world?.place,
+          foePicture(frozen.plan as Plot, scene.world?.challenge?.foe),
+          scene.arrived,
+        ),
       };
     }
     const pricing = quote(
@@ -168,7 +177,7 @@ async function handleGET(req: Request) {
           : null,
         room: visible(r),
         ...(r.story ? { reader: readStory(r, rows, mode.data) } : {}),
-        ...(r.opening ? { play: await play(tx, r, rows) } : {}),
+        ...(r.opening ? { play: await play(tx, r, rows, spent) } : {}),
         scene: scene(r.visuals, current(r, relationRows).mood, rows),
         relationship: current(r, relationRows),
         activeLore: rows.at(-1)?.active_lore ?? [],
@@ -189,6 +198,10 @@ async function handleGET(req: Request) {
 }
 // An author may pick the first model of a work without a plot. Everything else
 // starts on the cheapest one, and the reader may choose another for any turn.
+const foePicture = (plan: Plot, foe?: string) =>
+  foe
+    ? plan.world?.combat?.foes?.find((f) => f.id === foe)?.assetId
+    : undefined;
 const preferred = (r: { opening: { model?: string; tier?: string } | null }) =>
   (!r.opening?.tier && models.safeParse(r.opening?.model).data) || first;
 async function* mock(text: string, facts: string[]) {
@@ -633,16 +646,15 @@ async function handlePOST(req: Request) {
       if (actionId && scenePlan.action) usage.actionId = actionId;
       if (scenePlan.story?.free && job.secret) job.secret.events = [];
     }
-    // When the world moved money this turn, its sum replaces the judge's guess.
-    if (settings && scenePlan?.coin)
-      stats = affect(
-        settings.stats,
-        {
-          ...stats,
-          [scenePlan.coin.stat]: values(r, rows)[scenePlan.coin.stat],
-        },
-        [scenePlan.coin],
-      );
+    // When the world moved money or gave a present, its sum replaces the
+    // judge's guess.
+    for (const known of [scenePlan?.coin, scenePlan?.heart])
+      if (settings && known)
+        stats = affect(
+          settings.stats,
+          { ...stats, [known.stat]: values(r, rows)[known.stat] },
+          [{ stat: known.stat, delta: known.delta }],
+        );
     // A relationship model cannot independently unlock a gated romance.
     if (scenePlan && scenePlan.scriptedLove) {
       const partner = scenePlan.romance?.find(
@@ -737,7 +749,12 @@ async function handlePOST(req: Request) {
     );
     if (scenePlan) usage.styleVersion = version;
     if (settings) {
-      const before = values(r, rows);
+      let before = values(r, rows);
+      // What was bought between two answers was seen when it was bought.
+      if (scenePlan?.coin?.settled)
+        before = affect(settings.stats, before, [
+          { stat: scenePlan.coin.stat, delta: scenePlan.coin.settled },
+        ]);
       const { event, lore } = prepared.data;
       // An event stays in view for a few turns but moves the stats only once.
       if (event && !rows.some((row) => row.detail?.event?.key === event.key))

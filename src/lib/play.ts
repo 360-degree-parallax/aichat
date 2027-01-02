@@ -4,7 +4,13 @@ import type { Room, Step, Tx } from "./rooms";
 import { values } from "./rooms";
 // What the play screen shows around the text. Rules never leave the server, and
 // hidden stats and used settings are returned only in the author's test rooms.
-export async function play(tx: Tx, r: Room, rows: Step[]) {
+export async function play(
+  tx: Tx,
+  r: Room,
+  rows: Step[],
+  // Money moved since the last answer, which no turn has written down yet.
+  spent?: { stat: string; delta: number },
+) {
   const [secret] = await tx.execute<{ settings: Partial<Settings> }>(
     sql`select settings from chat_secrets where chat_id=${r.id}`,
   );
@@ -19,7 +25,7 @@ export async function play(tx: Tx, r: Room, rows: Step[]) {
     stage: r.opening?.stage ?? "solo",
     announce: r.opening?.announce ?? false,
     stats: list.map(
-      ({ id, name, who, type, unit, min, max, visible, pinned, lead }) => ({
+      ({
         id,
         name,
         who,
@@ -30,7 +36,23 @@ export async function play(tx: Tx, r: Room, rows: Step[]) {
         visible,
         pinned,
         lead,
-        value: now[id] ?? null,
+        bad,
+      }) => ({
+        id,
+        name,
+        who,
+        type,
+        unit,
+        min,
+        max,
+        visible,
+        pinned,
+        lead,
+        ...(bad ? { bad } : {}),
+        value:
+          spent?.stat === id
+            ? Number(now[id]) + spent.delta
+            : (now[id] ?? null),
       }),
     ),
     changes: (detail?.changes ?? []).filter((c) =>

@@ -24,7 +24,6 @@ const shapes = {
   pause: "M8 5v14M16 5v14",
   grip: "M9 6v.01M9 12v.01M9 18v.01M15 6v.01M15 12v.01M15 18v.01",
   pen: "M4 20l1-5L16 4l4 4L9 19zM14 6l4 4",
-  cut: "M4 4h6v6H4zM14 14h6v6h-6zM10 14l-6 6M14 10l6-6",
   image: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4",
   bolt: "M13 3L5 14h6l-1 7 8-11h-6z",
   trash: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
@@ -65,6 +64,14 @@ const shapes = {
   sword: "M20 4l-1 5-9 9-3-3 9-9zM5 13l6 6M8 16l-4 4",
   shield: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z",
   run: "M13 4h6v16h-6M4 12h11M8 8l-4 4 4 4",
+  flask: "M10 3h4M11 3v6l-5 9a2 2 0 0 0 2 3h8a2 2 0 0 0 2-3l-5-9V3M8 15h8",
+  bomb: "M10 21a7 7 0 1 0 0-14 7 7 0 0 0 0 14M14.5 8.5L17 6M17 3v.01M21 7v.01M20 4v.01",
+  gem: "M7 4h10l4 5-9 11L3 9zM3 9h18M9 9l3 11 3-11",
+  armor: "M8 4l4 2 4-2 5 3-2 5-2-1v9H7v-9l-2 1-2-5z",
+  helmet: "M5 13a7 7 0 0 1 14 0v6h-5v-5h-4v5H5zM12 6v8",
+  ring: "M12 21a6 6 0 1 0 0-12 6 6 0 0 0 0 12M9 3h6l-3 6z",
+  gift: "M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C9 7 7 5.500 8 4s3.500 0 4 3c.500-3 3-4.500 4-3s-1 3-4 3",
+  bag: "M6 8h12l2 12H4zM9 8V6a3 3 0 0 1 6 0v2",
   star: "M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.2 6.4 20.3l1.2-6.3L3 9.6l6.3-.8z",
 };
 export type Shape = keyof typeof shapes;

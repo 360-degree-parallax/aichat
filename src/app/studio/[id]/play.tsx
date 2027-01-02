@@ -354,26 +354,6 @@ function Sheet({
   const used = frame && frame.turn >= 0 ? chat?.play.used : null;
   const question = frame && chat?.reader.turns[frame.turn]?.frames[0]?.text;
   const rows: [string, string, string, Screen, number, boolean?][] = [];
-  const who = d.cast.findIndex((c) => c.name.trim() === frame?.speaker);
-  if (who >= 0) {
-    const lead = who === 0 && used ? used.mood : undefined;
-    const mood = frame!.mood ?? (lead && lead !== "평온" ? lead : "기본");
-    const missing =
-      mood !== "기본" &&
-      !d.cast[who].visuals?.expressions.some((e) => e.mood === mood);
-    rows.push([
-      "감정",
-      mood,
-      missing
-        ? "이미지가 없어요"
-        : d.cast[who].visuals?.portrait || mood !== "기본"
-          ? ""
-          : "이미지가 없어요",
-      "images",
-      0,
-      missing,
-    ]);
-  }
   const place = d.backgrounds.find((b) => b.assetId === frame?.background);
   if (place) {
     const word = place.keywords.find((k) => question?.includes(k));

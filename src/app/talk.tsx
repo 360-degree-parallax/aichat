@@ -11,16 +11,9 @@ import {
 } from "react";
 import { call, explain, Failure, request, useImage } from "../lib/browser";
 import type { Detail } from "../lib/rooms";
-import { colors, type Moment } from "../lib/cue";
-import {
-  arrivals,
-  shownIn,
-  split,
-  type Leaf,
-  type Person,
-  type Shown,
-} from "../lib/scene";
-import { Moving, placed, shake } from "./motion";
+import { colors, type Moment, habit } from "../lib/cue";
+import { arrivals, split, type Leaf, type Shown } from "../lib/scene";
+import { Moving, shake, Swaying } from "./motion";
 import { buzz, moment } from "./moment";
 import { music, play } from "./sound";
 import { usePref } from "./session";
@@ -28,6 +21,9 @@ import { blocks, stage, type Frame, type Look } from "../lib/script";
 import { label, type Value } from "../lib/stats";
 import { Icon } from "./studio/ui";
 import { DayPanel, Week, type Agenda } from "./day";
+import type { Scenery } from "../lib/scenery";
+import { Face } from "./backdrop";
+import { BagPanel, GiftNotes, type Bag } from "./bag";
 import { dealt, Health, Moves, type Fight } from "./fight";
 
 export type { Shown };
@@ -42,6 +38,8 @@ export type Meter = {
   visible: boolean;
   pinned: number;
   lead: boolean;
+  // Bad news when it rises.
+  bad?: boolean;
   value: Value;
 };
 // What one answer did to a value.
@@ -61,8 +59,8 @@ export type Chat = {
     story?: { ending?: string };
     world?: Agenda & {
       challenge?: Fight;
-      inventory?: { currency: string };
     };
+    art?: Scenery;
   };
   prices: { id: string; name: string; price: number }[];
   room: {
@@ -457,6 +455,12 @@ export function today(
     ? { ...now.challenge, currency: now.inventory?.currency }
     : undefined;
   const receipt = chat?.progress?.receipt;
+  const art = chat?.progress?.art;
+  // Things change hands between two answers, so the first must have come.
+  const bag =
+    chat?.reader.turns.length && !chat.progress?.ended && !fight?.active
+      ? now.inventory?.deals && now.inventory
+      : undefined;
   const offer = chat?.progress?.ended ? undefined : chat?.progress?.offer;
   const hud = now.dispatch;
   const bars =
@@ -470,13 +474,17 @@ export function today(
       : []);
   if (!now.timetable)
     return {
+      art,
       fight,
+      bag,
       bars,
       receipt,
       offer,
       standalone:
         chat?.reader.turns.length && !chat.progress?.ended && !fight?.active
-          ? now.freeCommands
+          ? now.freeCommands?.filter(
+              (c) => !now.inventory?.deals?.some((d) => d.command === c),
+            )
           : undefined,
     };
   const weekday = now.calendar && "월화수목금토일"[now.calendar.weekday - 1];
@@ -488,11 +496,11 @@ export function today(
     now.timetable.title;
 
   if (!chat!.reader.turns.length || chat!.progress!.ended)
-    return { day, bars, fight, receipt };
+    return { art, day, bars, fight, receipt };
   // A fight stops the clock, so only its own moves are offered.
   return now.challenge?.active
-    ? { day, bars, fight }
-    : { day, bars, fight, receipt, offer, agenda: now };
+    ? { art, day, bars, fight }
+    : { art, day, bars, fight, receipt, offer, bag, agenda: now };
 }
 export type Common = {
   frames: Shown[];
@@ -509,6 +517,8 @@ export type Common = {
   bars?: Agenda["bars"];
   standalone?: string[];
   agenda?: Agenda;
+  bag?: Bag;
+  art?: Scenery;
   // A fight stands between the picture and the words, while the day waits.
   fight?: Fight;
   receipt?: string;
@@ -592,7 +602,11 @@ export const show = (m: Meter, value = m.value) =>
       ? Number(value).toLocaleString("ko")
       : String(value);
 const share = (m: Meter, value: Value) =>
-  m.type === "number" && m.min !== null && m.max !== null
+  // A range as wide as a purse would always look empty.
+  m.type === "number" &&
+  m.min !== null &&
+  m.max !== null &&
+  m.max - m.min <= 10000
     ? Math.min(
         100,
         Math.max(0, ((Number(value ?? m.min) - m.min) / (m.max - m.min)) * 100),
@@ -618,10 +632,11 @@ function Tick({ value }: { value: number }) {
   return now.toLocaleString("ko");
 }
 // The moment a value moves, written over the picture.
-function Gains({ gains }: { gains: Gain[] }) {
+function Gains({ gains, art }: { gains: Gain[]; art?: Scenery }) {
   const list = gains
     .filter((g) => g.meter.visible)
-    .sort((a, b) => a.meter.pinned - b.meter.pinned)
+    // What the work put on top is told first.
+    .sort((a, b) => ((a.meter.pinned + 99) % 99) - ((b.meter.pinned + 99) % 99))
     .slice(0, 3);
   const one = list.length === 1;
   if (!list.length) return null;
@@ -632,7 +647,8 @@ function Gains({ gains }: { gains: Gain[] }) {
           m.type === "number" ? Number(m.value) - Number(from ?? 0) : null;
         const before = share(m, from);
         const after = share(m, m.value);
-        const down = moved !== null && moved < 0;
+        const less = moved !== null && moved < 0;
+        const down = moved !== null && (m.bad ? moved > 0 : less);
         return (
           <div
             key={m.id}
@@ -647,14 +663,17 @@ function Gains({ gains }: { gains: Gain[] }) {
                 (one ? "" : "before:hidden after:hidden")
               }
             >
-              <span className="truncate">{m.name}</span>
+              {m.who && <Face id={art?.people[m.who]} size={one ? 52 : 34} />}
+              <span className="truncate">
+                {m.who ? m.who.split(" ")[0] + " " + m.name : m.name}
+              </span>
             </span>
             <span
               className={"mood-title " + (one ? "text-[62px]" : "text-[42px]")}
             >
               {moved === null
                 ? show(m)
-                : (down ? "−" : "+") + Math.abs(moved).toLocaleString("ko")}
+                : (less ? "−" : "+") + Math.abs(moved).toLocaleString("ko")}
             </span>
             {before !== null && after !== null && (
               <span
@@ -687,8 +706,10 @@ function Gauges({
   open,
   setOpen,
   gains,
+  art,
 }: {
   gains: Gain[];
+  art?: Scenery;
   meters: Meter[];
   speaker?: string | null;
   open: boolean;
@@ -706,6 +727,13 @@ function Gauges({
     .sort((a, b) => +(b.type === "number") - +(a.type === "number"))
     .slice(0, 3);
   if (!row.length) return null;
+  // What is not on top is kept per person: who they are, and how they stand.
+  const others = meters.filter(
+    (m) => m.visible && m.pinned < 0 && m.who && m.type === "number" && m.value,
+  );
+  const people = [...new Set(others.map((m) => m.who!))].sort(
+    (a, b) => +(b === speaker) - +(a === speaker),
+  );
   const moved = (m: Meter) => gains.some((g) => g.meter.id === m.id);
   const bar = (m: Meter, className: string) => {
     const full = share(m, m.value);
@@ -716,7 +744,12 @@ function Gauges({
         }
       >
         <span
-          className="block h-full rounded-full bg-[linear-gradient(90deg,#FF5C93,#B45CF0)] transition-[width] duration-1000"
+          className={
+            "block h-full rounded-full transition-[width] duration-1000 " +
+            (m.bad
+              ? "bg-[linear-gradient(90deg,#8E2C4E,#FF4D5E)]"
+              : "bg-[linear-gradient(90deg,#FF5C93,#B45CF0)]")
+          }
           style={{ width: full + "%" }}
         />
       </span>
@@ -750,6 +783,11 @@ function Gauges({
                 ) : (
                   show(m)
                 )}
+                {m.unit.length === 1 && (
+                  <small className="ml-px text-[11px] font-normal">
+                    {m.unit}
+                  </small>
+                )}
               </b>
             </span>
             {bar(m, "")}
@@ -770,6 +808,23 @@ function Gauges({
                 </b>
               </span>
               {bar(m, "w-full")}
+            </div>
+          ))}
+          {people.map((who) => (
+            <div
+              key={who}
+              className="flex items-center gap-3 border-t border-white/10 pt-3.5 text-[14px]"
+            >
+              <Face id={art?.people[who]} />
+              <span className="min-w-0 flex-1">
+                <b className="block truncate">{who}</b>
+                <span className="block text-[13px] text-white/80">
+                  {others
+                    .filter((m) => m.who === who)
+                    .map((m) => m.name + " " + show(m) + m.unit)
+                    .join(" · ")}
+                </span>
+              </span>
             </div>
           ))}
         </div>
@@ -852,16 +907,13 @@ export function Lines({
   );
 }
 // The studio frames a picture exactly as the reader will see it.
-export const Picture = ({ url, face }: { url: string; face: boolean }) => (
+export const Picture = ({ url }: { url: string }) => (
   // eslint-disable-next-line @next/next/no-img-element
   <img
     src={url}
     alt=""
     draggable={false}
-    className={
-      "absolute inset-0 h-full w-full max-w-none object-cover " +
-      (face ? "top-[50px]! object-[50%_6%]" : "st-fade object-[50%_12%]")
-    }
+    className="st-fade absolute inset-0 h-full w-full max-w-none object-cover object-[50%_12%]"
   />
 );
 // The last one written wins, since two sets at once would only be noise.
@@ -973,10 +1025,8 @@ function useCues(
   useEffect(() => {
     if (!gains.length) return;
     const g = gains[0];
-    play(
-      Number(g.meter.value) < Number(g.from) ? "down" : "up",
-      latest.current.loud,
-    );
+    const less = Number(g.meter.value) < Number(g.from);
+    play(less === !g.meter.bad ? "down" : "up", latest.current.loud);
   }, [gains]);
   // A blow lands once, when its round arrives while the reader is here.
   const blow = useRef<string | undefined>(undefined);
@@ -1024,172 +1074,18 @@ function useCues(
   }, [round]);
   return { page, veil, still, chime: () => play("pick", loud) };
 }
-// Whether a picture was cut out, so that the place can show around it.
-const cut = new Map<string, Promise<boolean>>();
-function useCut(url: string | null) {
-  const [state, set] = useState<{ url: string; cut: boolean }>();
-  useEffect(() => {
-    if (!url) return;
-    let on = true;
-    let ask = cut.get(url);
-    if (!ask) {
-      ask = (async () => {
-        const img = new window.Image();
-        img.src = url;
-        await img.decode();
-        const box = document.createElement("canvas");
-        box.width = box.height = 8;
-        const pen = box.getContext("2d")!;
-        pen.drawImage(img, 0, 0, 8, 8);
-        const { data } = pen.getImageData(0, 0, 8, 1);
-        return data[3] < 128 || data[31] < 128;
-      })().catch(() => false);
-      cut.set(url, ask);
-    }
-    ask.then((cut) => on && set({ url, cut }));
-    return () => {
-      on = false;
-    };
-  }, [url]);
-  return state?.url === url ? state?.cut : undefined;
-}
-// Keeps the last picture up until the next one is ready.
-function useKept(url: string | null) {
-  const [kept, keep] = useState(url);
-  if (url && url !== kept) keep(url);
-  return url ?? kept;
-}
-// How far each person stands from the middle, in widths of the stage.
-const places = [[0], [-24, 24], [-32, 0, 32]];
-function Standing({
-  person,
-  leaf,
-  at,
-  still,
-}: {
-  person: Person;
-  leaf: Leaf;
-  at: number;
-  still: boolean;
-}) {
-  const url = useKept(useImage(person.id));
-  const clear = useKept(useCut(url) ? url : null);
-  const lead = person.name === leaf.scene.lead;
-  if (!clear) return null;
-  return (
-    <div
-      className="mood-person absolute inset-0"
-      data-shade={!lead || !leaf.scene.speaking}
-      data-lead={lead}
-      style={{ transform: `translateX(${at}%)` }}
-    >
-      {lead ? (
-        <Moving
-          motion={leaf.motion}
-          spot={leaf.spot}
-          first={leaf.first}
-          move={leaf.move}
-          still={still}
-        >
-          <Picture url={clear} face />
-        </Moving>
-      ) : (
-        <div
-          className="absolute inset-0"
-          style={{ transform: placed(person.spot) }}
-        >
-          <Picture url={clear} face />
-        </div>
-      )}
-    </div>
-  );
-}
-// The moment itself, or the place with whoever is in it. A speaker whose
-// picture was never cut out has the stage alone.
-function Scenery({
-  leaf,
-  gains,
-  still,
-  small,
-  day,
-  fight,
-}: {
-  leaf: Leaf;
-  gains: Gain[];
-  still: boolean;
-  small: boolean;
-  day: boolean;
-  fight: boolean;
-}) {
-  const { scene } = leaf;
-  const id = shownIn(scene);
-  const url = useImage(id);
-  const back = useKept(useImage(scene.back));
-  const face = !scene.cg && !!scene.lead;
-  const whole = useCut(face ? url : null) === false;
-  const alone = scene.cg || whole || !scene.cast.length;
-  return (
-    // It gives way when the choices need the room.
-    <div
-      className="mood-stage relative shrink-0"
-      data-small={small}
-      data-day={day}
-      data-fight={fight}
-    >
-      {alone && url ? (
-        <div
-          key={id}
-          aria-hidden
-          className={
-            "mood-cut absolute inset-0 overflow-hidden" +
-            (whole ? " mood-plain" : "")
-          }
-        >
-          <div data-picture className="absolute inset-0">
-            <Moving
-              motion={leaf.motion}
-              spot={leaf.spot}
-              first={leaf.first}
-              move={leaf.move}
-              still={still}
-            >
-              <Picture url={url} face={whole} />
-            </Moving>
-          </div>
-        </div>
-      ) : (
-        <div
-          key={"place " + scene.back}
-          aria-hidden
-          className="mood-cut absolute inset-0 overflow-hidden"
-        >
-          <div data-picture className="absolute inset-0">
-            {back && <Picture url={back} face={false} />}
-            {scene.cast.map((p, i) => (
-              <Standing
-                key={p.name}
-                person={p}
-                leaf={leaf}
-                at={places[scene.cast.length - 1][i]}
-                still={still}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-      <Gains gains={gains} />
-    </div>
-  );
-}
-// The same full picture, set between the lines.
+// A full picture, set between the lines.
 function Plate({
   id,
   leaf,
   still,
   line,
   opacity,
+  nth,
 }: {
   id: string;
+  // How many pictures came before it.
+  nth: number;
   // The last page read that still shows it.
   leaf: Leaf;
   still: boolean;
@@ -1208,18 +1104,38 @@ function Plate({
       {url && (
         <div data-picture className="absolute inset-0">
           <Moving
-            motion={leaf.motion}
+            motion={leaf.motion ?? habit(nth)}
             spot={leaf.spot}
             first={leaf.first}
             move={leaf.move}
             still={still}
           >
-            <Picture url={url} face={false} />
+            <Picture url={url} />
           </Moving>
         </div>
       )}
     </div>
   );
+}
+// The place they are in, always there and always dim behind the words.
+function Ground({ id }: { id?: string | null }) {
+  const url = useImage(id);
+  return url ? (
+    <div
+      aria-hidden
+      className="mood-ground pointer-events-none absolute inset-0"
+    >
+      <Swaying key={id} id={id!}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={url}
+          alt=""
+          draggable={false}
+          className="st-fade absolute inset-0 h-full w-full object-cover"
+        />
+      </Swaying>
+    </div>
+  ) : null;
 }
 const said = (f: Shown) =>
   f.kind === "player"
@@ -1264,7 +1180,7 @@ const Line = memo(function Line({
     </p>
   );
 });
-// The talk: a picture on top and the story under it, one line for each tap.
+// The talk: one line for each tap, with full pictures between the lines.
 // Earlier lines rise and fade, and come back when the reader scrolls up.
 export function Book(p: Common) {
   const { setAt, onLook } = p;
@@ -1272,10 +1188,7 @@ export function Book(p: Common) {
   const list = useMemo(() => split(p.frames), [p.frames]);
   const [own, setOwn] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
-  // On a stage with places and people, or as a story with pictures between.
-  const [reading, setReading] = usePref<"stage" | "story">("reading", "stage");
-  const story = reading === "story";
-  const comes = useMemo(() => (story ? arrivals(list) : []), [list, story]);
+  const comes = useMemo(() => arrivals(list), [list]);
   const last = Math.max(0, list.length - 1);
   const now = Math.max(
     0,
@@ -1285,9 +1198,7 @@ export function Book(p: Common) {
   const end = now === last;
   const asking = end && answer && !p.finish && !!leaf;
   // The next picture is fetched early, so it turns together with its words.
-  const next = list[now + 1];
-  useImage(next && shownIn(next.scene));
-  useImage(next?.scene.back);
+  useImage(list[now + 1]?.cg);
   const to = (i: number) => {
     const next = list[Math.min(last, Math.max(0, i))];
     if (next) setAt(next.to);
@@ -1299,6 +1210,13 @@ export function Book(p: Common) {
     p.quiet,
     p.fight,
   );
+  // The world knows where the reader went. The story may name a place later.
+  const since = p.art?.place ? p.art.since : undefined;
+  const ground =
+    leaf?.back &&
+    !(since !== undefined && leaf.turn >= since && leaf.named < since)
+      ? leaf.back
+      : p.art?.place;
   // A foe that was only just met waits until the words have introduced it.
   const fight = p.fight?.round || (asking && p.fight) ? p.fight : undefined;
   const battle = asking && !!p.fight?.active;
@@ -1373,7 +1291,7 @@ export function Book(p: Common) {
         { duration: 420, easing: "cubic-bezier(.22,.8,.3,1)" },
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [now, leaf?.turn, story]);
+  }, [now, leaf?.turn]);
   // The picture and the choices change the room there is for words.
   useEffect(() => {
     const el = log.current;
@@ -1395,14 +1313,17 @@ export function Book(p: Common) {
         ? "auto"
         : "smooth",
     });
-  // The day, and the week over it. Each is a step in history, so the phone's
+  // The day with the week over it, or the bag with its notes. Each is a step in history, so the phone's
   // own back button closes one at a time.
-  const [view, setView] = useState<"day" | "week" | null>(null);
-  const panel = p.agenda ? view : null;
+  type View = "day" | "week" | "bag" | "notes";
+  const [view, setView] = useState<View | null>(null);
+  const carried = view === "bag" || view === "notes";
+  const panel = (carried ? p.bag : p.agenda) ? view : null;
+  const over = panel === "week" || panel === "notes";
   const openers = useRef<HTMLElement[]>([]);
   const leaving = useRef(false);
   const text = useRef<HTMLDivElement>(null);
-  const unfold = (next: "day" | "week", from: HTMLElement) => {
+  const unfold = (next: View, from: HTMLElement) => {
     openers.current.push(from);
     history.pushState(history.state, "");
     setView(next);
@@ -1417,7 +1338,7 @@ export function Book(p: Common) {
     if (!view) return;
     const popped = () => {
       leaving.current = false;
-      setView(view === "week" ? "day" : null);
+      setView(view === "week" ? "day" : view === "notes" ? "bag" : null);
       const from = openers.current.pop();
       requestAnimationFrame(() =>
         (from?.isConnected && !from.matches(":disabled")
@@ -1452,27 +1373,13 @@ export function Book(p: Common) {
         aria-hidden
         className="pointer-events-none absolute inset-0 z-20 opacity-0"
       />
+      <Ground id={ground} />
       <Layers />
       <div
-        inert={panel === "week"}
+        inert={over}
         className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-2.5 [&_button]:pointer-events-auto [&_.st-strip]:pointer-events-auto"
       >
         <Top {...p} />
-        <div className="mt-2 flex justify-end">
-          <button
-            type="button"
-            aria-label={story ? "씬으로 보기" : "스토리로 보기"}
-            title={story ? "씬으로 보기" : "스토리로 보기"}
-            onClick={() => {
-              // The lines move to other places, so nothing slides up to them.
-              stood.current = null;
-              setReading(story ? "stage" : "story");
-            }}
-            className="mood-glass flex h-11 w-11 items-center justify-center rounded-full"
-          >
-            <Icon name={story ? "image" : "book"} size={20} />
-          </button>
-        </div>
         <Gauges
           meters={
             p.bars?.length
@@ -1497,13 +1404,14 @@ export function Book(p: Common) {
           }
           speaker={leaf?.lines.findLast((f) => f.portrait)?.speaker}
           gains={p.gains}
+          art={p.art}
           open={open}
           setOpen={setOpen}
         />
       </div>
       <div
         ref={text}
-        inert={panel === "week"}
+        inert={over}
         role="group"
         aria-label="본문. 누르거나 오른쪽 화살표로 다음 줄을 읽고, 위로 올려 지난 줄을 봐요"
         tabIndex={0}
@@ -1522,29 +1430,19 @@ export function Book(p: Common) {
           forward();
         }}
       >
-        {leaf && story && (
+        {leaf && (
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[5] h-[54%]">
-            <Gains gains={open ? [] : p.gains} />
+            {/* A fight tells its own numbers, and its spoils. */}
+            <Gains gains={open || p.fight ? [] : p.gains} art={p.art} />
           </div>
-        )}
-        {leaf && !story && (
-          <Scenery
-            leaf={leaf}
-            gains={open ? [] : p.gains}
-            still={still}
-            small={asking && p.choices.length > 0}
-            day={!!panel}
-            fight={!!fight}
-          />
         )}
         <div
           className={
-            "relative flex min-h-0 flex-1 flex-col " +
-            (story && leaf ? "mt-[58px]" : "")
+            "relative flex min-h-0 flex-1 flex-col " + (leaf ? "mt-[58px]" : "")
           }
         >
           {fight && !panel && (
-            <Health fight={fight} done={asking} beside={story} />
+            <Health fight={fight} done={asking} art={p.art} />
           )}
           {!leaf ? (
             <p className="p-6 pt-20 font-serif">{p.empty}</p>
@@ -1554,7 +1452,7 @@ export function Book(p: Common) {
               inert={!!panel}
               className={
                 "mood-log st-strip min-h-0 flex-1 overflow-y-auto overscroll-contain " +
-                (panel ? (story ? "opacity-60" : "invisible") : "")
+                (panel ? "opacity-60" : "")
               }
               onScroll={(e) => {
                 const y = e.currentTarget.scrollTop;
@@ -1600,11 +1498,12 @@ export function Book(p: Common) {
                     const id = comes[i];
                     if (!id) return words;
                     let to = i;
-                    while (to < now && list[to + 1].scene.cg === id) to++;
+                    while (to < now && list[to + 1].cg === id) to++;
                     return [
                       <Plate
                         key={"picture " + i}
                         id={id}
+                        nth={comes.slice(0, i).filter(Boolean).length}
                         leaf={list[to]}
                         still={still}
                         line={words.length ? undefined : i}
@@ -1613,7 +1512,7 @@ export function Book(p: Common) {
                       ...words,
                     ];
                   })}
-                  {end && p.busy && (
+                  {end && p.busy && !panel && (
                     <p role="status" className="animate-pulse opacity-80">
                       이어지는 이야기를 쓰고 있어요
                     </p>
@@ -1725,22 +1624,38 @@ export function Book(p: Common) {
                             {c} · 무료
                           </button>
                         ))}
-                        {p.agenda && (
-                          <div className="px-2">
-                            <button
-                              type="button"
-                              disabled={picked !== null}
-                              className="mood-choice flex items-center justify-between gap-4 font-serif text-[calc(16px*var(--say,1))]"
-                              onClick={(e) => unfold("day", e.currentTarget)}
-                            >
-                              <span>오늘 할 일 고르기</span>
-                              <span className="shrink-0 font-sans text-[13px] text-[#D6C6D8]">
-                                남은 시간{" "}
-                                {p.agenda.timetable!.slots.length -
-                                  p.agenda.timetable!.index}
-                                칸
-                              </span>
-                            </button>
+                        {(p.agenda || p.bag) && (
+                          <div className="flex gap-3 px-2 min-[385px]:gap-5">
+                            {p.agenda && (
+                              <button
+                                type="button"
+                                disabled={picked !== null}
+                                className="mood-choice flex items-center justify-between gap-2 font-serif text-[calc(16px*var(--say,1))]"
+                                onClick={(e) => unfold("day", e.currentTarget)}
+                              >
+                                <span className="shrink-0">오늘 할 일</span>
+                                <span className="shrink-0 font-sans text-[13px] text-[#D6C6D8]">
+                                  {p.agenda.timetable!.slots.length -
+                                    p.agenda.timetable!.index}
+                                  칸 남음
+                                </span>
+                              </button>
+                            )}
+                            {p.bag && (
+                              <button
+                                type="button"
+                                disabled={picked !== null}
+                                className="mood-choice flex items-center justify-between gap-2 font-serif text-[calc(16px*var(--say,1))]"
+                                onClick={(e) => unfold("bag", e.currentTarget)}
+                              >
+                                <span className="shrink-0">가방</span>
+                                <span className="shrink-0 truncate font-sans text-[13px] text-[#D6C6D8]">
+                                  {p.bag.offers.length
+                                    ? "상점 열림"
+                                    : p.bag.items.length + "종류"}
+                                </span>
+                              </button>
+                            )}
                           </div>
                         )}
                       </>
@@ -1750,10 +1665,24 @@ export function Book(p: Common) {
               </div>
             </div>
           )}
-          {panel && (
+          {panel && carried && (
+            <BagPanel
+              bag={p.bag!}
+              art={p.art}
+              busy={p.busy}
+              onDo={(d) => {
+                if (!d.free) fold();
+                else chime();
+                p.onPass?.(d.command, d.free);
+              }}
+              onNotes={(from) => unfold("notes", from)}
+              onClose={fold}
+            />
+          )}
+          {panel && !carried && (
             <DayPanel
               agenda={p.agenda!}
-              over={story}
+              art={p.art}
               busy={p.busy}
               onPick={(command) => {
                 const free = p.agenda?.freeCommands?.includes(command);
@@ -1767,7 +1696,7 @@ export function Book(p: Common) {
         </div>
       </div>
       <div
-        inert={panel === "week"}
+        inert={over}
         className={
           "relative flex shrink-0 items-center justify-center font-serif text-[13px] " +
           (p.agenda ? "h-11" : "h-9")
@@ -1803,7 +1732,7 @@ export function Book(p: Common) {
             )}
           </span>
         )}
-        {p.busy && (
+        {p.busy && !panel && (
           <button
             type="button"
             className="absolute right-5 h-9 text-[13px]"
@@ -1814,12 +1743,15 @@ export function Book(p: Common) {
         )}
         {!p.busy && (end || panel) && p.price > 0 && !p.finish && (
           <span className="absolute right-7 text-[12px] opacity-80">
-            {panel && "AI 응답 "}
+            {panel && (carried ? "선물 " : "AI 응답 ")}
             {p.price}크레딧
           </span>
         )}
       </div>
       {panel === "week" && <Week agenda={p.agenda!} onClose={fold} />}
+      {panel === "notes" && (
+        <GiftNotes bag={p.bag!} art={p.art} onClose={fold} />
+      )}
     </div>
   );
 }

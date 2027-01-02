@@ -20,7 +20,7 @@ import { another, Main } from "./parts";
 type Item = Full["media"]["items"][number];
 const uses = { ai: "AI 사용", scene: "연출 씬에서만" };
 export function Media() {
-  const { d, change, upload, cut } = useEditor();
+  const { d, change, upload } = useEditor();
   const [at, setAt] = useState<string | null>(null);
   const [use, setUse] = useState<"all" | Item["use"]>("all");
   const [picked, setPicked] = useState<string[]>([]);
@@ -252,13 +252,6 @@ export function Media() {
       {chosen.length > 0 && (
         <div className="sticky bottom-4 flex flex-wrap items-center gap-2 rounded-xl bg-[#18181B] py-2 pl-4 pr-2 text-white">
           <b className="flex-1">{chosen.length}장 선택</b>
-          <Button
-            look="dark"
-            icon="cut"
-            onClick={() => cut(ids).then(() => setPicked([]))}
-          >
-            배경 제거
-          </Button>
           <Button
             look="dark"
             icon="bolt"

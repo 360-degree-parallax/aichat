@@ -36,6 +36,8 @@ export const foe = npc.extend({
     .trim()
     .regex(/^[\p{L}\p{N} ·-]{1,20}$/u),
   about: z.string().trim().max(200).optional(),
+  // What the reader sees while fighting it.
+  assetId: z.uuid().toLowerCase().optional(),
   boss: z.boolean().optional(),
   count: z.int().min(1).max(4).default(1),
   // Where and when it lives. No place means anywhere.
@@ -640,6 +642,8 @@ export function referee(
         : {}),
       party: c?.formation ? companions() : [...party],
       active: fight?.id,
+      // Which of the listed foes this is, or was.
+      foe: foes.get(fight?.id ?? result?.encounter ?? "")?.id,
       ...(fight
         ? {
             escape: fight.escape,

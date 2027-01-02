@@ -1,5 +1,7 @@
 "use client";
 import { useState, type CSSProperties } from "react";
+import type { Scenery } from "../lib/scenery";
+import { Backdrop, Face } from "./backdrop";
 import { Icon, type Shape } from "./studio/ui";
 
 type Unit = {
@@ -82,7 +84,11 @@ function Row({
         <b
           className={
             "min-w-0 truncate font-serif " +
-            (half ? "text-[13px] tracking-[-.02em]" : "text-[15px]")
+            (half
+              ? "text-[13px] tracking-[-.02em]"
+              : u.enemy
+                ? "text-[25px] leading-[1.3] tracking-[-.02em]"
+                : "text-[15px]")
           }
         >
           {letter ? u.id.slice(0, -2) : named(u.id)}
@@ -110,7 +116,7 @@ function Row({
           <span className="shrink-0 text-[12px] text-[#FFD48A]">기절</span>
         )}
         <span className="ml-auto flex shrink-0 items-baseline gap-2 tabular-nums">
-          {!!sum && (
+          {!!sum && (!u.enemy || half) && (
             <b
               className={
                 "fight-hit text-[15px] " +
@@ -167,22 +173,22 @@ const ends: Record<string, string> = {
   escape: "빠져나왔어요",
   surrender: "항복했어요",
 };
-// Everyone's health, between the picture and the words.
+// The foe as a picture with its life under it, and our side with their faces.
 export function Health({
   fight,
   done,
-  beside,
+  art,
 }: {
   fight: Fight;
   done: boolean;
-  // Leaves room for the round button that stands on the right.
-  beside: boolean;
+  art?: Scenery;
 }) {
   const units = fight.units ?? [];
   const foes = units.filter((u) => u.enemy);
   const ours = units.filter((u) => !u.enemy);
   const level = (id: string) => fight.fighters?.find((f) => f.id === id)?.level;
   const over = done && !fight.active && ends[fight.result?.result ?? ""];
+  const beaten = !fight.active && fight.result?.result === "victory";
   const won = [
     fight.reward?.xp && "경험치 +" + fight.reward.xp,
     fight.reward?.gold &&
@@ -192,39 +198,93 @@ export function Health({
     ...(fight.reward?.loot.map((l) => l.item + " " + l.count + "개") ?? []),
     fight.gains?.some((g) => g.levels) && "레벨 상승",
   ].filter(Boolean);
+  const picture = art?.foe ?? art?.place;
+  const blows = foes.map((u) => dealt(fight, u.id));
+  const harm = blows.reduce((n, b) => n + b.sum, 0);
   return (
     <section
       aria-label="전투"
-      className={
-        "mood-rise relative z-[7] ml-4 mt-1 shrink-0 rounded-2xl border border-white/[.13] bg-[#120C16]/80 px-4 py-3 text-white " +
-        (beside ? "mr-[66px]" : "mr-4")
-      }
+      data-over={beaten || undefined}
+      className="fight-stage relative z-[7] -mt-[58px] flex shrink-0 flex-col text-white"
     >
-      {over ? (
-        <div role="status" className="flex flex-col items-center text-center">
-          <span className="font-serif text-[22px] font-bold leading-[1.5] text-[var(--high)]">
-            {over}
-          </span>
-          {!!won.length && (
-            <span className="text-[14px] leading-[1.6] [word-break:keep-all]">
-              {won.join(" · ")}
-            </span>
-          )}
-        </div>
-      ) : (
-        <div className="st-strip flex max-h-[168px] flex-col gap-2 overflow-y-auto">
+      <div className="relative flex h-[clamp(190px,calc(var(--tall,800px)*.36),320px)] flex-col justify-end px-6">
+        {picture ? (
           <div
             className={
-              "grid gap-x-5 gap-y-2 " + (foes.length > 1 ? "grid-cols-2" : "")
+              "absolute inset-0 " +
+              // Two names for one blow, so it lands anew each round.
+              (harm < 0 ? "fight-struck-" + ((fight.round ?? 0) % 2) : "")
+            }
+          >
+            <Backdrop id={picture} className="inset-y-0" />
+          </div>
+        ) : (
+          <div
+            aria-hidden
+            className="fight-bare absolute inset-0 flex items-center justify-center"
+          >
+            <Icon name="sword" size={84} />
+          </div>
+        )}
+        {harm < 0 && !over && (
+          <span
+            key={"h" + fight.round}
+            aria-hidden
+            className="fight-hit absolute right-6 top-[38%] flex flex-col items-end font-serif font-bold leading-none [text-shadow:0_3px_18px_#000,0_0_2px_#000]"
+          >
+            {blows.some((b) => b.weak) && (
+              <small className="mb-1 text-[15px] text-[#FFE0AD]">약점</small>
+            )}
+            <span className="text-[58px] tracking-[-.04em]">−{-harm}</span>
+          </span>
+        )}
+        {over ? (
+          <div role="status" className="relative pb-2 text-center">
+            <span className="mood-title block text-[44px]">{over}</span>
+            {!!won.length && (
+              <span className="mt-2 flex flex-wrap justify-center gap-1.5">
+                {won.map((w) => (
+                  <span
+                    key={w as string}
+                    className="rounded-full bg-black/55 px-3 py-1.5 text-[14px] text-[#FFE0AD]"
+                  >
+                    {w}
+                  </span>
+                ))}
+              </span>
+            )}
+          </div>
+        ) : (
+          <div
+            className={
+              "relative grid gap-x-5 gap-y-2 " +
+              (foes.length > 1 ? "grid-cols-2" : "")
             }
           >
             {foes.map((u) => (
               <Row key={u.id} u={u} fight={fight} half={foes.length > 1} />
             ))}
           </div>
-          <i aria-hidden className="h-px shrink-0 bg-white/[.13]" />
+        )}
+      </div>
+      {!over && (
+        <div className="flex flex-col gap-2 px-6 pb-1 pt-3.5">
           {ours.map((u) => (
-            <Row key={u.id} u={u} fight={fight} level={level(u.id)} />
+            <div key={u.id} className="flex items-center gap-3">
+              <span
+                key={fight.round}
+                className={
+                  "rounded-full " +
+                  (dealt(fight, u.id).sum < 0 ? "fight-hurt" : "") +
+                  (u.hp ? "" : " grayscale")
+                }
+              >
+                <Face id={art?.people[u.id]} size={48} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <Row u={u} fight={fight} level={level(u.id)} />
+              </div>
+            </div>
           ))}
         </div>
       )}

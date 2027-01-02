@@ -6,11 +6,8 @@ import {
   Chip,
   Dialog,
   Files,
-  fileLook,
-  fileLookDark,
   Grip,
   Head,
-  Icon,
   Input,
   Label,
   moved,
@@ -19,193 +16,20 @@ import {
   useSort,
   Words,
 } from "../ui";
-import { AddMood, Cell, imageOf, setImage, useBulk } from "./cells";
 import { useEditor } from "./editor";
-import { Framing } from "./framing";
 import { another, Main } from "./parts";
 export function Images() {
-  const { d, change, upload, cut, go } = useEditor();
-  const [mood, setMood] = useState<string | null | undefined>(undefined);
-  const [open, setOpen] = useState<"mood" | number | null>(null);
-  const bulk = useBulk();
-  const columns = [null, ...d.emotions];
-  const picked =
-    mood !== undefined && columns.includes(mood) ? mood : undefined;
-  const filled = d.cast.reduce(
-    (n, c) => n + columns.filter((m) => imageOf(c, m)).length,
-    0,
-  );
+  const { d, change } = useEditor();
+  const [open, setOpen] = useState<number | null>(null);
   const sort = useSort((a, b) =>
     change((d) => void (d.backgrounds = moved(d.backgrounds, a, b))),
   );
-  const empty =
-    picked === undefined ? [] : d.cast.filter((c) => !imageOf(c, picked));
-  const full =
-    picked === undefined ? [] : d.cast.flatMap((c) => imageOf(c, picked) ?? []);
   return (
     <Main>
       <Head
-        title="캐릭터 이미지"
-        note="감정마다 쓸 이미지와, 장면마다 쓸 배경을 정해요."
-      >
-        <Files
-          multiple
-          label="이미지 일괄 업로드"
-          className={fileLook}
-          onFiles={bulk}
-        >
-          <Icon name="up" />
-          일괄 업로드
-        </Files>
-      </Head>
-      <section className="flex flex-col gap-2.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <h2 className="font-bold">감정 이미지</h2>
-            <Chip>
-              {filled} / {d.cast.length * columns.length} 채움
-            </Chip>
-          </div>
-          <Button
-            icon="plus"
-            small
-            disabled={d.emotions.length >= 19}
-            onClick={() => setOpen("mood")}
-          >
-            감정 추가
-          </Button>
-        </div>
-        {d.cast.length ? (
-          <div className="st-scroll overflow-x-auto rounded-[14px] border border-[#E4E4E7]">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr className="bg-[#F8F8FA]">
-                  <th className="h-9 w-[150px] min-w-[110px] text-[13px] font-semibold">
-                    캐릭터
-                  </th>
-                  {columns.map((m) => (
-                    <th
-                      key={m ?? ""}
-                      className={
-                        "w-[154px] min-w-[154px] p-0 text-[13px] font-semibold " +
-                        (m === picked ? "bg-[#FCE7F0] text-[#9D1F54]" : "")
-                      }
-                    >
-                      <button
-                        type="button"
-                        aria-pressed={m === picked}
-                        title="이 감정의 칸을 모두 고르기"
-                        className="h-9 w-full hover:underline"
-                        onClick={() => setMood(m === picked ? undefined : m)}
-                      >
-                        {m ?? "기본"}
-                      </button>
-                    </th>
-                  ))}
-                  <th aria-hidden />
-                </tr>
-              </thead>
-              <tbody>
-                {d.cast.map((c, i) => (
-                  <tr key={c.id} className="border-t border-[#E4E4E7]">
-                    <th className="px-3.5 text-left">
-                      <button
-                        type="button"
-                        className="text-left hover:underline"
-                        onClick={() => go("cast", i)}
-                      >
-                        <span className="block font-bold">
-                          {c.name || "이름 없음"}
-                        </span>
-                        <span className="block text-[12px] font-normal text-[#71717A]">
-                          {i ? "서브 캐릭터" : "메인 캐릭터"}
-                        </span>
-                      </button>
-                    </th>
-                    {columns.map((m) => (
-                      <td
-                        key={m ?? ""}
-                        className={
-                          "p-1.5 " + (m === picked ? "bg-[#FCE7F0]" : "")
-                        }
-                      >
-                        <Cell
-                          cast={c}
-                          mood={m}
-                          className="aspect-[3/4] w-[142px]"
-                        />
-                      </td>
-                    ))}
-                    <td aria-hidden />
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center gap-3 rounded-[14px] border border-dashed border-[#A1A1AA] py-10">
-            <p className="text-[#71717A]">캐릭터를 먼저 만들어 주세요.</p>
-            <Button onClick={() => go("cast")}>캐릭터 만들기</Button>
-          </div>
-        )}
-        {picked !== undefined && d.cast.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#18181B] py-2 pl-4 pr-2 text-white">
-            <span className="min-w-[180px] flex-1">
-              <b>{picked ?? "기본"}</b> {d.cast.length}칸을 골랐어요
-              {picked !== null &&
-                empty.length > 0 &&
-                " · 비어 있으면 기본 이미지"}
-            </span>
-            {empty.length > 0 && (
-              <Files
-                multiple
-                label={(picked ?? "기본") + " 빈칸 채우기"}
-                className={fileLookDark}
-                onFiles={async (files) => {
-                  for (const [i, file] of files
-                    .slice(0, empty.length)
-                    .entries()) {
-                    const c = empty[i];
-                    const id = await upload(
-                      file,
-                      picked === null ? "portrait" : "expression",
-                      c.name + " " + (picked ?? "기본"),
-                    );
-                    if (id) change((d) => setImage(d, c.id, picked, id));
-                  }
-                }}
-              >
-                <Icon name="up" />
-                빈칸 채우기
-              </Files>
-            )}
-            {full.length > 0 && (
-              <Button look="dark" icon="cut" onClick={() => cut(full)}>
-                배경 제거
-              </Button>
-            )}
-            {picked !== null && (
-              <Button
-                look="dark"
-                icon="trash"
-                onClick={() => {
-                  change((d) => {
-                    d.emotions = d.emotions.filter((m) => m !== picked);
-                    for (const c of d.cast)
-                      if (c.visuals)
-                        c.visuals.expressions = c.visuals.expressions.filter(
-                          (e) => e.mood !== picked,
-                        );
-                  }, picked + " 감정을 삭제했어요.");
-                  setMood(undefined);
-                }}
-              >
-                감정 삭제
-              </Button>
-            )}
-          </div>
-        )}
-      </section>
+        title="배경"
+        note="이야기하는 동안 글 뒤에 어둡게 깔려요. 하루 일정과 전투 화면에도 쓰이고, 배경마다 음악을 정할 수 있어요."
+      />
       <section className="flex flex-col gap-2.5">
         <Label text="배경" note={d.backgrounds.length + " / 30"}>
           <Button
@@ -275,8 +99,7 @@ export function Images() {
           </p>
         )}
       </section>
-      {open === "mood" && <AddMood onClose={() => setOpen(null)} />}
-      {typeof open === "number" && d.backgrounds[open] && (
+      {open !== null && d.backgrounds[open] && (
         <EditPlace i={open} onClose={() => setOpen(null)} />
       )}
     </Main>
@@ -354,7 +177,6 @@ function EditPlace({ i, onClose }: { i: number; onClose: () => void }) {
           ]}
         />
       )}
-      {b.assetId && <Framing key={b.assetId} id={b.assetId} />}
       <div className="flex justify-between">
         <Button
           icon="trash"

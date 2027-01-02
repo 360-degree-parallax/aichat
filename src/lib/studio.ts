@@ -339,6 +339,7 @@ export function pictures(d: Draft) {
     ]),
     ...(d.backgrounds ?? []).map((b) => b.assetId),
     ...(d.media?.items ?? []).map((m) => m.assetId),
+    ...(d.plot?.world?.combat?.foes ?? []).map((f) => f.assetId),
     ...(d.sounds?.items ?? []).map((s) => s.assetId),
   ];
   const clean = (ids: (string | null | undefined)[]) => [

@@ -17,7 +17,7 @@ import {
   Square,
   useToast,
 } from "../ui";
-import { shownIn, split } from "../../../lib/scene";
+import { split } from "../../../lib/scene";
 import { useEditor } from "./editor";
 import { EffectDialog } from "./framing";
 import { another, Column, Empty } from "./parts";
@@ -341,8 +341,7 @@ function Write({
       {opened && (
         <EffectDialog
           value={opened}
-          id={leaf ? shownIn(leaf.scene) : null}
-          face={!!leaf && !leaf.scene.cg && !!leaf.scene.lead}
+          id={leaf?.cg ?? null}
           spot={leaf?.move?.to ?? leaf?.spot ?? rest}
           onChange={edit}
           onRemove={() => edit(null)}

@@ -7,8 +7,10 @@ import {
   Button,
   Chip,
   Choice,
+  Files,
   Head,
   NumberInput,
+  Pic,
   Select,
   Square,
   Switch,
@@ -268,7 +270,13 @@ function One({
   f: Foe;
   set: (fn: (f: Foe) => void) => void;
 }) {
-  const { go } = useEditor();
+  const { d, go, upload } = useEditor();
+  const shots = [
+    ...d.media.items.map((m) => [m.assetId, m.name] as [string, string]),
+    ...d.backgrounds.flatMap((b) =>
+      b.assetId ? [[b.assetId, "배경 · " + b.name] as [string, string]] : [],
+    ),
+  ];
   const c = w.combat!;
   const view = outlook(c.player, f);
   const items = w.inventory?.items.map((i) => i.id) ?? [];
@@ -313,6 +321,40 @@ function One({
           value={f.about ?? ""}
           onChange={(v) => set((f) => void (f.about = v))}
         />
+        <div className="flex items-center gap-3.5">
+          <Files
+            label={f.id + " 그림 넣기"}
+            className="h-[96px] w-[74px] shrink-0 overflow-hidden rounded-xl"
+            onFiles={async ([file]) => {
+              const id = await upload(file, "media", f.id);
+              if (id) set((f) => void (f.assetId = id));
+            }}
+          >
+            <Pic id={f.assetId} alt="" className="h-full w-full" />
+          </Files>
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <Select
+              label="전투 화면 그림"
+              value={f.assetId ?? ""}
+              onChange={(v) =>
+                set((f) => {
+                  if (v) f.assetId = v;
+                  else delete f.assetId;
+                })
+              }
+              options={[
+                ["", "싸우는 장소의 배경"],
+                ...(f.assetId && !shots.some(([id]) => id === f.assetId)
+                  ? [[f.assetId, "올린 그림"] as [string, string]]
+                  : []),
+                ...shots,
+              ]}
+            />
+            <p className="text-[13px] text-[#71717A]">
+              왼쪽 칸을 눌러 새로 올리거나, 넣어 둔 그림에서 고를 수 있어요.
+            </p>
+          </div>
+        </div>
         <Switch
           label="보스"
           note="도망칠 수 없고, 한 번 이기면 다시 나오지 않아요"

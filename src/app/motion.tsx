@@ -1,6 +1,13 @@
 "use client";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
-import type { Ease, Motion, Shake, Spot } from "../lib/cue";
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import {
+  sway,
+  type Ease,
+  type Motion,
+  type Shake,
+  type Spot,
+} from "../lib/cue";
+import { usePref } from "./session";
 export const placed = (s: Spot) =>
   `translate(${s.x}%, ${s.y}%) scale(${s.zoom / 100})`;
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -100,5 +107,21 @@ export function Moving({
         {children}
       </div>
     </div>
+  );
+}
+// For a picture with nothing of its own to show: a place, a foe.
+export function Swaying({ id, children }: { id: string; children: ReactNode }) {
+  const [motion] = usePref<"on" | "soft" | "off">("motion", "on");
+  const way = useMemo(() => sway(id), [id]);
+  return (
+    <Moving
+      motion={way}
+      spot={way.to}
+      first
+      move={null}
+      still={motion === "off"}
+    >
+      {children}
+    </Moving>
   );
 }

@@ -28,6 +28,28 @@ export type Ease = (typeof eases)[number];
 export type Shake = z.infer<typeof shake>;
 export type Motion = z.infer<typeof motion>;
 export const rest: Spot = { x: 0, y: 0, zoom: 100 };
+// How a picture moves when its writer said nothing. An offset never passes
+// half of what the zoom adds, so no edge of the picture comes into view.
+const habits: [from: Spot, to: Spot, seconds: number, loop?: boolean][] = [
+  [rest, { x: 0, y: 0, zoom: 114 }, 9],
+  [{ x: 6, y: 0, zoom: 114 }, { x: -6, y: 0, zoom: 114 }, 11],
+  [{ x: 0, y: -7, zoom: 118 }, { x: 0, y: 6, zoom: 116 }, 11],
+  [{ x: 0, y: 0, zoom: 118 }, { x: 0, y: 0, zoom: 102 }, 9],
+  [{ x: -4, y: 4, zoom: 110 }, { x: 5, y: -5, zoom: 120 }, 10],
+  [{ x: 0, y: 6, zoom: 116 }, { x: 0, y: -7, zoom: 118 }, 11],
+  [{ x: -6, y: 0, zoom: 114 }, { x: 6, y: 0, zoom: 114 }, 11],
+  [{ x: 0, y: 0, zoom: 102 }, { x: 0, y: -1, zoom: 106 }, 4, true],
+];
+// In turn, so two pictures in a row never move the same way.
+export function habit(n: number): Motion {
+  const [from, to, seconds, loop] = habits[n % habits.length];
+  return { from, to, seconds, ease: "ease-in-out", loop: !!loop };
+}
+// A picture that stays for long goes slowly back and forth.
+export function sway(id: string): Motion {
+  const n = [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 0);
+  return { ...habit(n % (habits.length - 1)), seconds: 24, loop: true };
+}
 export const colors = { 흰색: "#fff", 빨강: "#c3122f", 검정: "#000" };
 export type Color = keyof typeof colors;
 // Scene sets: picture, light, letters, sound and vibration made to go together.
