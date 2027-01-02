@@ -824,6 +824,7 @@ async function handlePOST(req: Request) {
       {
         values: stats,
         profile: selected,
+        priorTurns: rows.length,
         dice,
         fate,
         skills: skills(stats).map((a) => a.name),

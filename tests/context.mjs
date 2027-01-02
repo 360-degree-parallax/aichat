@@ -667,7 +667,11 @@ test("directed prompts preserve pinned rules and retrieve relevant cards across 
   const r = {
     ...room,
     story: true,
-    opening: { tier: "standard", prologue: "밤", scenario: { scene: "역 앞" } },
+    opening: {
+      tier: "standard",
+      prologue: "밤",
+      scenario: { scene: "역 앞" },
+    },
   };
   const before = structuredClone(data);
   const build = (text, rows = [], keys = "") =>
@@ -697,10 +701,15 @@ test("directed prompts preserve pinned rules and retrieve relevant cards across 
   assert.ok(hit.metrics.compact.sent < 2200);
   assert.ok(hit.metrics.compact.active <= 3);
   assert.equal(hit.metrics.recentTurns, 12);
-  assert.doesNotMatch(
-    JSON.stringify((await build("안녕")).system),
-    /비밀 우물/,
-  );
+  r.opening.prologue = "밤".repeat(600) + "\n문가에서 인사했다";
+  const first = await build("안녕");
+  assert.equal(first.metrics.compact, undefined);
+  assert.equal(first.metrics.sceneCharsSaved, 0);
+  assert.match(JSON.stringify(first.system), /비밀 우물/);
+  assert.match(JSON.stringify(first.system), /문가에서 인사했다/);
+  const second = await build("안녕", [row(null, 0)]);
+  assert.ok(second.metrics.compact);
+  assert.doesNotMatch(JSON.stringify(second.system), /비밀 우물/);
   assert.deepEqual(data, before);
   process.env.PROMPT_COMPACT = "off";
   try {
