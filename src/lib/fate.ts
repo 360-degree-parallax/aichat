@@ -87,15 +87,6 @@ export function abilities(
     value: Number(p.start),
   }));
 }
-// Whether the choices of a work are weighed at all, so each can say its odds.
-export const weighs = (
-  list: Slot[],
-  values: Values,
-  dice: unknown,
-  growth?: { stats: { id: string; start?: number }[] } | null,
-) =>
-  list.some((s) => s.check) ||
-  (!!dice && (!!growth?.stats.length || abilities(list, values).length > 0));
 // The mark of a choice: "협상|숙련".
 export function weigh(mark: string | undefined, known: Ability[]) {
   if (!mark) return null;

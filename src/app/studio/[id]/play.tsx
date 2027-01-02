@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { call, explain, Failure } from "../../../lib/browser";
 import type { Screen } from "../../../lib/review";
 import { blocks, lookOf, named, stage } from "../../../lib/script";
-import { outcomes, weighs } from "../../../lib/fate";
+import { outcomes } from "../../../lib/fate";
 import { coerce, initial, label, slots } from "../../../lib/stats";
 import { toneOf } from "../../../lib/tone";
 import type { Full } from "../../../lib/upgrade";
@@ -82,7 +82,6 @@ export function Play({
     back,
     card,
     drawn,
-    checks,
     fates,
   } = useTalk<Full>({
     look,
@@ -140,11 +139,6 @@ export function Play({
       value: s.id in seed ? coerce(s, seed[s.id]) : values[s.id],
     }));
   }, [chat, d.stats, d.cast, seed]);
-  const judged = useMemo(() => {
-    if (chat) return chat.play.judged;
-    const list = slots(d.stats, d.cast);
-    return weighs(list, initial(list), d.ai.dice, d.plot?.world?.growth);
-  }, [chat, d]);
   const price = chat
     ? chat.turnPrice
     : (work.prices.find((p) => p.id === d.ai.model)?.price ?? 0);
@@ -205,8 +199,6 @@ export function Play({
     choices,
     card,
     drawn,
-    checks,
-    judged,
     fates,
     gains,
     notes,

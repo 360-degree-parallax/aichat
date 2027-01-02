@@ -788,7 +788,7 @@ function Edit({ s, onRemoved }: { s: Stat; onRemoved: () => void }) {
             {own && s.type === "number" && (
               <Switch
                 label="판정에 쓰는 능력"
-                note="결과가 불확실한 선택지에 성공률이 붙고, 운명 카드로 정해져요"
+                note="결과가 불확실한 선택을 하면 운명 카드로 정해져요"
                 on={!!s.check}
                 onChange={(on) =>
                   change((d) => {

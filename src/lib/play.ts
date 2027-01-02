@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import type { Settings } from "./context";
-import { weighs } from "./fate";
 import type { Room, Step, Tx } from "./rooms";
 import { values } from "./rooms";
 // What the play screen shows around the text. Rules never leave the server, and
@@ -28,12 +27,6 @@ export async function play(
     view: r.opening?.view ?? "vn",
     stage: r.opening?.stage ?? "solo",
     announce: r.opening?.announce ?? false,
-    judged: weighs(
-      secret?.settings.stats ?? [],
-      now,
-      secret?.settings.dice,
-      secret?.growth,
-    ),
     stats: list.map(
       ({
         id,

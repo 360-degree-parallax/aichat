@@ -273,7 +273,7 @@ function Room({ t }: { t: Talk }) {
           </div>
         </form>
       </div>
-      <Top back={"/world/" + id} label="LINK 목록으로" title="LINK" />
+      <Top back={"/world/" + id} label="링크 목록으로" title="링크" />
     </div>
   );
 }

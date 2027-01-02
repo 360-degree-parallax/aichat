@@ -333,7 +333,7 @@ function Editing({ first }: { first: Saved & { draft: Sheet } }) {
         }
       />
       <Main>
-        <Head title="LINK" note={state}>
+        <Head title="링크" note={state}>
           <Chip tone={meta.live ? "pink" : "gray"}>
             {meta.live
               ? meta.changed
@@ -358,7 +358,7 @@ function Editing({ first }: { first: Saved & { draft: Sheet } }) {
           </Button>
         </Head>
         {person && (
-          <Group title={person.name} note="LINK에 보이는 모습이에요.">
+          <Group title={person.name} note="링크에 보이는 모습이에요.">
             <div className="flex gap-3">
               <Input
                 className="flex-1"

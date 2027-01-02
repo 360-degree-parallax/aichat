@@ -133,7 +133,6 @@ export type Chat = {
     view: "vn" | "novel";
     stage: "group" | "solo";
     announce: boolean;
-    judged?: boolean;
     stats: Meter[];
     changes: { id: string; from: Value; to: Value }[];
     history: {
@@ -507,7 +506,6 @@ export function useTalk<S = undefined>({
     back,
     card,
     drawn,
-    checks: busy ? undefined : chat?.reader.checks,
     fates: [
       ...(chat?.reader.turns.map((t) => t.fate) ?? []),
       ...(live && fate ? [fate] : []),
@@ -684,10 +682,7 @@ export type Common = {
   onPass?: (command: string, free?: true) => void;
   // The jobs in the notebook, and the way there.
   jobs?: { list: NonNullable<Agenda["errands"]>; href: string };
-  // What a choice asks for, the cards being turned, and how each turn went.
-  checks?: (Check | null)[];
-  // Every choice says its odds. One with nothing to weigh cannot fail.
-  judged?: boolean;
+  // The cards being turned, and how each turn went.
   card?: Draw | null;
   drawn?: () => void;
   fates?: (Fate | undefined)[];
@@ -1174,23 +1169,6 @@ const voiced = (c: string) =>
     .map((s) => s.trim())
     .filter(Boolean)
     .map((text) => ({ text, said: /^["“]/.test(text) }));
-// Only a gamble is lit. What cannot fail says so quietly, after its words.
-function Odds({ check }: { check: Check }) {
-  return (
-    <span className="flex w-11 shrink-0 flex-col items-center gap-1 font-sans">
-      <span
-        className="mood-odds"
-        style={{ "--odds": check.chance + "%" } as CSSProperties}
-      >
-        <span className="sr-only">성공률 </span>
-        <b>{check.chance}%</b>
-      </span>
-      <span className="whitespace-nowrap text-[13px] leading-none text-[#E6D6E8]">
-        {check.ability}
-      </span>
-    </span>
-  );
-}
 // Screen commands and sounds of the page that just opened.
 function useCues(
   leaf: Leaf | undefined,
@@ -2193,29 +2171,16 @@ export function Book(p: Common) {
                                   <span
                                     key={k}
                                     className={
-                                      "flex items-baseline justify-between gap-3 " +
+                                      "block " +
                                       (all.length > 1 && !s.said
                                         ? "mood-deed"
                                         : "")
                                     }
                                   >
-                                    <span>{s.text}</span>
-                                    {p.judged &&
-                                      !p.checks?.[i] &&
-                                      k === all.length - 1 && (
-                                        <span className="shrink-0 font-sans text-[13px] tabular-nums text-[#CDBBD0]">
-                                          <span className="sr-only">
-                                            성공률{" "}
-                                          </span>
-                                          100%
-                                        </span>
-                                      )}
+                                    {s.text}
                                   </span>
                                 ))}
                               </span>
-                              {p.judged && p.checks?.[i] && (
-                                <Odds check={p.checks[i]} />
-                              )}
                             </button>
                           ))}
                           {!battle &&
@@ -2224,7 +2189,7 @@ export function Book(p: Common) {
                               <button
                                 type="button"
                                 disabled={picked !== null}
-                                className="flex min-h-11 items-center gap-2 border-t border-white/[.11] text-left font-serif text-[14px] text-[var(--high)] opacity-80"
+                                className="flex min-h-11 items-center gap-2 border-t border-white/[.11] text-left font-serif text-[calc(16px*var(--say,1))] text-[var(--high)] opacity-80"
                                 onClick={() => setOwn(leaf.turn)}
                               >
                                 <Icon name="pen" size={14} />
