@@ -1,3 +1,4 @@
+import type { Check, Fate } from "./fate";
 import { heal } from "./options";
 import { sql } from "drizzle-orm";
 import { database } from "./history";
@@ -72,6 +73,9 @@ export const memory = z.object({
 export type Segment = z.infer<typeof memory>;
 export type Step = Turn & {
   free_actions?: string[] | null;
+  // What the choices after it ask for, and how the one before it ended.
+  checks?: (Check | null)[] | null;
+  fate?: Fate | null;
   npcDrafts?: import("./npcLife").Draft[];
   npcPicks?: number[];
   proposal?: import("./autonomy").Proposal | null;
@@ -126,9 +130,9 @@ export async function room(tx: Tx, user: string, id?: string) {
 // Only ancestors of the selected answer may contribute context.
 export async function path(tx: Tx, r: Pick<Room, "id" | "head">) {
   const rows = await tx.execute<Step>(sql`with recursive branch as (
- select request_id,summary_every,parent_id,question,answer,choices,id,relation,active_lore,stats,detail,(usage->>'actionId')::int as action_id,usage->'freeActions' as free_actions,(usage->>'parentCount')::int as parent_count,usage->'proposal' as proposal,usage->'npcPicks' as "npcPicks",usage->'npcDrafts' as "npcDrafts" from chat_turns where chat_id=${r.id} and request_id=${r.head} and status='complete'
+ select request_id,summary_every,parent_id,question,answer,choices,id,relation,active_lore,stats,detail,(usage->>'actionId')::int as action_id,usage->'freeActions' as free_actions,usage->'checks' as checks,usage->'fate' as fate,(usage->>'parentCount')::int as parent_count,usage->'proposal' as proposal,usage->'npcPicks' as "npcPicks",usage->'npcDrafts' as "npcDrafts" from chat_turns where chat_id=${r.id} and request_id=${r.head} and status='complete'
  union all
- select t.request_id,t.summary_every,t.parent_id,t.question,t.answer,t.choices,t.id,t.relation,t.active_lore,t.stats,t.detail,(t.usage->>'actionId')::int,t.usage->'freeActions',(t.usage->>'parentCount')::int,t.usage->'proposal',t.usage->'npcPicks',t.usage->'npcDrafts' from chat_turns t join branch b on b.parent_id=t.request_id where t.chat_id=${r.id} and t.status='complete'
+ select t.request_id,t.summary_every,t.parent_id,t.question,t.answer,t.choices,t.id,t.relation,t.active_lore,t.stats,t.detail,(t.usage->>'actionId')::int,t.usage->'freeActions',t.usage->'checks',t.usage->'fate',(t.usage->>'parentCount')::int,t.usage->'proposal',t.usage->'npcPicks',t.usage->'npcDrafts' from chat_turns t join branch b on b.parent_id=t.request_id where t.chat_id=${r.id} and t.status='complete'
  ) select b.*,coalesce((select jsonb_object_agg(m.level,m.result)
  from memory_segments m where m.chat_id=${r.id} and m.end_id=b.request_id and m.result is not null),'{}'::jsonb) as levels from branch b order by b.id`);
   return [...rows].map(heal);

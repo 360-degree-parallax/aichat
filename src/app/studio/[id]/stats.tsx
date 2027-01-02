@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { kindOf } from "../../../lib/bonds";
-import type { Stat } from "../../../lib/stats";
+import { divided } from "../../../lib/fate";
+import { most, type Stat } from "../../../lib/stats";
 import { newStat, type Full } from "../../../lib/upgrade";
 import {
   Area,
@@ -12,6 +13,7 @@ import {
   Dialog,
   Grip,
   Head,
+  Icon,
   Input,
   Label,
   moved,
@@ -46,6 +48,13 @@ function forget(d: Full, gone: (id: string) => boolean) {
     e.conditions = e.conditions.filter((c) => !gone(c.stat));
   for (const e of d.events) e.effects = e.effects.filter((c) => !gone(c.stat));
 }
+const put = (s: Stat, name?: string) => {
+  if (name) s.group = name;
+  else delete s.group;
+};
+const foldersOf = (list: Stat[]) => [
+  ...new Set(list.flatMap((s) => (s.group ? [s.group] : []))),
+];
 const first = (s: Stat) => s.start || s.members[0]?.start || "";
 const percent = (s: Stat) =>
   s.type === "number" && s.min !== null && s.max !== null && s.max > s.min
@@ -69,9 +78,17 @@ function Group({
 }) {
   const { d, change } = useEditor();
   const list = d.stats[who];
+  // Dropped on a value, it joins that value's folder.
   const sort = useSort((a, b) =>
-    change((d) => void (d.stats[who] = moved(d.stats[who], a, b))),
+    change((d) => {
+      put(d.stats[who][a], d.stats[who][b].group);
+      d.stats[who] = moved(d.stats[who], a, b);
+    }),
   );
+  const [shut, setShut] = useState<string[]>([]);
+  // The folder being made or changed. An empty name makes a new one.
+  const [folder, setFolder] = useState<string | null>(null);
+  const names = foldersOf(list);
   return (
     <div className="flex flex-col gap-0.5">
       <div className="flex items-center justify-between pb-1.5 pl-2.5 pr-0.5">
@@ -81,85 +98,242 @@ function Group({
             {list.length} / {max}
           </span>
         </h2>
-        <Square
-          icon="plus"
-          size={30}
-          label={title + " 추가"}
-          disabled={list.length >= max}
-          onClick={() => {
-            const key = crypto.randomUUID();
-            change((d) => {
-              d.stats[who].push(
-                newStat(
-                  key,
-                  who === "cast"
-                    ? {
-                        type: "number",
-                        min: 0,
-                        max: 100,
-                        members: d.cast
-                          .slice(0, 1)
-                          .map((c) => ({ id: c.id, start: "" })),
-                      }
-                    : {},
-                ),
-              );
-            });
-            onSelect(key);
-          }}
-        />
+        <span className="flex gap-1">
+          <Square
+            icon="folder"
+            size={30}
+            label={title + " 묶음 만들기"}
+            disabled={!list.length}
+            onClick={() => setFolder("")}
+          />
+          <Square
+            icon="plus"
+            size={30}
+            label={title + " 추가"}
+            disabled={list.length >= max}
+            onClick={() => {
+              const key = crypto.randomUUID();
+              change((d) => {
+                d.stats[who].push(
+                  newStat(
+                    key,
+                    who === "cast"
+                      ? {
+                          type: "number",
+                          min: 0,
+                          max: 100,
+                          members: d.cast
+                            .slice(0, 1)
+                            .map((c) => ({ id: c.id, start: "" })),
+                        }
+                      : {},
+                  ),
+                );
+              });
+              onSelect(key);
+            }}
+          />
+        </span>
       </div>
       <div className="st-strip flex gap-1 max-md:overflow-x-auto md:flex-col">
-        {list.map((s, i) => {
-          const on = s.key === selected;
-          return (
-            <div
-              key={s.key}
-              {...sort.row(i)}
-              className={
-                "group flex items-center rounded-[10px] max-md:shrink-0 " +
-                (on ? "bg-[#FCE7F0] " : "hover:bg-[#F1F1F3] ") +
-                (sort.over === i ? "ring-2 ring-[#DC397D]" : "")
-              }
-            >
-              <button
-                type="button"
-                aria-current={on || undefined}
-                onClick={() => onSelect(s.key)}
-                className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-[9px] text-left"
-              >
-                <span className="min-w-0 flex-1">
+        {["", ...names].map((name) => (
+          <div
+            key={name}
+            className={
+              "flex gap-1 max-md:shrink-0 md:flex-col " +
+              (name ? "md:mt-2" : "")
+            }
+          >
+            {name && (
+              <div className="flex items-center gap-1 pl-1 pr-1">
+                <button
+                  type="button"
+                  aria-expanded={!shut.includes(name)}
+                  onClick={() =>
+                    setShut((s) =>
+                      s.includes(name)
+                        ? s.filter((x) => x !== name)
+                        : [...s, name],
+                    )
+                  }
+                  className="flex min-h-9 min-w-0 flex-1 items-center gap-1.5 px-1 text-left text-[13px] font-bold"
+                >
                   <span
                     className={
-                      "block truncate " + (on ? "font-bold" : "font-semibold")
+                      "flex text-[#71717A] " +
+                      (shut.includes(name) ? "-rotate-90" : "")
                     }
                   >
-                    {s.name || "새 상태값"}
+                    <Icon name="down" size={14} />
                   </span>
-                  <span
-                    className={
-                      "block text-[12px] " +
-                      (on ? "text-[#9D1F54]" : "text-[#71717A]")
-                    }
+                  <span className="truncate">{name}</span>
+                  <span className="font-normal text-[#71717A]">
+                    {list.filter((s) => s.group === name).length}
+                  </span>
+                </button>
+                <Square
+                  icon="pen"
+                  bare
+                  size={28}
+                  label={name + " 묶음 고치기"}
+                  onClick={() => setFolder(name)}
+                />
+              </div>
+            )}
+            {list.map((s, i) => {
+              const on = s.key === selected;
+              if ((s.group ?? "") !== name || (name && shut.includes(name)))
+                return null;
+              return (
+                <div
+                  key={s.key}
+                  {...sort.row(i)}
+                  className={
+                    "group flex items-center rounded-[10px] max-md:shrink-0 " +
+                    (on ? "bg-[#FCE7F0] " : "hover:bg-[#F1F1F3] ") +
+                    (sort.over === i ? "ring-2 ring-[#DC397D]" : "")
+                  }
+                >
+                  <button
+                    type="button"
+                    aria-current={on || undefined}
+                    onClick={() => onSelect(s.key)}
+                    className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-[9px] text-left"
                   >
-                    {kinds[s.type]} ·{" "}
-                    {s.key === "time" ? "필수" : s.visible ? "표시" : "숨김"}
-                  </span>
-                </span>
-                {d.stats.lead === s.key && (
-                  <Chip tone={on ? "white" : "gray"}>대표</Chip>
-                )}
-              </button>
-              {list.length > 1 && (
-                <span className="pr-1 opacity-0 focus-within:opacity-100 group-hover:opacity-100 max-md:hidden">
-                  <Grip {...sort.handle(i, list.length, s.name || "상태값")} />
-                </span>
-              )}
-            </div>
-          );
-        })}
+                    <span className="min-w-0 flex-1">
+                      <span
+                        className={
+                          "block truncate " +
+                          (on ? "font-bold" : "font-semibold")
+                        }
+                      >
+                        {s.name || "새 상태값"}
+                      </span>
+                      <span
+                        className={
+                          "block text-[12px] " +
+                          (on ? "text-[#9D1F54]" : "text-[#71717A]")
+                        }
+                      >
+                        {kinds[s.type]} ·{" "}
+                        {s.key === "time"
+                          ? "필수"
+                          : s.visible
+                            ? "표시"
+                            : "숨김"}
+                      </span>
+                    </span>
+                    {d.stats.lead === s.key && (
+                      <Chip tone={on ? "white" : "gray"}>대표</Chip>
+                    )}
+                  </button>
+                  {list.length > 1 && (
+                    <span className="pr-1 opacity-0 focus-within:opacity-100 group-hover:opacity-100 max-md:hidden">
+                      <Grip
+                        {...sort.handle(i, list.length, s.name || "상태값")}
+                      />
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
       </div>
+      {folder !== null && (
+        <Folder
+          who={who}
+          name={folder}
+          taken={names}
+          onClose={() => setFolder(null)}
+        />
+      )}
     </div>
+  );
+}
+function Folder({
+  who,
+  name,
+  taken,
+  onClose,
+}: {
+  who: "player" | "cast";
+  name: string;
+  taken: string[];
+  onClose: () => void;
+}) {
+  const { d, change } = useEditor();
+  const [text, setText] = useState(name);
+  const [keys, setKeys] = useState(() =>
+    d.stats[who].filter((s) => name && s.group === name).map((s) => s.key),
+  );
+  const next = text.trim();
+  const clash = next !== name && taken.includes(next);
+  const save = (to: string | undefined) => {
+    change(
+      (d) => {
+        for (const s of d.stats[who])
+          if (to && keys.includes(s.key)) put(s, to);
+          else if (name && s.group === name) put(s, undefined);
+      },
+      to ? undefined : name + " 묶음을 풀었어요. 상태값은 그대로 있어요.",
+    );
+    onClose();
+  };
+  return (
+    <Dialog title={name ? "묶음 고치기" : "묶음 만들기"} onClose={onClose}>
+      <div className="flex flex-col gap-5">
+        <Input
+          label="묶음 이름"
+          required
+          max={10}
+          placeholder="예: 역량"
+          value={text}
+          onChange={setText}
+        />
+        {clash && (
+          <p role="alert" className="-mt-3 text-[13px] text-[#9D1F54]">
+            같은 이름의 묶음이 있어요.
+          </p>
+        )}
+        <fieldset className="flex flex-col gap-2">
+          <legend className="pb-2 font-bold">넣을 상태값</legend>
+          <div className="flex flex-wrap gap-2">
+            {d.stats[who].map((s) => {
+              const on = keys.includes(s.key);
+              return (
+                <Button
+                  key={s.key}
+                  aria-pressed={on}
+                  look={on ? "soft" : "plain"}
+                  onClick={() =>
+                    setKeys((k) =>
+                      on ? k.filter((x) => x !== s.key) : [...k, s.key],
+                    )
+                  }
+                >
+                  {s.name || "새 상태값"}
+                </Button>
+              );
+            })}
+          </div>
+        </fieldset>
+        <div className="flex justify-between gap-2">
+          {name ? (
+            <Button onClick={() => save(undefined)}>묶음 풀기</Button>
+          ) : (
+            <span />
+          )}
+          <Button
+            look="main"
+            disabled={!next || clash || !keys.length}
+            onClick={() => save(next)}
+          >
+            {name ? "저장" : "묶기"}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
   );
 }
 function Pins() {
@@ -271,14 +445,14 @@ export function StatsScreen() {
           <Group
             title="주인공 상태"
             who="player"
-            max={8}
+            max={most.player}
             selected={shown?.key}
             onSelect={pick}
           />
           <Group
             title="캐릭터 상태"
             who="cast"
-            max={3}
+            max={most.cast}
             selected={shown?.key}
             onSelect={pick}
           />
@@ -309,6 +483,9 @@ function Edit({ s, onRemoved }: { s: Stat; onRemoved: () => void }) {
   const others = d.cast.filter((c) => !s.members.some((m) => m.id === c.id));
   const top = every(d).find((x) => x.key === d.stats.lead);
   const gauge = percent(s);
+  // Several numbers kept in one text can each become a value of their own.
+  const parts = own && s.type === "text" ? divided(s, () => "") : [];
+  const room = d.stats.player.length - 1 + parts.length <= most.player;
   const startField = (
     value: string,
     label: string,
@@ -394,6 +571,34 @@ function Edit({ s, onRemoved }: { s: Stat; onRemoved: () => void }) {
                   ["time", "시간", "날짜와 시각"],
                 ]}
               />
+            </div>
+          )}
+          {parts.length > 0 && (
+            <div className="flex items-center justify-between gap-4 rounded-[14px] bg-[#FCE7F0] px-4 py-3 text-[14px] leading-6 text-[#9D1F54]">
+              <span>
+                <b className="block text-[#18181B]">
+                  값 {parts.length}개가 한데 들어 있어요
+                </b>
+                {parts.map((p) => p.name).join(", ")}을 따로 나누고 ‘
+                {s.name || "새 묶음"}’ 묶음에 담아요.
+              </span>
+              <Button
+                disabled={!room}
+                onClick={() => {
+                  change((d) => {
+                    const i = d.stats.player.findIndex((x) => x.key === s.key);
+                    const made = divided(d.stats.player[i], () =>
+                      crypto.randomUUID(),
+                    );
+                    d.stats.player.splice(i, 1, ...made);
+                    d.stats.pinned = d.stats.pinned.filter((k) => k !== s.key);
+                    if (lead) d.stats.lead = null;
+                  }, parts.length + "개로 나눴어요. 출력 규칙도 나눠 적어 주세요.");
+                  onRemoved();
+                }}
+              >
+                나누기
+              </Button>
             </div>
           )}
           {s.type === "time" && (
@@ -580,6 +785,19 @@ function Edit({ s, onRemoved }: { s: Stat; onRemoved: () => void }) {
                 })
               }
             />
+            {own && s.type === "number" && (
+              <Switch
+                label="판정에 쓰는 능력"
+                note="결과가 불확실한 선택지에 성공률이 붙고, 운명 카드로 정해져요"
+                on={!!s.check}
+                onChange={(on) =>
+                  change((d) => {
+                    if (on) at(d).check = true;
+                    else delete at(d).check;
+                  })
+                }
+              />
+            )}
             {s.type === "number" && (
               <Switch
                 label="오르면 나쁜 값"

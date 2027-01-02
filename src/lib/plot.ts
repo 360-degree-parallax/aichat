@@ -176,6 +176,7 @@ type History = {
   npcPicks?: number[];
   proposal?: Proposal | null;
   free_actions?: string[] | null;
+  fate?: { ability: string; gain: number } | null;
   parent_count?: number | null;
   action_id?: number | null;
   question: string;
@@ -449,6 +450,7 @@ export function direct(
       remember(rel);
     }
     const result = state?.act(current.id, row.question, row.action_id);
+    if (row.fate) state?.learn(row.fate.ability, row.fate.gain);
     if (result?.status === "blocked") continue;
     const fought = state?.ending();
     if (fought) endings.push({ turn: at, ...fought });

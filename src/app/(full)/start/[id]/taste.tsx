@@ -18,6 +18,7 @@ type Prologue = {
   frames: Frame[];
   choices: string[];
   stats: Meter[];
+  judged?: boolean;
   world?: NonNullable<Chat["progress"]>["world"];
 };
 const none: never[] = [];
@@ -71,6 +72,7 @@ export function Taste({ id, start }: { id: string; start: number }) {
         })}
         meters={data.stats}
         choices={data.choices}
+        judged={data.judged}
         gains={none}
         text={text}
         setText={setText}

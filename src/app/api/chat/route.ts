@@ -39,7 +39,8 @@ import { activePrompts } from "../../../lib/admin";
 import { stylePolicy, activeStyle } from "../../../lib/stylePolicy";
 import { judge, judgeStats } from "../../../lib/judge";
 import { bonds } from "../../../lib/bonds";
-import { affect, diff } from "../../../lib/stats";
+import { affect, diff, type Values } from "../../../lib/stats";
+import { abilities, draw, learn, weigh, type Fate } from "../../../lib/fate";
 import { play } from "../../../lib/play";
 import { randomInt } from "node:crypto";
 import {
@@ -277,6 +278,10 @@ async function handlePOST(req: Request) {
           ? rows.pop()?.question
           : parsed.data.text;
     if (!text) return status(409);
+    // The choice being answered, and what was shown beside it.
+    const tail = rows.at(-1);
+    const chosen = tail?.choices.indexOf(text) ?? -1;
+    const check = tail?.checks?.[chosen];
     const [secret] =
       r.opening || r.character_id
         ? await tx.execute<import("../../../lib/context").PrivateContext>(
@@ -459,6 +464,7 @@ async function handlePOST(req: Request) {
       frozenPlot,
       curated,
       previousAction,
+      fated: check && tail ? { check, chosen, turn: tail.request_id } : null,
       npcCast,
       previousLife,
       previousNPC,
@@ -510,6 +516,24 @@ async function handlePOST(req: Request) {
   let prepared: Awaited<ReturnType<typeof context>> | undefined;
   let stats = values(r, rows);
   let detail: Detail | null = null;
+  let fate: Fate | null = null;
+  // What uncertain choices can be weighed against, as it stands now.
+  const skills = (now: Values) => {
+    const s = job.secret?.settings?.stats
+      ? (job.secret.settings as Settings)
+      : null;
+    if (!r.story || !s || !(s.dice || s.stats.some((x) => x.check))) return [];
+    const rules = job.frozenPlot?.world?.growth?.stats;
+    return abilities(
+      s.stats,
+      now,
+      scenePlan?.world?.growth?.stats.map((x) => ({
+        id: x.id,
+        value: x.value + (fate?.ability === x.id ? fate.gain : 0),
+        max: rules?.find((y) => y.id === x.id)?.max,
+      })),
+    );
+  };
   const valid = (answer: string) =>
     (!scenePlan?.scope || permittedSpeech(answer, scenePlan.scope)) &&
     acceptable(answer, rows.at(-1)?.answer, job.blocked) &&
@@ -553,6 +577,14 @@ async function handlePOST(req: Request) {
       settings &&
       lead &&
       (!scenePlan || settings.stats.length || settings.emotions.length);
+    if (job.fated)
+      fate = draw(
+        r.id,
+        job.fated.turn,
+        job.fated.chosen,
+        job.fated.check,
+        skills(values(r, rows)),
+      );
     const decision = measured
       ? await judgeStats(
           r,
@@ -567,6 +599,7 @@ async function handlePOST(req: Request) {
           rules.relationship,
           scenePlan && { actions, denied, sceneGoal, eventRequest },
           values(r, rows),
+          fate,
         )
       : await judge(
           lead
@@ -668,6 +701,8 @@ async function handlePOST(req: Request) {
           { ...stats, [known.stat]: values(r, rows)[known.stat] },
           [{ stat: known.stat, delta: known.delta }],
         );
+    if (fate && settings)
+      stats = learn(settings.stats, values(r, rows), stats, fate);
     // A relationship model cannot independently unlock a gated romance.
     if (scenePlan && scenePlan.scriptedLove) {
       const partner = scenePlan.romance?.find(
@@ -758,7 +793,12 @@ async function handlePOST(req: Request) {
       scenePlan?.scope,
       slots,
       version,
-      { values: stats, dice },
+      {
+        values: stats,
+        dice,
+        fate,
+        skills: skills(stats).map((a) => a.name),
+      },
     );
     if (scenePlan) usage.styleVersion = version;
     if (settings) {
@@ -952,7 +992,16 @@ async function handlePOST(req: Request) {
                 ]
               : scenePlan
                 ? [
-                    `창밖의 불빛이 흔들렸다. (${rows.length + 1})\n[대사|${scenePlan.current.speaker}] 잠시만요.`,
+                    `창밖의 불빛이 흔들렸다. (${rows.length + 1})\n[대사|${scenePlan.current.speaker}] 잠시만요.` +
+                      skills(stats)
+                        .slice(0, 2)
+                        .map(
+                          (a, i) =>
+                            `\n[선택|${a.name}|${["일반", "초급"][i]}] ${["끝까지 맞서 따진다.", "조용히 살펴본다."][i]}`,
+                        )
+                        .concat("\n[선택] 물러선다.")
+                        .filter((_, i, all) => all.length > 1)
+                        .join(""),
                   ]
                 : r.story
                   ? [
@@ -989,7 +1038,15 @@ async function handlePOST(req: Request) {
               throw Error("quality");
             }
           }
-          if (r.story) ({ answer, choices } = splitStory(answer));
+          if (r.story) {
+            const told = splitStory(answer);
+            ({ answer, choices } = told);
+            const known = told.marks && skills(stats);
+            const checks = told.marks?.map((m) => weigh(m, known!));
+            if (checks?.some(Boolean) && !scenePlan?.finalTurn)
+              usage.checks = checks;
+          }
+          if (fate) usage.fate = fate;
           if (scenePlan?.finalTurn) choices = [];
 
           saved = await finish("complete", answer);
@@ -1026,6 +1083,8 @@ async function handlePOST(req: Request) {
       "X-Turn-Credits": String(job.price),
       "X-Chat-Id": r.id,
       "X-Turn-Id": requestId,
+      // Known before the words are, so the card can be turned meanwhile.
+      ...(fate ? { "X-Fate": encodeURIComponent(JSON.stringify(fate)) } : {}),
     },
   });
 }

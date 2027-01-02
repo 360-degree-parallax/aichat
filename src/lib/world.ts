@@ -1459,6 +1459,7 @@ export function createWorld(
       gains: training!.gains,
       opened: training!.opened,
     },
+    learn: (id: string, gain: number) => training?.learn(id, gain),
     fighting: () => !!judge?.active(),
     ending: () => judge?.ending(),
     foe: () => judge?.about(),

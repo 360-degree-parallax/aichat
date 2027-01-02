@@ -24,12 +24,18 @@ export const stat = z.strictObject({
   visible: z.boolean().default(true),
   // Bad news when it rises, like a wound or a debt.
   bad: z.boolean().optional(),
+  // The folder it is kept in, such as 역량.
+  group: text(10).optional(),
+  // An ability that uncertain choices are weighed against.
+  check: z.boolean().optional(),
 });
+// How many values a work may follow.
+export const most = { player: 40, cast: 12 };
 export type Stat = z.infer<typeof stat>;
 export const stats = z
   .strictObject({
-    player: z.array(stat).max(8).default([]),
-    cast: z.array(stat).max(3).default([]),
+    player: z.array(stat).max(most.player).default([]),
+    cast: z.array(stat).max(most.cast).default([]),
     pinned: z.array(text(36)).max(5).default([]),
     lead: text(36).nullable().default(null),
   })

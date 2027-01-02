@@ -1,3 +1,4 @@
+import { told, type Fate } from "./fate";
 import { proposal, incidentInstructions, type Proposal } from "./autonomy";
 import { cueGuide, parseCues } from "./curation";
 import { Overload } from "./traffic";
@@ -79,6 +80,7 @@ export async function judgeStats(
     denied?: (s: string) => boolean;
   },
   state = values(room, rows),
+  fate?: Fate | null,
 ): Promise<{
   relationship: ReturnType<typeof current>;
   values: Values;
@@ -125,6 +127,10 @@ export async function judgeStats(
     stats: settings.stats.map(describe),
     recent: rows.slice(-2).map((r) => [r.question, r.answer]),
     input: text,
+    // How the input went, so nothing rises as if a failure had worked.
+    판정: fate
+      ? { ...told(fate), 안내: "이미 확정. 모든 변화는 이 결과를 따른다" }
+      : undefined,
     자율사건: plot?.eventRequest,
     ...(plot
       ? {
