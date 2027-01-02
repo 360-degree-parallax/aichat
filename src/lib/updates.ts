@@ -4,6 +4,13 @@ export type Update = { date: string; title: string; lines: string[] };
 export const updates: Update[] = [
   {
     date: "2027-01-02",
+    title: "지난 대화가 문자로 돌아와요",
+    lines: [
+      "복선을 설정한 이야기에서는 인물이 예전의 약속이나 농담을 떠올려 연락할 수 있어요.",
+    ],
+  },
+  {
+    date: "2027-01-02",
     title: "말하는 인물을 보면서 읽어요",
     lines: [
       "씬으로 보기에서 말하는 인물이 표정과 함께 나와요.",

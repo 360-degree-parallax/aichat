@@ -1,3 +1,4 @@
+import { letters } from "../../../lib/foreshadow";
 import { generateText } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { sql } from "drizzle-orm";
@@ -80,11 +81,12 @@ async function look(tx: Tx, user: string, chat: string) {
   const live = row.live;
   const r = (await room(tx, user, chat))!;
   const rows = await path(tx, r);
+  const delivered = letters(live, rows);
   const marks = await tx.execute<{ item: string }>(
     sql`select item from sns_marks where chat_id=${chat}`,
   );
   const said = await tx.execute<Said>(
-    sql`select id,who,item,text,lines from sns_talks where chat_id=${chat} order by created_at,id`,
+    sql`select id,who,item,text,lines from sns_talks where chat_id=${chat} and (item::text in (select jsonb_array_elements_text(${JSON.stringify(delivered.map((n) => n.id))}::jsonb)) or not exists(select 1 from chat_turns t where t.chat_id=${chat} and t.usage->'recall'->'payoff'->>'id'=sns_talks.item::text)) order by created_at,id`,
   );
   const bonds: State["bonds"] = new Map();
   const ties = row.plot?.world?.ties ?? [];
@@ -119,6 +121,7 @@ async function look(tx: Tx, user: string, chat: string) {
         bonds,
         seen: new Set(marks.map((m) => m.item)),
         said: [...said],
+        delivered,
       },
       (text) => named(text, player),
     ),

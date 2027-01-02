@@ -1,3 +1,4 @@
+import { recallGuide, type Inquiry } from "./foreshadow";
 import { told, type Fate } from "./fate";
 import { proposal, incidentInstructions, type Proposal } from "./autonomy";
 import { cueGuide, parseCues } from "./curation";
@@ -76,6 +77,7 @@ export async function judgeStats(
   plot?: {
     sceneGoal?: string;
     eventRequest?: unknown;
+    inquiry?: Inquiry;
     actions: Action[];
     denied?: (s: string) => boolean;
   },
@@ -86,12 +88,14 @@ export async function judgeStats(
   values: Values;
   cues?: ReturnType<typeof parseCues>;
   actionId?: number;
+  recall?: boolean;
   npcDrafts?: Draft[];
   npcPicks?: number[];
   proposal?: Proposal | null;
   log: Record<string, unknown>;
 }> {
-  const guide = cueInstruction(plot?.sceneGoal);
+  const guide =
+    cueInstruction(plot?.sceneGoal) + (plot?.inquiry ? recallGuide : "");
   const felt = bonds(settings.stats);
   const mirrored = felt.has(lead.name);
   const prev = felt.read(lead.name, current(room, rows), state);
@@ -140,6 +144,7 @@ export async function judgeStats(
       ? { ...told(fate), 안내: "이미 확정. 모든 변화는 이 결과를 따른다" }
       : undefined,
     자율사건: plot?.eventRequest,
+    복선: plot?.inquiry,
     ...(plot
       ? {
           sceneGoal: plot.sceneGoal,
@@ -168,7 +173,7 @@ export async function judgeStats(
       model: createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY })(model),
       providerOptions: restrain(model),
       schema: plot
-        ? (guide
+        ? (plot.sceneGoal !== undefined
             ? ruling.extend({ cues: z.array(z.string()).optional() })
             : ruling
           ).extend({
@@ -176,6 +181,7 @@ export async function judgeStats(
               ? { status: bond.status, actionId: bond.actionId }
               : bond),
             ...npcSchema(plot.eventRequest),
+            ...(plot.inquiry ? { recall: z.boolean() } : {}),
             ...(plot.eventRequest ? { proposal: proposal.nullable() } : {}),
           })
         : ruling,
@@ -222,6 +228,7 @@ export async function judgeStats(
           : (settings.emotions.find((m) => m === mood.trim()) ?? "기본"),
     };
     return {
+      recall: "recall" in d && d.recall === true,
       npcDrafts: readDrafts(d),
       npcPicks: picks.safeParse((d as { npcPicks?: unknown }).npcPicks).data,
       proposal: plot?.eventRequest
@@ -258,6 +265,7 @@ export async function judge(
   denied?: (s: string) => boolean,
   sceneGoal?: string,
   eventRequest?: unknown,
+  inquiry?: Inquiry,
 ) {
   const prev = current(room, rows);
   const scripted = advance(prev, room.relation_rules, text);
@@ -266,13 +274,15 @@ export async function judge(
     return { relationship: scripted, log: { source: "rule" } };
   const model = referee();
   if (!model) return { relationship: scripted, log: { source: "unchanged" } };
-  const guide = cueInstruction(sceneGoal);
-  const schema = guide
-    ? verdict.extend({ cues: z.array(z.string()).optional() })
-    : verdict;
+  const guide = cueInstruction(sceneGoal) + (inquiry ? recallGuide : "");
+  const schema =
+    sceneGoal !== undefined
+      ? verdict.extend({ cues: z.array(z.string()).optional() })
+      : verdict;
   const frame = {
     sceneGoal,
     자율사건: eventRequest,
+    복선: inquiry,
     character: Array.from(room.character_card).slice(0, 1200).join(""),
     persona: room.persona || undefined,
     previous: prev,
@@ -304,6 +314,7 @@ export async function judge(
       schema: schema.extend({
         ...(actions.length ? { actionId: z.int().nullable() } : {}),
         ...npcSchema(eventRequest),
+        ...(inquiry ? { recall: z.boolean() } : {}),
         ...(eventRequest ? { proposal: proposal.nullable() } : {}),
       }),
       system:
@@ -326,6 +337,7 @@ export async function judge(
         log: { source: "protected", model, usage: result.usage },
       };
     return {
+      recall: "recall" in d && d.recall === true,
       npcDrafts: readDrafts(d),
       npcPicks: picks.safeParse("npcPicks" in d ? d.npcPicks : undefined).data,
       proposal: eventRequest ? d.proposal : undefined,

@@ -49,7 +49,10 @@ import { bonds } from "../../../lib/bonds";
 import { affect, diff, type Values } from "../../../lib/stats";
 import { abilities, draw, learn, weigh, type Fate } from "../../../lib/fate";
 import { play } from "../../../lib/play";
-import { randomInt } from "node:crypto";
+import { guard as secretGuard } from "../../../lib/minds";
+import { planRecall, approve, heard } from "../../../lib/foreshadow";
+import type { Sheet } from "../../../lib/sns";
+import { randomInt, randomUUID } from "node:crypto";
 import {
   context,
   type Settings,
@@ -489,6 +492,14 @@ async function handlePOST(req: Request) {
       model,
       scenePlan,
       frozenPlot,
+      linkSheet:
+        scenePlan && r.opening && !r.opening.preview
+          ? (
+              await tx.execute<{ live: Sheet }>(
+                sql`select live from sns where work_id=${r.opening.workId} and live is not null and live->'link' @> '[{"recall":{}}]'::jsonb`,
+              )
+            )[0]?.live
+          : undefined,
       curated,
       previousAction,
       fated: check && tail ? { check, chosen, turn: tail.request_id } : null,
@@ -522,6 +533,7 @@ async function handlePOST(req: Request) {
 
     trial: live() && !verified(profile),
   };
+  let recall: import("../../../lib/foreshadow").Recall | undefined;
   let chatStarted = false;
 
   let relationSlot: string | undefined, chatSlot: string | undefined;
@@ -601,6 +613,30 @@ async function handlePOST(req: Request) {
         : undefined;
     const actions = regenerate ? [] : (scenePlan?.actions ?? []);
     const denied = scenePlan?.judgeScope?.denied;
+    const who = scenePlan?.current.speaker;
+    const level = scenePlan?.ties?.find((t) => t.who === who)?.title;
+    const stage =
+      job.frozenPlot?.world?.ties
+        ?.find((t) => t.actor === who)
+        ?.stages.findIndex((s) => s.title === level) ?? 0;
+    const eligibleRecall =
+      job.linkSheet &&
+      scenePlan &&
+      who &&
+      !scenePlan.ensemble?.some((a) => a.name !== who) &&
+      !scenePlan.scope?.people?.some((n) => n !== who) &&
+      privateInput === text
+        ? planRecall(
+            job.linkSheet,
+            rows,
+            who,
+            scenePlan.current.id,
+            text,
+            Math.max(0, stage),
+            secretGuard(job.blocked),
+          )
+        : undefined;
+    const inquiry = eligibleRecall?.inquiry;
     const measured =
       settings &&
       lead &&
@@ -625,7 +661,7 @@ async function handlePOST(req: Request) {
             relationSlot = await permit("relationship", m, n, 1024);
           },
           rules.relationship,
-          scenePlan && { actions, denied, sceneGoal, eventRequest },
+          scenePlan && { actions, denied, sceneGoal, eventRequest, inquiry },
           values(r, rows),
           fate,
         )
@@ -644,6 +680,7 @@ async function handlePOST(req: Request) {
           denied,
           sceneGoal,
           eventRequest,
+          inquiry,
         );
     await complete(
       relationSlot,
@@ -755,6 +792,39 @@ async function handlePOST(req: Request) {
             ? r.initial_relation.status
             : status,
       };
+    }
+    if (
+      scenePlan &&
+      eligibleRecall &&
+      scenePlan.current.speaker === who &&
+      !scenePlan.ensemble?.some((a) => a.name !== who) &&
+      !scenePlan.scope?.people?.some((n) => n !== who) &&
+      !scenePlan.scope?.denied(text) &&
+      (!eligibleRecall.note ||
+        eligibleRecall.note.recall.scene === scenePlan.current.id)
+    ) {
+      const blocked = secretGuard([
+        ...job.frozenPlot!.avoid,
+        ...scenePlan.hidden,
+      ]);
+      if (
+        !blocked(text) &&
+        !eligibleRecall.note?.lines.some(blocked) &&
+        !blocked(eligibleRecall.source?.question ?? "")
+      ) {
+        recall = approve(
+          eligibleRecall,
+          text,
+          decision.recall,
+          !live() || process.env.RELATION_MODE === "rules",
+          randomUUID(),
+        );
+        if (recall?.payoff?.channel === "행동")
+          scenePlan.prompt = JSON.stringify({
+            ...JSON.parse(scenePlan.prompt),
+            이번장면에_자연스럽게_반영할_행동: recall.payoff.lines,
+          });
+      }
     }
     const visibleRows = scenePlan?.scope
       ? dialogue(rows, scenePlan.scope)
@@ -923,10 +993,17 @@ async function handlePOST(req: Request) {
         state = "aborted";
         answer = null;
       }
+      const savedRecall =
+        state === "complete" &&
+        answer &&
+        recall &&
+        (recall.payoff || (recall.seed && heard(answer, recall.seed.who)))
+          ? recall
+          : undefined;
       const done = await tx.execute(
         sql`update chat_turns set status=${state},choices=${JSON.stringify(state === "complete" ? choices : [])}::jsonb,answer=${answer},
  relation=${state === "complete" ? JSON.stringify(prepared!.data.relationship) : null}::jsonb,
- active_lore=${JSON.stringify(state === "complete" ? (r.opening ? [] : (prepared?.data.lore.map((e) => e.key) ?? [])) : [])}::jsonb,usage=${JSON.stringify({ ...usage, sceneState: state === "complete" ? sceneState : undefined, npcDrafts: state === "complete" ? scenePlan?.npcDrafts : undefined, npcPicks: state === "complete" ? scenePlan?.npcPicks : undefined, proposal: state === "complete" ? scenePlan?.proposal : undefined })}::jsonb,
+ active_lore=${JSON.stringify(state === "complete" ? (r.opening ? [] : (prepared?.data.lore.map((e) => e.key) ?? [])) : [])}::jsonb,usage=${JSON.stringify({ ...usage, recall: savedRecall, sceneState: state === "complete" ? sceneState : undefined, npcDrafts: state === "complete" ? scenePlan?.npcDrafts : undefined, npcPicks: state === "complete" ? scenePlan?.npcPicks : undefined, proposal: state === "complete" ? scenePlan?.proposal : undefined })}::jsonb,
  stats=${state === "complete" && detail ? JSON.stringify(stats) : null}::jsonb,detail=${state === "complete" && detail ? JSON.stringify(detail) : null}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
       );
       if (!current || !done.length) state = "aborted";

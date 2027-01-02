@@ -1,3 +1,4 @@
+import { recallRule } from "./foreshadow";
 import { z } from "zod";
 import { blocks } from "./script";
 import { field } from "./studio";
@@ -18,6 +19,7 @@ const person = z.object({
   picture: id.nullable(),
 });
 const note = z.object({
+  recall: recallRule.optional(),
   id,
   who: words(40),
   // Turns since this person first spoke in the talk, and how close they are.
@@ -32,6 +34,14 @@ export const sheet = z
   })
   .superRefine((s, ctx) => {
     const names = s.people.map((p) => p.name);
+    if (
+      s.link.some(
+        (n) =>
+          n.lines.some((l) => l.includes("{기억}")) &&
+          n.recall?.channel !== "LINK",
+      )
+    )
+      ctx.addIssue("기억 인용은 복선 문자에만 쓸 수 있어요.");
     const ids = s.link.map((x) => x.id);
     const known = (who: string) => names.includes(who);
     if (new Set(names).size < names.length)
@@ -80,6 +90,7 @@ export type State = {
   // What was read. It stays, even after the story is turned back.
   seen: Set<string>;
   said: Said[];
+  delivered?: Note[];
 };
 type Face = {
   name: string;
@@ -122,11 +133,15 @@ export function unfold(s: Sheet, now: State, say: (text: string) => string) {
     const notes: Talk["notes"] = [];
     const tie = now.bonds.get(p.name);
     const said = now.said.filter((x) => x.who === p.name);
-    const all = s.link.filter((n) => n.who === p.name);
+    const all = [
+      ...s.link.filter((n) => !n.recall),
+      ...(now.delivered ?? []),
+    ].filter((n) => n.who === p.name);
     for (const n of all) {
       const seen = now.seen.has(n.id);
       if (
         !seen &&
+        !now.delivered?.includes(n) &&
         (since === undefined ||
           now.turns - since < n.after ||
           level(p.name) < n.stage)

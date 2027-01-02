@@ -406,8 +406,96 @@ function Editing({ first }: { first: Saved & { draft: Sheet } }) {
               </div>
             </Group>
             <Group
-              title="연락"
-              note="한 줄이 말풍선 하나예요. {user}는 주인공 이름이 돼요."
+              title="복선"
+              note="한 사람과 대화 중 독자가 직접 언급한 주제를 기억해요. 지정한 장면에서 같은 인물이 대표 화자일 때 한 번만 사용해요."
+            >
+              <Select
+                label="기억할 말"
+                value={note.recall?.kind ?? ""}
+                options={[
+                  ["", "일반 연락"],
+                  ["약속", "약속"],
+                  ["농담", "농담"],
+                  ["취향", "취향"],
+                ]}
+                onChange={(k) =>
+                  edit((s) => {
+                    const n = s.link[i];
+                    if (!k) delete n.recall;
+                    else
+                      n.recall = {
+                        scene: d.plot?.scenes[0]?.id ?? "",
+                        delay: 20,
+                        topic: "",
+                        channel: "LINK",
+                        ...n.recall,
+                        kind: k as NonNullable<Note["recall"]>["kind"],
+                      };
+                  })
+                }
+              />
+              {note.recall && (
+                <>
+                  <Input
+                    label="주제어"
+                    required
+                    hint="글자와 숫자, 공백만 사용해요. 독자가 쓴 말에 그대로 들어 있어야 해요."
+                    max={32}
+                    placeholder="소고기"
+                    value={note.recall.topic}
+                    onChange={(v) =>
+                      edit((s) => void (s.link[i].recall!.topic = v))
+                    }
+                  />
+                  <Select
+                    label="떠올릴 장면"
+                    value={note.recall.scene}
+                    options={(d.plot?.scenes ?? []).map((x) => [
+                      x.id,
+                      x.chapter + " · " + x.speaker + " · " + x.id,
+                    ])}
+                    onChange={(v) =>
+                      edit((s) => void (s.link[i].recall!.scene = v))
+                    }
+                  />
+                  <NumberInput
+                    label="기억한 뒤 최소 턴"
+                    value={note.recall.delay}
+                    onChange={(v) =>
+                      edit(
+                        (s) =>
+                          void (s.link[i].recall!.delay = Math.max(
+                            1,
+                            whole(v, 1000),
+                          )),
+                      )
+                    }
+                  />
+                  <Select
+                    label="표현 방식"
+                    value={note.recall.channel}
+                    options={[
+                      ["LINK", "문자"],
+                      ["행동", "씬·스토리 행동"],
+                    ]}
+                    onChange={(v) =>
+                      edit(
+                        (s) =>
+                          void (s.link[i].recall!.channel =
+                            v === "LINK" ? "LINK" : "행동"),
+                      )
+                    }
+                  />
+                </>
+              )}
+            </Group>
+            <Group
+              title={note.recall?.channel === "행동" ? "행동 지시" : "연락"}
+              note={
+                note.recall?.channel === "행동"
+                  ? "본문에 나타날 인물의 행동을 적어 주세요."
+                  : "한 줄이 말풍선 하나예요. {user}는 주인공 이름이 돼요. 복선 문자의 {기억}은 독자가 쓴 짧은 한 줄을 그대로 인용해요."
+              }
             >
               <Area
                 label="내용"

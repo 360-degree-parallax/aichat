@@ -142,6 +142,13 @@ test("an author opens LINK, and each talk keeps its own", async (t) => {
       cover,
       cast: [{ name: "윤", description: "학생" }],
       starts: [{ title: "학교", scene: "교실" }],
+      plot: {
+        starts: ["학교"],
+        bible: "학교",
+        scenes: [
+          { id: "학교", chapter: "교실", speaker: "윤", goal: "급식 이야기" },
+        ],
+      },
     },
     201,
   );
@@ -171,6 +178,17 @@ test("an author opens LINK, and each talk keeps its own", async (t) => {
       note(ids[0], "윤", 0, 0),
       note(ids[1], "윤", 0, 0),
       note(ids[5], "윤", 50, 0),
+      {
+        ...note(ids[6], "윤", 0, 0),
+        lines: ["소고기 먹으러 가자"],
+        recall: {
+          kind: "농담",
+          topic: "소고기",
+          scene: "학교",
+          delay: 1,
+          channel: "LINK",
+        },
+      },
     ],
   };
   const edit = (version, more, code = 200, who = author) =>
@@ -264,6 +282,36 @@ test("an author opens LINK, and each talk keeps its own", async (t) => {
     sessions.map((s) => s.sns),
     [true, true],
   );
+  const send = async (text) => {
+    const requestId = crypto.randomUUID();
+    const response = await fetch("http://127.0.0.1:3000/api/chat", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer " + reader.token,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ requestId, chatId: second, text }),
+    });
+    await response.text();
+    assert.equal(response.status, 200);
+    return requestId;
+  };
+  const before = await send("소고기 사라 ㅋㅋ");
+  assert.equal((await look(second)).link[0].notes.length, 2);
+  const after = await send("축하해");
+  const last = (await look(second)).link[0].notes.at(-1);
+  assert.equal(last.lines[0], "소고기 먹으러 가자");
+  await put({ seen: [last.id] }, 200, reader, second);
+  await write({ chatId: second });
+  await db`update chats set head=${before} where id=${second}`;
+  const past = (await look(second)).link[0].notes;
+  assert.equal(past.length, 2);
+  assert.ok(past.every((n) => !n.talk.length));
+  await db`update chats set head=${after} where id=${second}`;
+  const restored = (await look(second)).link[0].notes.at(-1);
+  assert.equal(restored.id, last.id);
+  assert.ok(restored.seen);
+  assert.equal(restored.talk.length, 1);
   await edit(4, { action: "close" });
   await look(first, 404);
   assert.equal(await picture(reader), 404);
