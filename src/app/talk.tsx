@@ -477,13 +477,17 @@ function tellings(chat: Chat | null, values: boolean) {
   const put = new Map(chat.play.stats.map((s) => [s.id, s]));
   const rank = (id: string) => (put.get(id)!.pinned + 99) % 99;
   for (const { turn, moves } of chat.play.history) {
-    const told = moves
-      .filter((m) => put.get(m.id)?.visible && m.from !== m.to)
+    const shown = moves.filter(
+      (m) => put.get(m.id)?.visible && m.from !== m.to,
+    );
+    const moved = shown.length;
+    const told = shown
       .sort((a, b) => rank(a.id) - rank(b.id))
       .slice(0, 3)
       .map((m) => {
         const s = put.get(m.id)!;
-        const name = (s.who ? s.who.split(" ")[0] + " " : "") + s.name;
+        const who = s.who?.split(" ")[0];
+        const name = (who ? who + (moved > 1 ? " " : "의 ") : "") + s.name;
         if (s.type !== "number") return { name, by: "" };
         const by = Number(m.to) - Number(m.from ?? 0);
         return {
@@ -1183,7 +1187,11 @@ const Line = memo(function Line({
 // What changed, as quiet as a stage direction.
 const Note = ({ text }: { text: string }) => (
   <p role="status" className="mood-note">
-    {text.split(/([+−][\d,]+)/).map((s, i) => (i % 2 ? <b key={i}>{s}</b> : s))}
+    <span>
+      {text
+        .split(/([+−][\d,]+)/)
+        .map((s, i) => (i % 2 ? <b key={i}>{s}</b> : s))}
+    </span>
   </p>
 );
 // The talk: one line for each tap, with full pictures between the lines.
