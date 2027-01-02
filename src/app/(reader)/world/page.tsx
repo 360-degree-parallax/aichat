@@ -19,13 +19,13 @@ export default function Worlds() {
     return (
       <State>
         <span className="text-white/80">
-          <Icon name="pulse" size={44} />
+          <Icon name="link" size={44} />
         </span>
         <h1 className="text-[20px] font-bold text-[#18181B]">
-          이야기마다 SNS가 하나씩 생겨요
+          이야기에서 만난 사람이 연락해 와요
         </h1>
         <span className="text-balance">
-          이야기에서 만난 사람이 연락해 오고, 모두의 소식이 올라와요.
+          이야기를 시작하면 이야기마다 LINK가 하나씩 생겨요.
         </span>
         <Link
           href="/"
@@ -38,12 +38,12 @@ export default function Worlds() {
   return (
     <>
       <header className="flex h-14 items-center justify-between pl-5 pr-2">
-        <h1 className="text-[22px] font-extrabold">SNS</h1>
+        <h1 className="text-[22px] font-extrabold">LINK</h1>
         {pages.controls}
       </header>
       <div className="px-5 pb-4">
         <p className="mb-4 text-[14px] text-white/65">
-          어느 이야기의 소식을 볼까요?
+          어느 이야기의 연락을 볼까요?
         </p>
         <ul className="flex flex-col gap-3">
           {pages.shown.map((s) => {
@@ -75,12 +75,12 @@ export default function Worlds() {
                     </span>
                     {s.sns ? (
                       <span className="mt-2.5 flex items-center gap-1.5 text-[14px] font-bold text-[#FFB3D1]">
-                        LINK · PULSE
+                        연락 보기
                         <Icon name="right" size={14} />
                       </span>
                     ) : !s.worlds ? (
                       <span className="mt-2.5 text-[13px] text-white/75">
-                        SNS를 준비하고 있어요
+                        LINK를 준비하고 있어요
                       </span>
                     ) : (
                       <>

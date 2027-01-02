@@ -1300,9 +1300,6 @@ dialog.sheet-up::backdrop {
   background: currentColor;
   opacity: 0.5;
 }
-.sns-seam {
-  filter: drop-shadow(0 0 7px rgb(224 90 190 / 0.85));
-}
 @media (prefers-reduced-motion: no-preference) {
   /* Only the page in front moves. */
   .sns-drift {
@@ -1315,8 +1312,8 @@ dialog.sheet-up::backdrop {
   [inert] .sns-drift {
     animation: none;
   }
-  .sns-pop {
-    animation: sns-pop 0.36s ease-out;
+  .sns-mine {
+    animation: sns-mine 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.15);
   }
   .sns-line {
     animation: sns-line 0.22s ease-out;
@@ -1342,9 +1339,10 @@ dialog.sheet-up::backdrop {
     transform: translateY(14px);
   }
 }
-@keyframes sns-pop {
-  40% {
-    transform: scale(1.45);
+@keyframes sns-mine {
+  from {
+    opacity: 0;
+    transform: translateY(44px) scale(0.92);
   }
 }
 @keyframes sns-line {

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { call, explain, Failure } from "../../../lib/browser";
-import type { Note, Person, Post, Sheet } from "../../../lib/sns";
+import type { Note, Person, Sheet } from "../../../lib/sns";
 import type { Full } from "../../../lib/upgrade";
 import {
   Area,
@@ -19,7 +19,7 @@ import {
 } from "../ui";
 import { useEditor } from "./editor";
 import { Column, Empty, Main } from "./parts";
-import { Group, Rows } from "./rules";
+import { Group } from "./rules";
 
 type Saved = {
   version: number;
@@ -27,7 +27,7 @@ type Saved = {
   live: boolean;
   changed: boolean;
 };
-type Tab = "people" | "link" | "pulse";
+type Tab = "people" | "link";
 const shades = [
   "#FF8FA8",
   "#FFB35C",
@@ -43,7 +43,6 @@ const tie = (d: Full, who: string) =>
 const account = (d: Full, name: string, i: number): Person => ({
   name,
   short: name.split(/\s/)[0].slice(0, 12),
-  handle: "user_" + (i + 1),
   color: shades[i % shades.length],
   picture:
     tie(d, name)?.assetId ??
@@ -69,7 +68,7 @@ function Gate({
   set,
   turns,
 }: {
-  x: Note | Post;
+  x: Note;
   set: (p: { who?: string; after?: number; stage?: number }) => void;
   turns: string;
 }) {
@@ -252,16 +251,6 @@ function Editing({ first }: { first: Saved & { draft: Sheet } }) {
         s.people.push(account(d, missing[0].name, s.people.length));
       if (tab === "link")
         s.link.push({ ...base, lines: ["새 연락"], replies: [] });
-      if (tab === "pulse")
-        s.pulse.push({
-          ...base,
-          text: "새 글",
-          picture: null,
-          likes: 100,
-          talks: 10,
-          shares: 5,
-          comments: [],
-        });
     });
     select(list.length);
   };
@@ -271,31 +260,26 @@ function Editing({ first }: { first: Saved & { draft: Sheet } }) {
         const { name } = s.people[i];
         s.people.splice(i, 1);
         s.link = s.link.filter((n) => n.who !== name);
-        s.pulse = s.pulse.filter((p) => p.who !== name);
       } else s[tab].splice(i, 1);
     });
     select(Math.max(0, i - 1));
   };
   const person = tab === "people" ? s.people[i] : undefined;
   const note = tab === "link" ? s.link[i] : undefined;
-  const post = tab === "pulse" ? s.pulse[i] : undefined;
   return (
     <>
       <Column
-        title={{ people: "계정", link: "LINK", pulse: "PULSE" }[tab]}
+        title={{ people: "인물", link: "연락" }[tab]}
         total={list.length}
-        max={{ people: 50, link: 400, pulse: 300 }[tab]}
+        max={{ people: 50, link: 400 }[tab]}
         selected={i}
         onSelect={select}
         onAdd={tab === "people" && !missing.length ? undefined : add}
-        addLabel={
-          { people: "계정 추가", link: "연락 추가", pulse: "글 추가" }[tab]
-        }
+        addLabel={tab === "people" ? "인물 추가" : "연락 추가"}
         onMove={(from, to) =>
           edit((s) => {
             if (tab === "people") s.people = moved(s.people, from, to);
             if (tab === "link") s.link = moved(s.link, from, to);
-            if (tab === "pulse") s.pulse = moved(s.pulse, from, to);
           })
         }
         width="md:w-[260px]"
@@ -307,9 +291,8 @@ function Editing({ first }: { first: Saved & { draft: Sheet } }) {
           >
             {(
               [
-                ["link", "LINK"],
-                ["pulse", "PULSE"],
-                ["people", "계정"],
+                ["link", "연락"],
+                ["people", "인물"],
               ] as const
             ).map(([key, name]) => (
               <button
@@ -336,17 +319,14 @@ function Editing({ first }: { first: Saved & { draft: Sheet } }) {
                 key: p.name,
                 index,
                 title: p.short,
-                note: "@" + p.handle,
+                note: p.name,
               }))
             : list.map((x, index) => {
-                const e = x as Note | Post;
+                const e = x as Note;
                 return {
                   key: e.id,
                   index,
-                  title:
-                    short(e.who) +
-                    " · " +
-                    ("lines" in e ? (e.lines[0] ?? "") : e.text),
+                  title: short(e.who) + " · " + (e.lines[0] ?? ""),
                   note:
                     (e.after ? e.after + "턴 뒤" : "바로") +
                     (e.stage
@@ -359,7 +339,7 @@ function Editing({ first }: { first: Saved & { draft: Sheet } }) {
         }
       />
       <Main>
-        <Head title="SNS" note={state}>
+        <Head title="LINK" note={state}>
           <Chip tone={meta.live ? "pink" : "gray"}>
             {meta.live
               ? meta.changed
@@ -384,10 +364,7 @@ function Editing({ first }: { first: Saved & { draft: Sheet } }) {
           </Button>
         </Head>
         {person && (
-          <Group
-            title={person.name}
-            note="LINK와 PULSE에 함께 쓰는 계정이에요."
-          >
+          <Group title={person.name} note="LINK에 보이는 모습이에요.">
             <div className="flex gap-3">
               <Input
                 className="flex-1"
@@ -396,23 +373,6 @@ function Editing({ first }: { first: Saved & { draft: Sheet } }) {
                 max={12}
                 value={person.short}
                 onChange={(v) => edit((s) => void (s.people[i].short = v))}
-              />
-              <Input
-                className="flex-1"
-                label="아이디"
-                required
-                max={20}
-                hint="영어, 숫자, 밑줄, 점만 쓸 수 있어요."
-                value={person.handle}
-                onChange={(v) =>
-                  edit(
-                    (s) =>
-                      void (s.people[i].handle = v.replace(
-                        /[^A-Za-z0-9_.]/g,
-                        "",
-                      )),
-                  )
-                }
               />
               <label className="flex flex-col gap-2 text-[14px] font-bold">
                 이름 색
@@ -508,114 +468,17 @@ function Editing({ first }: { first: Saved & { draft: Sheet } }) {
             </Group>
           </>
         )}
-        {post && (
-          <>
-            <Group title="언제 올라오나요">
-              <div className="grid grid-cols-3 gap-3">
-                <Select
-                  label="글쓴이"
-                  value={post.who}
-                  onChange={(who) => edit((s) => void (s.pulse[i].who = who))}
-                  options={names}
-                />
-                <Gate
-                  x={post}
-                  turns="이야기 시작 몇 턴 뒤"
-                  set={(p) => edit((s) => void Object.assign(s.pulse[i], p))}
-                />
-              </div>
-            </Group>
-            <Group title="글">
-              <Area
-                label="내용"
-                required
-                max={200}
-                rows={3}
-                value={post.text}
-                onChange={(v) => edit((s) => void (s.pulse[i].text = v))}
-              />
-              {picture(post.picture, "글쓴이 그림", (id) =>
-                edit((s) => void (s.pulse[i].picture = id)),
-              )}
-              <div className="grid grid-cols-3 gap-3">
-                {(
-                  [
-                    ["likes", "좋아요", 9999999],
-                    ["talks", "댓글 수", 999999],
-                    ["shares", "퍼간 수", 999999],
-                  ] as const
-                ).map(([k, label, max]) => (
-                  <NumberInput
-                    key={k}
-                    label={label}
-                    value={post[k]}
-                    onChange={(n) =>
-                      edit((s) => void (s.pulse[i][k] = whole(n, max)))
-                    }
-                  />
-                ))}
-              </div>
-              <Rows
-                title="보이는 댓글"
-                note="인물 이름을 그대로 쓰면 얼굴이 붙어요"
-                add="댓글 추가"
-                max={3}
-                list={post.comments}
-                onAdd={() =>
-                  edit(
-                    (s) =>
-                      void s.pulse[i].comments.push({
-                        who: s.people[0].name,
-                        text: "새 댓글",
-                      }),
-                  )
-                }
-              >
-                {(c, n) => (
-                  <>
-                    <Input
-                      className="w-[170px]"
-                      label="이름"
-                      max={40}
-                      value={c.who}
-                      onChange={(v) =>
-                        edit((s) => void (s.pulse[i].comments[n].who = v))
-                      }
-                    />
-                    <Input
-                      className="flex-1"
-                      label="댓글"
-                      max={60}
-                      value={c.text}
-                      onChange={(v) =>
-                        edit((s) => void (s.pulse[i].comments[n].text = v))
-                      }
-                    />
-                    <Button
-                      icon="trash"
-                      className="self-end"
-                      aria-label="댓글 지우기"
-                      onClick={() =>
-                        edit((s) => void s.pulse[i].comments.splice(n, 1))
-                      }
-                    />
-                  </>
-                )}
-              </Rows>
-            </Group>
-          </>
-        )}
         {list.length > (tab === "people" ? 1 : 0) && (
           <Button icon="trash" className="self-start" onClick={remove}>
-            {tab === "people" ? "계정과 이 사람의 글 지우기" : "지우기"}
+            {tab === "people" ? "이 사람과 연락 지우기" : "지우기"}
           </Button>
         )}
       </Main>
       {ask && (
         <Dialog title="독자에게 열까요?" onClose={() => setAsk(false)}>
           <p>
-            진행 중인 이야기에도 바로 보여요. 연락 {s.link.length}개와 글{" "}
-            {s.pulse.length}개가 저마다 정한 때에 열려요.
+            진행 중인 이야기에도 바로 보여요. 연락 {s.link.length}개가 저마다
+            정한 때에 열려요.
           </p>
           <label className="flex min-h-11 cursor-pointer items-center gap-2.5 font-semibold">
             <input
@@ -624,7 +487,7 @@ function Editing({ first }: { first: Saved & { draft: Sheet } }) {
               checked={checked}
               onChange={(e) => setChecked(e.target.checked)}
             />
-            연락과 글을 모두 읽어 봤어요
+            연락을 모두 읽어 봤어요
           </label>
           <div className="flex justify-end gap-2">
             <Button onClick={() => setAsk(false)}>취소</Button>
@@ -641,7 +504,7 @@ function Editing({ first }: { first: Saved & { draft: Sheet } }) {
     </>
   );
 }
-// LINK and PULSE are kept apart from the draft of the work, like the pages an
+// LINK is kept apart from the draft of the work, like the pages an
 // author codes: a release reaches every talk, old and new.
 export function SnsScreen() {
   const { work, d } = useEditor();
@@ -669,9 +532,9 @@ export function SnsScreen() {
   if (draft) return <Editing first={{ ...now, draft }} />;
   return (
     <Empty
-      title="인물들의 SNS를 만들어 보세요"
-      note="LINK는 만난 사람이 보내오는 일대일 연락, PULSE는 모두가 보는 글이에요. 미리 써 두는 글이라 독자의 재화가 들지 않아요."
-      action="계정 만들기"
+      title="인물들이 보낼 연락을 써 보세요"
+      note="이야기에서 만난 사람이 독자에게 보내는 일대일 연락이에요. 미리 써 두는 글이라 독자의 재화가 들지 않아요."
+      action="시작하기"
       onAdd={() => {
         const people = d.cast
           .filter((c) => c.name)
@@ -681,7 +544,7 @@ export function SnsScreen() {
           workId: id,
           version: 0,
           action: "save",
-          sheet: { people, link: [], pulse: [] },
+          sheet: { people, link: [] },
         }).then(setNow, (e) => toast(explain(e)));
       }}
     />

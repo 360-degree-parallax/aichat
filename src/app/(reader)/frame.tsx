@@ -25,7 +25,7 @@ export type Play = {
   // How many of them this talk has open, and the turn that opens the next.
   opened: number;
   next: number | null;
-  // Whether its people are on LINK and PULSE.
+  // Whether its people are on LINK.
   sns: boolean;
   turns: number;
   round: number;

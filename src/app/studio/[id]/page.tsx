@@ -129,7 +129,7 @@ const groups: [string, [Screen, string, Shape, ((d: Full) => number)?][]][] = [
         (d) => d.plot?.world?.growth?.lessons?.length ?? 0,
       ],
       ["contacts", "연락", "chat"],
-      ["sns", "SNS", "pulse"],
+      ["sns", "LINK", "link"],
     ],
   ],
   [
