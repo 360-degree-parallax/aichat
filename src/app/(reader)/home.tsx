@@ -223,7 +223,7 @@ export function Home() {
             첫 이야기 만들기
           </Link>
         ) : (
-          "곧 첫 이야기로 찾아올게요."
+          "공개된 작품이 아직 없어요."
         )}
       </State>
     );
@@ -285,7 +285,7 @@ export function Home() {
       <Updates className="mx-4 mt-4 w-[calc(100%-32px)]" />
       <div className="mt-8 flex flex-col gap-9">
         {talks.length > 0 && (
-          <Ask about="이어서 읽기" title="어디까지 읽었더라?" href="/talks">
+          <Ask about="이어서 읽기" title="이어 읽기" href="/talks">
             <div className={strip}>
               {talks.slice(0, 5).map((s) => (
                 <Resume key={s.id} talk={s} wide={talks.length === 1} />
@@ -296,7 +296,7 @@ export function Home() {
         {others.length > 1 && (
           <Ask
             about="다른 이야기"
-            title="다음엔 어떤 이야기에 빠져 볼까?"
+            title="다음 이야기"
             href="/search?sort=played"
           >
             <div className={strip}>
@@ -337,20 +337,20 @@ export function Home() {
           <>
             {row(
               "신작",
-              "새로 도착한 이야기, 먼저 읽어 볼래?",
+              "방금 올라온 신작",
               fresh.data?.works,
               "/search?sort=new",
             )}
             {row(
               "나를 위한 추천",
-              "내 취향엔 어떤 이야기가 맞을까?",
+              "취향별 추천",
               mine.data?.works,
               "/search?sort=foryou",
             )}
           </>
         )}
         {works.length > 2 && words.length > 2 && (
-          <Ask about="키워드" title="오늘은 어떤 이야기가 끌려?">
+          <Ask about="키워드" title="키워드로 찾기">
             <ul className="flex flex-wrap gap-2 px-4">
               {words.map((t) => (
                 <li key={t.name}>

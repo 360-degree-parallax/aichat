@@ -67,7 +67,7 @@ export function Again({
           처음부터 새로 시작
         </button>
         <p className="mt-3.5 text-[13px] text-white/60">
-          새로 시작해도 읽던 이야기는 스토리에 그대로 남아요
+          기존 회차는 스토리 탭에 보관돼요.
         </p>
       </div>
     </dialog>

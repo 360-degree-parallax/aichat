@@ -354,7 +354,7 @@ export function useTalk<S = undefined>({
         : (await call<Chat>("chat?quote=1&" + at(id, model))).turnPrice;
       if (fresh > expected) {
         setChat(await read(id, model));
-        setError("크레딧이 바뀌었어요. 확인하고 다시 보내 주세요.");
+        setError("잔액이 변동됐어요. 현재 크레딧을 확인한 뒤 다시 보내 주세요.");
         return;
       }
       const rows = now!.reader.turns;
@@ -423,7 +423,7 @@ export function useTalk<S = undefined>({
         if (e instanceof Failure) tell(e);
         else
           setError(
-            "대답을 받지 못했어요. 크레딧은 쓰지 않았어요. 다시 보내 주세요.",
+            "답변을 불러오지 못해 크레딧을 차감하지 않았어요. 다시 시도해 주세요.",
           );
     } finally {
       if (abort.current === controller) setBusy(false);
@@ -474,10 +474,6 @@ export function useTalk<S = undefined>({
     back,
   };
 }
-const closed = (s: string) => {
-  const c = s.charCodeAt(s.length - 1) - 0xac00;
-  return c >= 0 && c < 11172 && c % 28 > 0;
-};
 // What each answer changed, told in a line of its own after the words.
 function tellings(chat: Chat | null, values: boolean) {
   const notes: Record<number, string[]> = {};
@@ -533,14 +529,13 @@ function tellings(chat: Chat | null, values: boolean) {
         m.from !== m.to &&
         !(put.get(m.id)!.name === money && paid.has(turn - 1)),
     );
-    const moved = shown.length;
     const told = shown
       .sort((a, b) => rank(a.id) - rank(b.id))
       .slice(0, 3)
       .map((m) => {
         const s = put.get(m.id)!;
         const who = s.who?.split(" ")[0];
-        const name = (who ? who + (moved > 1 ? " " : "의 ") : "") + s.name;
+        const name = (who ? who + " " : "") + s.name;
         if (s.type !== "number") return { name, by: "" };
         const by = Number(m.to) - Number(m.from ?? 0);
         return {
@@ -550,16 +545,9 @@ function tellings(chat: Chat | null, values: boolean) {
         };
       });
     if (!told.length) continue;
-    const [one] = told;
     add(
       turn - 1,
-      told.length > 1
-        ? told.map((x) => x.name + " " + (x.by || "바뀜")).join(" · ")
-        : one.name +
-            (closed(one.name) ? "이 " : "가 ") +
-            (one.by
-              ? (one.up ? "올랐어요 " : "내렸어요 ") + one.by
-              : "바뀌었어요"),
+      told.map((x) => x.name + " " + (x.by || "변동")).join(" · "),
     );
   }
   return notes;

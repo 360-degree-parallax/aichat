@@ -161,7 +161,7 @@ export function BagPanel({
       return row(
         "sell" + d.actor,
         d.actor + "에게 팔기",
-        d.able ? won(bag, price?.sell ?? 0) : "지금은 안 사요",
+        d.able ? won(bag, price?.sell ?? 0) : "판매 불가",
         () =>
           run(d, d.item + " 팔고 " + won(bag, price?.sell ?? 0) + " 받았어요"),
         !d.able,
@@ -175,7 +175,7 @@ export function BagPanel({
     return row(
       "gift" + d.actor,
       ask ? "그래도 한 번 더 주기" : d.actor + "에게 주기",
-      given ? (ask ? "마음은 그대로예요" : liked(given.affinity)) : "",
+      given ? (ask ? "호감도 변화 없음" : liked(given.affinity)) : "",
       () => (given && !ask ? setSure(key) : run(d, "")),
       !d.able,
       first,
@@ -484,7 +484,7 @@ export function GiftNotes({
                   ))
               ) : (
                 <p className="font-serif text-[14.5px] leading-[1.7] text-[#D6C6D8]">
-                  무엇을 좋아할까요? 하나 건네 보면 알 수 있어요.
+                  선물을 주면 취향이 기록돼요.
                 </p>
               )}
             </li>

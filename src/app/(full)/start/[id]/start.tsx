@@ -100,7 +100,7 @@ function Start({ id, start: wanted, direct, resume }: Entering) {
     } catch (e) {
       if (e instanceof Failure && e.status === 409) {
         intro.reload();
-        setError("작품이 방금 바뀌었어요. 다시 눌러 주세요.");
+        setError("작품 정보가 바뀌었어요. 다시 시도해 주세요.");
       } else setError(explain(e));
       setBusy(false);
     }
@@ -112,8 +112,8 @@ function Start({ id, start: wanted, direct, resume }: Entering) {
       ? "border-[var(--high)] bg-[color-mix(in_srgb,var(--key)_58%,transparent)] text-white"
       : "border-white/20 bg-black/35 text-white/85");
   const question = {
-    name: "뭐라고 부를까요?",
-    place: "어디서 만날까요?",
+    name: "이름 입력",
+    place: "시작 장면 선택",
   }[now];
   return (
     <form
@@ -145,7 +145,7 @@ function Start({ id, start: wanted, direct, resume }: Entering) {
           role="status"
           className="absolute inset-x-5 bottom-[calc(var(--dock)+28px)] text-center font-serif text-[18px]"
         >
-          이야기를 여는 중이에요
+          불러오는 중…
         </p>
       ) : !asked ? (
         <div className="st-fade absolute inset-x-5 bottom-[calc(var(--dock)+4px)] mx-auto flex max-w-[480px] flex-col items-center gap-7 text-center">
