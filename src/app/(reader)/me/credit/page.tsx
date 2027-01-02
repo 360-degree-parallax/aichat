@@ -37,7 +37,7 @@ export default function Credit() {
             <p className="flex-1 pl-4">
               충전한 것
               <br />
-              월드를 열어요
+              엠버가 모자라면 써요
             </p>
           </div>
           <h2 className="mt-6 text-[18px] font-bold">내역</h2>

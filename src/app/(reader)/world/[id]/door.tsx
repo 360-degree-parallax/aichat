@@ -123,7 +123,7 @@ function People({ id, sns }: { id: string; sns: Sns }) {
         </Flip>
       ) : (
         <p className="flex h-full items-center justify-center text-balance break-keep px-10 text-center text-[17px] leading-[1.6]">
-          이야기에서 만난 사람부터 연락이 와요.
+          이야기를 이어가면 처음 만난 사람부터 바로 연락이 와요.
         </p>
       )}
       {now && <Dots n={pairs.length} at={flip.at} colors={now} />}
