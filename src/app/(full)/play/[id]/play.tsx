@@ -318,7 +318,7 @@ export function Talk({ id }: { id: string }) {
         </Sheet>
       )}
       {page === "model" && (
-        <Sheet title="대화 모델 선택" onClose={() => setPage("menu")}>
+        <Sheet title="대화 모델 선택" clear onClose={() => setPage("menu")}>
           <Models chat={chat} pick={setModel} />
         </Sheet>
       )}

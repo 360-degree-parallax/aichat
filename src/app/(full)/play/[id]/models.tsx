@@ -93,7 +93,7 @@ export function Models({
       ? Math.floor((wallet.ember + wallet.flare) / seen.price)
       : null;
   return (
-    <div className="relative -mx-4 -mb-[calc(var(--dock)+16px)] -mt-3 flex h-[calc(var(--tall)-60px)] flex-col overflow-hidden bg-[#0B0811] pb-(--dock)">
+    <div className="relative -mx-4 -mb-[calc(var(--dock)+16px)] -mt-[72px] flex h-(--tall) flex-col overflow-hidden bg-[#0B0811] pb-(--dock)">
       {list.map(({ id }, i) => (
         <span
           key={id}
@@ -115,7 +115,7 @@ export function Models({
             <div
               key={id}
               style={{ "--a": from, "--b": to } as CSSProperties}
-              className="flex min-h-full flex-col items-center justify-center px-7 py-3 text-center"
+              className="flex min-h-full flex-col items-center justify-center px-7 pb-3 pt-[72px] text-center"
             >
               <span className="model-symbol relative block">
                 <ModelIcon id={id} name={latin} size={132} />
