@@ -89,7 +89,7 @@ export const POST = protectedRoute(async (req) => {
   );
   return Response.json({
     compact:
-      plan.ended || process.env.PROMPT_COMPACT === "off"
+      !rows.length || plan.ended || process.env.PROMPT_COMPACT === "off"
         ? null
         : {
             core: preview.core,

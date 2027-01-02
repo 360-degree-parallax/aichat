@@ -137,6 +137,7 @@ export async function context(
     values: Values;
     dice: number | null;
     skills?: string[];
+    priorTurns?: number;
     profile?: import("./models").Model;
     fate?: Fate | null;
   } = { values: {}, dice: null },
@@ -154,7 +155,10 @@ export async function context(
     .slice(
       state.profile === "vice" ? -2 : -Math.max(12, room.summary_every ?? 10),
     );
-  if (sceneGuide && process.env.PROMPT_COMPACT !== "off") {
+  // Speaker-scoped history may be empty even after the opening turn.
+  const priorTurns = state.priorTurns ?? rows.length;
+  const canCompact = priorTurns > 0 && process.env.PROMPT_COMPACT !== "off";
+  if (sceneGuide && canCompact) {
     for (let i = 0; i < recent.length - 2; i++)
       recent[i] = { ...recent[i], answer: compactNarration(recent[i].answer) };
   }
@@ -173,10 +177,7 @@ export async function context(
     ...rows.slice(-2).flatMap((r) => [r.question, r.answer]),
   ];
   const compact =
-    room.opening?.tier &&
-    data &&
-    sceneGuide &&
-    process.env.PROMPT_COMPACT !== "off"
+    room.opening?.tier && data && sceneGuide && canCompact
       ? brief(
           JSON.parse(data.prompt),
           room.opening,
@@ -279,8 +280,7 @@ export async function context(
   const profile = JSON.stringify({
     opening,
   });
-  const reduce =
-    !!sceneGuide && version === 65 && process.env.PROMPT_COMPACT !== "off";
+  const reduce = !!sceneGuide && version === 65 && canCompact;
   const guide =
     reduce && sceneGuide
       ? compactScene(
@@ -299,6 +299,7 @@ export async function context(
       ...(compact?.selected.length
         ? ["관련 설정 " + JSON.stringify(cards(compact.selected))]
         : []),
+      ...(sceneGuide ? [`#이번 응답은 게임 시작 후 ${priorTurns + 1}턴`] : []),
       ...(sceneGuide ? ["#장면(내부) " + guide] : []),
       ...(selected.length
         ? [
