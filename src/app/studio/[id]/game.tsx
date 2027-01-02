@@ -1081,6 +1081,7 @@ export function GameDesign() {
                                 ...w.combat!,
                                 leveling: e.target.checked
                                   ? {
+                                      startLevel: 1,
                                       xpPerLevel: 100,
                                       cap: 100,
                                       hp: 3,

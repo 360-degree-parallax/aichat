@@ -97,12 +97,17 @@ export const combat = z.strictObject({
   formation: z.enum(["단독", "파티"]).optional(),
   leveling: z
     .strictObject({
+      startLevel: z.int().min(1).max(100).default(1),
       xpPerLevel: n.min(1).default(100),
       cap: z.int().min(2).max(100).default(100),
       hp: n.default(3),
       attack: n.default(1),
       defense: n.default(1),
       recipients: z.enum(["조작 캐릭터", "참전 전원"]).default("조작 캐릭터"),
+    })
+    .refine((v) => v.startLevel <= v.cap, {
+      path: ["startLevel"],
+      message: "시작 레벨은 최고 레벨 이하여야 해요.",
     })
     .optional(),
   player: fighter,
@@ -369,10 +374,12 @@ export function referee(
     points = new Map<string, number>();
   let gains: { id: string; xp: number; levels: number; learned?: string[] }[] =
     [];
+  const startLevel = (id: string) =>
+    id === lead ? (levels?.startLevel ?? 1) : 1;
   function progress(id: string) {
     const xp = points.get(id) ?? 0,
       step = levels!.xpPerLevel;
-    const level = Math.min(levels!.cap, 1 + Math.floor(xp / step));
+    const level = Math.min(levels!.cap, startLevel(id) + Math.floor(xp / step));
     return {
       id,
       xp,
@@ -466,7 +473,7 @@ export function referee(
       }
     }
     if (!enemy && levels) {
-      const bonus = progress(id).level - 1;
+      const bonus = progress(id).level - startLevel(id);
       u.hpMax = u.hp += bonus * levels.hp;
       u.attack += bonus * levels.attack;
       u.defense += bonus * levels.defense;
@@ -512,7 +519,7 @@ export function referee(
             const before = progress(id);
             const xp = Math.min(
               e.xp,
-              (levels.cap - 1) * levels.xpPerLevel - before.xp,
+              (levels.cap - startLevel(id)) * levels.xpPerLevel - before.xp,
             );
             points.set(id, before.xp + xp);
             const now = progress(id).level;

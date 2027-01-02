@@ -198,7 +198,7 @@ function Base({
       </Group>
       <Group title="레벨 성장">
         <Switch
-          label="이기면 경험치를 쌓아 레벨이 올라요"
+          label="조작 인물은 입력한 능력치로 시작해요. 레벨이 오를 때부터 능력치가 더해져요"
           on={!!c.leveling}
           onChange={(on) =>
             edit((c) => {
@@ -214,13 +214,19 @@ function Base({
         {c.leveling && (
           <Numbers
             fields={[
+              ["startLevel", "시작 레벨", 1, c.leveling.cap],
               ["xpPerLevel", "레벨당 경험치", 1],
-              ["cap", "최고 레벨", 2, 100],
+              [
+                "cap",
+                "최고 레벨",
+                Math.max(2, c.leveling.startLevel ?? 1),
+                100,
+              ],
               ["hp", "레벨마다 체력 +"],
               ["attack", "공격력 +"],
               ["defense", "방어력 +"],
             ]}
-            value={c.leveling}
+            value={{ ...c.leveling, startLevel: c.leveling.startLevel ?? 1 }}
             onChange={(k, n) => edit((c) => void (c.leveling![k] = n))}
           />
         )}
@@ -414,8 +420,9 @@ function One({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-[#F8F8FA] px-4 py-2.5 text-[13px]">
           <b>{view.level}</b>
           <span className="text-[#71717A]">
-            {c.controller ?? "주인공"} 레벨 1 기준, 공격만 하면 약 {view.turns}
-            턴 동안 체력 {c.player.hp} 중 {view.hurt}을 잃어요.
+            {c.controller ?? "주인공"} 레벨 {c.leveling?.startLevel ?? 1} 기준,
+            공격만 하면 약 {view.turns}턴 동안 체력 {c.player.hp} 중 {view.hurt}
+            을 잃어요.
           </span>
         </div>
         <div className="flex gap-3">

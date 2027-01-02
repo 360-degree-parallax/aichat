@@ -205,3 +205,32 @@ test("broken skills, states and patterns are refused", () => {
   assert.ok(!bad({}, { skills: [{ id: "가", states: [{ id: "없음" }] }] }));
   assert.ok(!bad({}, { states: [{ id: "기절" }], skills: [] }));
 });
+test("starting rank unlocks skills without multiplying starting stats", () => {
+  const p = raw({}, { leveling: { startLevel: 75, cap: 80 } });
+  const v = play(p, []);
+  assert.ok(v.moves.some((m) => m.command === "비기"));
+  assert.equal(v.units[0].hp, 100);
+  assert.equal(
+    plot.safeParse(raw({}, { leveling: { startLevel: 75, cap: 74 } })).success,
+    false,
+  );
+});
+test("level 75 stops accumulating XP at 76 and leaves allies at level 1", () => {
+  const p = raw(
+    { hp: 1, xp: 300 },
+    {
+      leveling: { startLevel: 75, cap: 76 },
+      allies: [{ id: "별", hp: 25, attack: 1 }],
+    },
+  );
+  p.world.actors.push({ id: "별", place: "부두" });
+  const v = play(p, []);
+  assert.deepEqual(
+    v.fighters.map((f) => f.level),
+    [75, 1],
+  );
+  const won = play(p, ["공격"]);
+  assert.equal(won.fighters[0].level, 76);
+  assert.equal(won.fighters[0].xp, 100);
+  assert.equal(won.fighters[0].next, null);
+});
