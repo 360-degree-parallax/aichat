@@ -36,3 +36,12 @@ test("Vice and Rouge share a provider but have separate consent and intensity ru
   assert.match(guide("rouge", []), /매번 되묻지 않고/);
   assert.match(guide("rouge", []), /재동의 전에는 재개하지 않는다/);
 });
+
+test("VICE and ROUGE distinguish spoken requests from permission to act", () => {
+  for (const id of ["vice", "rouge"]) {
+    const prompt = guide(id, [{ answer: "이전 장면" }]);
+    assert.match(prompt, /말과 자신의 표정만 쓰고 접촉하지 않는다/);
+    assert.match(prompt, /키스만 청하면 키스까지만/);
+    assert.match(prompt, /답을 받기 전에 실행하지 않는다/);
+  }
+});
