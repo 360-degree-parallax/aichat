@@ -29,6 +29,8 @@ export function Taste({ id, start }: { id: string; start: number }) {
     "works/prologue?id=" + id + "&start=" + start,
   );
   const [size] = usePref<Size>("size", "normal");
+  const [auto] = usePref<"on" | "off">("auto", "on");
+  const [pace] = usePref<string>("pace", "1");
   const [song, setSong] = usePref<"on" | "off">("music", "on");
   const [sound, setSound] = usePref<"on" | "off">("sound", "on");
   // Someone who turns back from signing up is where they left.
@@ -58,6 +60,8 @@ export function Taste({ id, start }: { id: string; start: number }) {
         frames={list}
         pos={Math.min(spot, Math.max(0, list.length - 1))}
         setAt={setAt}
+        auto={auto === "on"}
+        pace={Number(pace)}
         busy={false}
         title={data.title}
         sub={data.scene}

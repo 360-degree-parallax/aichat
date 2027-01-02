@@ -1,6 +1,7 @@
 "use client";
 import {
   memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -187,7 +188,6 @@ export function useTalk<S = undefined>({
   tell: describe = explain,
   onStart,
   onSaved,
-  pace,
   announce,
 }: {
   look?: Look;
@@ -201,8 +201,6 @@ export function useTalk<S = undefined>({
   tell?: (e: unknown) => string;
   onStart?: () => void;
   onSaved?: () => void;
-  // How fast pages turn by themselves. 0 holds still.
-  pace?: number;
   // The reader's own wish about value changes, over the work's.
   announce?: boolean;
 }) {
@@ -271,18 +269,9 @@ export function useTalk<S = undefined>({
   const pos = Math.min(spot, last);
   const frame = frames[pos];
   const ended = pos >= last;
-  const speed = pace ?? (auto ? 1 : 0);
   // Leave the player's own line as soon as the answer has something to show.
   if (live && frame?.kind === "player" && pos < last && spot !== pos + 1)
     setAt(pos + 1);
-  useEffect(() => {
-    if (!speed || ended) return;
-    const t = setTimeout(
-      () => setAt(pos + 1),
-      (1200 + (frame?.text.length ?? 0) * 60) / speed,
-    );
-    return () => clearTimeout(t);
-  }, [speed, ended, pos, frame]);
   useEffect(() => {
     if (!gains.length) return;
     const t = setTimeout(() => setGains([]), 4800);
@@ -649,6 +638,10 @@ export type Common = {
   notes?: Record<number, string[]>;
   // The studio preview stays silent until it is really played.
   quiet?: boolean;
+  // Lines follow one another by themselves.
+  auto?: boolean;
+  // How fast the words come. 1 is the usual.
+  pace?: number;
   text: string;
   setText: (text: string) => void;
   sendText: () => void;
@@ -989,18 +982,76 @@ export const Layers = () => (
   </>
 );
 // The same words, one letter at a time. Screen readers get them whole.
-export const Letters = ({ text }: { text: string }) => (
+export const Letters = ({
+  text,
+  n = Infinity,
+}: {
+  text: string;
+  n?: number;
+}) => (
   <>
     <span className="sr-only">{text}</span>
     <span aria-hidden>
       {[...text].map((c, i) => (
-        <span key={i} data-letter className="relative">
+        <span
+          key={i}
+          data-letter
+          className={"relative" + (i < n ? "" : " invisible")}
+        >
           {c}
         </span>
       ))}
     </span>
   </>
 );
+// A line as it is being told. The rest already holds its place, so no word
+// moves to another row on the way.
+function Telling({
+  text,
+  pace,
+  telling,
+  letters,
+  onTold,
+}: {
+  text: string;
+  pace: number;
+  telling: boolean;
+  letters: boolean;
+  onTold: () => void;
+}) {
+  const all = useMemo(() => [...text], [text]);
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!telling) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      onTold();
+      return;
+    }
+    const from = performance.now();
+    const t = setInterval(() => {
+      const n = Math.floor(((performance.now() - from) * pace) / 45);
+      setCount(n);
+      if (n >= all.length) {
+        clearInterval(t);
+        onTold();
+      }
+    }, 30);
+    return () => clearInterval(t);
+  }, [telling, pace, all.length, onTold]);
+  const n = telling ? count : all.length;
+  if (letters) return <Letters text={text} n={n} />;
+  return (
+    <>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden>
+        {all.slice(0, n).join("")}
+        {n < all.length && (
+          <span className="invisible">{all.slice(n).join("")}</span>
+        )}
+      </span>
+    </>
+  );
+}
 // Screen commands and sounds of the page that just opened.
 function useCues(
   leaf: Leaf | undefined,
@@ -1208,13 +1259,21 @@ const Line = memo(function Line({
   named,
   opacity,
   letters,
+  telling,
+  pace,
+  onTold,
 }: {
   f: Shown;
   i: number;
   named: boolean;
   opacity: number;
   letters: boolean;
+  telling: boolean;
+  pace: number;
+  onTold: () => void;
 }) {
+  // Kept after it is told, so that it is not read aloud twice.
+  const [live] = useState(telling);
   return (
     <p
       data-line={i}
@@ -1233,7 +1292,17 @@ const Line = memo(function Line({
           {f.speaker}
         </span>
       )}
-      {letters ? <Letters text={said(f)} /> : said(f)}
+      {live || telling || letters ? (
+        <Telling
+          text={said(f)}
+          pace={pace}
+          telling={telling}
+          letters={letters}
+          onTold={onTold}
+        />
+      ) : (
+        said(f)
+      )}
     </p>
   );
 });
@@ -1247,7 +1316,7 @@ const Note = ({ text }: { text: string }) => (
     </span>
   </p>
 );
-// The talk: one line for each tap, with full pictures between the lines.
+// The talk: one line after another, with full pictures between the lines.
 // Earlier lines rise and fade, and come back when the reader scrolls up.
 export function Book(p: Common) {
   const { setAt, onLook } = p;
@@ -1263,7 +1332,20 @@ export function Book(p: Common) {
   );
   const leaf = list[now];
   const end = now === last;
-  const asking = end && answer && !p.finish && !!leaf;
+  // Lines up to here have been told in full. The newest comes letter by letter.
+  const [told, setTold] = useState(-1);
+  if (told > last) setTold(last);
+  // Starting over tells everything again. One step back does not.
+  const [was, setWas] = useState(now);
+  if (was !== now) {
+    setWas(now);
+    if (now < was - 1) setTold(now - 1);
+  }
+  const words = leaf?.lines[0];
+  const telling = !!words && words.kind !== "player" && !p.quiet && now > told;
+  const onTold = useCallback(() => setTold(now), [now]);
+  const pace = p.pace ?? 1;
+  const asking = end && answer && !telling && !p.finish && !!leaf;
   // The next picture is fetched early, so it turns together with its words.
   useImage(list[now + 1]?.cg);
   const to = (i: number) => {
@@ -1323,6 +1405,8 @@ export function Book(p: Common) {
   const look = useRef(false);
   const top = useRef(0);
   const room = useRef("");
+  // When the reader last moved the words by hand.
+  const hand = useRef(-Infinity);
   const size = () =>
     log.current!.clientHeight + ":" + log.current!.scrollHeight;
   // Where the newest line stood, so the next one can push it up from there.
@@ -1359,9 +1443,12 @@ export function Book(p: Common) {
     const el = log.current;
     if (!el) return;
     const before = stood.current;
+    // Earlier lines are being read while the newest one finishes.
+    if (look.current && before?.i === now) return;
     el.scrollTop = home(now);
     turnTo(false);
-    const line = before?.i === now - 1 && lineAt(now - 1);
+    const line =
+      before && (before.i === now - 1 || before.i === now) && lineAt(before.i);
     const by = line ? before!.y - (line.offsetTop - el.scrollTop) : 0;
     note(now);
     if (
@@ -1374,7 +1461,7 @@ export function Book(p: Common) {
         { duration: 420, easing: "cubic-bezier(.22,.8,.3,1)" },
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [now, leaf?.turn]);
+  }, [now, leaf?.turn, telling]);
   // The picture and the choices change the room there is for words.
   useEffect(() => {
     const el = log.current;
@@ -1458,10 +1545,38 @@ export function Book(p: Common) {
     window.addEventListener("popstate", popped);
     return () => window.removeEventListener("popstate", popped);
   }, [view]);
+  // The next line comes by itself once this one has been told and read.
+  const held =
+    !p.auto || telling || end || looking || !!panel || open || !!play.beat;
+  const rest = !words
+    ? 1400
+    : words.kind === "player"
+      ? 700
+      : 900 + said(words).length * 20 + (momentOf(leaf) ? 1200 : 0);
+  const next = useRef(() => {});
+  useEffect(() => {
+    next.current = () => to(now + 1);
+  });
+  useEffect(() => {
+    if (held) return;
+    let t: ReturnType<typeof setTimeout>;
+    // Nothing goes by while the page is out of sight.
+    const wait = () => {
+      clearTimeout(t);
+      if (!document.hidden) t = setTimeout(() => next.current(), rest / pace);
+    };
+    wait();
+    document.addEventListener("visibilitychange", wait);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("visibilitychange", wait);
+    };
+  }, [held, now, rest, pace]);
   const forward = () => {
     if (panel) return;
     if (open) setOpen(false);
     else if (looking) back();
+    else if (telling) onTold();
     else if (!end) to(now + 1);
   };
   const say = "font-serif text-[calc(18px*var(--say,1))] ";
@@ -1561,11 +1676,17 @@ export function Book(p: Common) {
                   : "flex-1 ") +
                 (panel ? "opacity-60" : stage && choosing ? "opacity-0" : "")
               }
+              onWheel={() => (hand.current = performance.now())}
+              onTouchMove={() => (hand.current = performance.now())}
               onScroll={(e) => {
                 const y = e.currentTarget.scrollTop;
                 if (y >= home(now) - 24) turnTo(false);
                 // Room that changed moves the page too. That is not the reader.
-                else if (y < top.current && room.current === size())
+                else if (
+                  y < top.current &&
+                  (room.current === size() ||
+                    performance.now() - hand.current < 400)
+                )
                   turnTo(true);
                 top.current = y;
                 hint(e.currentTarget);
@@ -1595,6 +1716,9 @@ export function Book(p: Common) {
                               f.speaker !== before.lines[0]?.speaker)
                           }
                           letters={i === now && !!momentOf(l)}
+                          telling={i === now && telling}
+                          pace={pace}
+                          onTold={onTold}
                           opacity={
                             looking ? 0.92 : (faded[now - i] ?? faded.at(-1)!)
                           }
@@ -1602,7 +1726,11 @@ export function Book(p: Common) {
                       );
                     });
                     // The turn's own account, once its words are all read.
-                    if (list[i + 1]?.turn !== l.turn && (i < last || answer))
+                    if (
+                      list[i + 1]?.turn !== l.turn &&
+                      (i < last || answer) &&
+                      !(i === now && telling)
+                    )
                       for (const n of p.notes?.[l.turn] ?? [])
                         words.push(<Note key={i + n} text={n} />);
                     const id = comes[i];
@@ -1622,7 +1750,7 @@ export function Book(p: Common) {
                       ...words,
                     ];
                   })}
-                  {end && p.busy && !panel && (
+                  {end && p.busy && !telling && !panel && (
                     <p role="status" className="animate-pulse opacity-80">
                       이어지는 이야기를 쓰고 있어요
                     </p>
@@ -1636,10 +1764,12 @@ export function Book(p: Common) {
                       (stage ? "h-7 pt-1" : "h-[68px] pt-6")
                     }
                   >
-                    <i className="mood-next" />
+                    <i
+                      className={"mood-next" + (telling ? " invisible" : "")}
+                    />
                   </div>
                 )}
-                {end && answer && (
+                {end && answer && !telling && (
                   <div
                     className={
                       "flex flex-col gap-2.5 px-5 pb-1 pt-3 " +
@@ -1899,12 +2029,15 @@ export function Book(p: Common) {
             멈추기
           </button>
         )}
-        {!p.busy && (end || panel) && p.price > 0 && !p.finish && (
-          <span className="absolute right-7 text-[12px] opacity-80">
-            {panel && (carried ? "선물 " : "AI 응답 ")}
-            {p.price}크레딧
-          </span>
-        )}
+        {!p.busy &&
+          ((end && !telling) || panel) &&
+          p.price > 0 &&
+          !p.finish && (
+            <span className="absolute right-7 text-[12px] opacity-80">
+              {panel && (carried ? "선물 " : "AI 응답 ")}
+              {p.price}크레딧
+            </span>
+          )}
       </div>
       {panel === "week" && <Week agenda={p.agenda!} onClose={fold} />}
       {panel === "school" && (

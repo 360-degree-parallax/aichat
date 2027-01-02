@@ -205,6 +205,7 @@ export function Play({
     onStop: () => abort.current?.abort(),
     empty: "왼쪽 연출 씬에 첫 줄을 쓰면 여기에 나와요.",
     quiet: !big && !auto && !room,
+    auto,
     onExit: big ? () => setBig(false) : undefined,
   };
   const tools = (
