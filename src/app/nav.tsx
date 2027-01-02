@@ -7,7 +7,7 @@ import { Icon, type Shape } from "./studio/ui";
 const tabs: [string, string, Shape, string[]][] = [
   ["/", "홈", "home", ["/works", "/search", "/start", "/authors"]],
   ["/talks", "스토리", "chat", ["/play", "/book", "/news"]],
-  ["/world", "월드", "planet", []],
+  ["/world", "SNS", "pulse", []],
   [
     "/me",
     "마이",
@@ -38,7 +38,7 @@ export function Nav() {
               (on ? "font-bold text-white" : "text-white/80")
             }
           >
-            <Icon name={icon} size={22} fill={on && icon !== "planet"} />
+            <Icon name={icon} size={22} fill={on && icon !== "pulse"} />
             {name}
           </Link>
         );

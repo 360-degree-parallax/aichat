@@ -10,39 +10,44 @@
 
 ## 대화 시작과 복구
 
-| 요청 | 입력 | 성공 응답 |
-|---|---|---|
-| GET /chats | 없음 | chats 배열. id, title, story, opening, head, is_default |
-| POST /chats | title, character 또는 characterId, story?, summaryEvery?, persona 또는 personaId 선택, pinned? | 201 id, 캐릭터 방은 character_version 포함 |
-| PATCH /chats | chatId, head, pinned, summaryEvery 중 하나 이상 | 204. head=null은 시작점 |
-| DELETE /chats | chatId | 204. 생성 중이면 409 |
-| GET /chat | chatId?, model?, quote?, mode? (novel 스토리·기본, vn 씬) | room, relationship, scene, activeLore, turns, messages, memory, mode. 작품 방에는 reader 추가 |
-| POST /chat | requestId, chatId?, model?, expectedHead?, expectedPrice(Claude 필수), text 또는 regenerate=true 또는 choice | UTF-8 텍스트 스트림. X-Chat-Id와 X-Turn-Id 헤더 |
-| GET /relationships | chatId | head, relationship, history |
-| PATCH /relationships | chatId, expectedHead, changes 또는 stats | head와 relationship 또는 stats. 후속 턴이 있는 지점은 수정 불가. stats는 작가의 시험 대화 전용 |
-| POST /memories | chatId, action=search, text 또는 chatId, action=index | search는 head, mode, hits. index는 head, indexed |
-| GET /wallet | chatId?, model? | balance, held, available, turnPrice, ledger 최근 50건, costs24h |
+| 요청                 | 입력                                                                                                         | 성공 응답                                                                                      |
+| -------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| GET /chats           | 없음                                                                                                         | chats 배열. id, title, story, opening, head, is_default                                        |
+| POST /chats          | title, character 또는 characterId, story?, summaryEvery?, persona 또는 personaId 선택, pinned?               | 201 id, 캐릭터 방은 character_version 포함                                                     |
+| PATCH /chats         | chatId, head, pinned, summaryEvery 중 하나 이상                                                              | 204. head=null은 시작점                                                                        |
+| DELETE /chats        | chatId                                                                                                       | 204. 생성 중이면 409                                                                           |
+| GET /chat            | chatId?, model?, quote?, mode? (novel 스토리·기본, vn 씬)                                                    | room, relationship, scene, activeLore, turns, messages, memory, mode. 작품 방에는 reader 추가  |
+| POST /chat           | requestId, chatId?, model?, expectedHead?, expectedPrice(Claude 필수), text 또는 regenerate=true 또는 choice | UTF-8 텍스트 스트림. X-Chat-Id와 X-Turn-Id 헤더                                                |
+| GET /relationships   | chatId                                                                                                       | head, relationship, history                                                                    |
+| PATCH /relationships | chatId, expectedHead, changes 또는 stats                                                                     | head와 relationship 또는 stats. 후속 턴이 있는 지점은 수정 불가. stats는 작가의 시험 대화 전용 |
+| POST /memories       | chatId, action=search, text 또는 chatId, action=index                                                        | search는 head, mode, hits. index는 head, indexed                                               |
+| GET /wallet          | chatId?, model?                                                                                              | balance, held, available, turnPrice, ledger 최근 50건, costs24h                                |
 
 chatId를 생략하면 기본 방을 사용한다. text는 1~2000자다. relationship의 affinity와 trust는 0~100 정수이고 status와 mood는 문자열이다. 선택지는 reader.choices에서 0부터 세며 현재 room.head를 expectedHead에 반드시 담는다. 일반 전송도 expectedHead를 보내면 다른 탭의 변경을 감지할 수 있다.
 
 ```ts
-async function sendTurn(token: string, chatId: string, head: string | null,
-                        text: string, render: (chunk: string) => void) {
-  const requestId = crypto.randomUUID()
-  const headers = {Authorization: "Bearer " + token}
+async function sendTurn(
+  token: string,
+  chatId: string,
+  head: string | null,
+  text: string,
+  render: (chunk: string) => void,
+) {
+  const requestId = crypto.randomUUID();
+  const headers = { Authorization: "Bearer " + token };
   const response = await fetch("/api/chat", {
     method: "POST",
-    headers: {...headers, "Content-Type": "application/json"},
-    body: JSON.stringify({chatId, expectedHead: head, requestId, text})
-  })
-  if (!response.ok || !response.body) throw new Error(String(response.status))
-  const stream = response.body.pipeThrough(new TextDecoderStream()).getReader()
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ chatId, expectedHead: head, requestId, text }),
+  });
+  if (!response.ok || !response.body) throw new Error(String(response.status));
+  const stream = response.body.pipeThrough(new TextDecoderStream()).getReader();
   for (;;) {
-    const {done, value} = await stream.read()
-    if (done) break
-    render(value)
+    const { done, value } = await stream.read();
+    if (done) break;
+    render(value);
   }
-  return requestId
+  return requestId;
 }
 ```
 
@@ -50,41 +55,44 @@ async function sendTurn(token: string, chatId: string, head: string | null,
 
 ## 캐릭터와 이미지
 
-| 요청 | 입력 | 성공 응답 |
-|---|---|---|
-| GET /characters | id? | characters 배열 또는 id, version, profile |
-| POST /characters | name, 기본 설정, initial?, rules?, lorebook?, visuals? | 201 id, version, profile |
-| PATCH /characters | id, version, changes | id, 새 version, profile. 중첩 필드는 전체 교체 |
-| DELETE /characters | id, version | 204 |
-| POST /lorebook | characterId 또는 workId, text, state?, history? | version, relationship, entries |
-| GET /assets | id? | assets 배열 또는 image/webp 바이너리 |
-| POST /assets | 쿼리 kind, name, alt. 본문은 Content-Type이 일치하는 PNG, JPEG, WebP 원본. kind=cover는 4MB 이하 GIF와 움직이는 WebP도 받아 움직이는 WebP로 저장 | 201 id, kind, name, alt, width, height, transparent, bytes |
-| PATCH /assets | id, name, alt | 변경된 메타데이터 |
-| DELETE /assets | id | 204. 참조 중이면 409 |
-| POST /assets/cutout | id(내 이미지) | 201 배경을 지운 새 이미지. 단색 배경이 아니면 422 |
+| 요청                | 입력                                                                                                                                             | 성공 응답                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| GET /characters     | id?                                                                                                                                              | characters 배열 또는 id, version, profile                  |
+| POST /characters    | name, 기본 설정, initial?, rules?, lorebook?, visuals?                                                                                           | 201 id, version, profile                                   |
+| PATCH /characters   | id, version, changes                                                                                                                             | id, 새 version, profile. 중첩 필드는 전체 교체             |
+| DELETE /characters  | id, version                                                                                                                                      | 204                                                        |
+| POST /lorebook      | characterId 또는 workId, text, state?, history?                                                                                                  | version, relationship, entries                             |
+| GET /assets         | id?                                                                                                                                              | assets 배열 또는 image/webp 바이너리                       |
+| POST /assets        | 쿼리 kind, name, alt. 본문은 Content-Type이 일치하는 PNG, JPEG, WebP 원본. kind=cover는 4MB 이하 GIF와 움직이는 WebP도 받아 움직이는 WebP로 저장 | 201 id, kind, name, alt, width, height, transparent, bytes |
+| PATCH /assets       | id, name, alt                                                                                                                                    | 변경된 메타데이터                                          |
+| DELETE /assets      | id                                                                                                                                               | 204. 참조 중이면 409                                       |
+| POST /assets/cutout | id(내 이미지)                                                                                                                                    | 201 배경을 지운 새 이미지. 단색 배경이 아니면 422          |
 
 이미지 종류는 portrait, expression, background, cover, media다. 원본과 변환 결과 각각 15 MiB, 입력 1600만 픽셀까지 허용한다. 이미지 GET도 인증 헤더가 필요하다. 계정별 로어북과 표정 규칙은 [캐릭터 스키마](src/lib/character.ts)를 따른다.
 
 ## 스튜디오와 탐색
 
-| 요청 | 입력 | 성공 응답 |
-|---|---|---|
-| GET /works | id? | 내 works 또는 draft, version, published, editions, problems 등 |
-| GET /works | scope=public, id?, author?, q?, genre?, tag?, place?, exclusive=1?, shelf?, sort?, offset? | 공개 works 최대 30건 |
-| GET /works/intro | id | version, cast, scenes(시작점별 첫 장면), gallery, locked(플레이해야 보이는 그림 수) |
-| GET /works/prologue | id, start | 계정 없이도 열림. title, scene, frames(프롤로그 전체), choices, stats(보이는 상태값의 첫 값), world |
-| GET /works/topics | 없음 | places, tags, genres. 공개 작품에 쓰인 배경, 태그, 장르와 작품 수 |
-| POST /works/import | text | 메모를 나눈 초안 필드. 저장은 하지 않음 |
-| POST /works | title 필수, 나머지는 [초안 스키마](src/lib/studio.ts) 참조 | 201 id, version, draft, published |
-| PATCH /works | id, version, action과 작업별 필드 | id, version, published |
-| DELETE /works | id, version | 204. 먼저 withdraw 필요 |
-| POST /works/play | id, version, preview?, start?, personaId 또는 name?, summaryEvery? | 201 방 id, opening |
-| GET /realms | workId 또는 chatId | workId는 작가용 pages 초안. chatId는 독자용 turns, pages, story, images. 100턴 전에는 pages가 비어 있음 |
-| POST /realms | workId, sheet(name, note, color, icon, source) | 201 초안과 built(code 또는 line, error) |
-| PATCH /realms | id, version, action=save와 sheet, release와 checked=true, close | 초안. save는 built 포함. release는 운영자 전용, 코드 오류면 422 |
-| PUT /realms | chatId, id, data | 204. 그 대화에만 남는 기록, 64KB까지 |
-| DELETE /realms | id, version | 204. 독자 기록도 삭제 |
-| GET /library | 없음 | sessions, met(만난 인물 수), following. sessions의 id는 chatId이고 round는 회차, turns는 턴 수, last는 마지막 대사와 그림, worlds는 열린 월드 페이지 수 |
+| 요청                | 입력                                                                                       | 성공 응답                                                                                                                                                                            |
+| ------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET /works          | id?                                                                                        | 내 works 또는 draft, version, published, editions, problems 등                                                                                                                       |
+| GET /works          | scope=public, id?, author?, q?, genre?, tag?, place?, exclusive=1?, shelf?, sort?, offset? | 공개 works 최대 30건                                                                                                                                                                 |
+| GET /works/intro    | id                                                                                         | version, cast, scenes(시작점별 첫 장면), gallery, locked(플레이해야 보이는 그림 수)                                                                                                  |
+| GET /works/prologue | id, start                                                                                  | 계정 없이도 열림. title, scene, frames(프롤로그 전체), choices, stats(보이는 상태값의 첫 값), world                                                                                  |
+| GET /works/topics   | 없음                                                                                       | places, tags, genres. 공개 작품에 쓰인 배경, 태그, 장르와 작품 수                                                                                                                    |
+| POST /works/import  | text                                                                                       | 메모를 나눈 초안 필드. 저장은 하지 않음                                                                                                                                              |
+| POST /works         | title 필수, 나머지는 [초안 스키마](src/lib/studio.ts) 참조                                 | 201 id, version, draft, published                                                                                                                                                    |
+| PATCH /works        | id, version, action과 작업별 필드                                                          | id, version, published                                                                                                                                                               |
+| DELETE /works       | id, version                                                                                | 204. 먼저 withdraw 필요                                                                                                                                                              |
+| POST /works/play    | id, version, preview?, start?, personaId 또는 name?, summaryEvery?                         | 201 방 id, opening                                                                                                                                                                   |
+| GET /sns            | workId 또는 chatId                                                                         | workId는 작가용 version, draft, live, changed. chatId는 독자용 title, people, link, pulse. 열린 항목만 있고, 공개한 SNS가 없으면 404                                                 |
+| PATCH /sns          | workId, version, action=save와 sheet, release와 checked=true, close                        | 작가용 상태. release는 운영자 전용, 못 쓰는 그림이 있으면 422                                                                                                                        |
+| PUT /sns            | chatId, seen, reply(id, pick 0 또는 1), like(id, on)                                       | 바뀐 독자용 화면. 아직 안 열린 항목에 답하거나 좋아요를 누르면 404                                                                                                                   |
+| GET /realms         | workId 또는 chatId                                                                         | workId는 작가용 pages 초안. chatId는 독자용 turns, pages, story, images. 100턴 전에는 pages가 비어 있음                                                                              |
+| POST /realms        | workId, sheet(name, note, color, icon, source)                                             | 201 초안과 built(code 또는 line, error)                                                                                                                                              |
+| PATCH /realms       | id, version, action=save와 sheet, release와 checked=true, close                            | 초안. save는 built 포함. release는 운영자 전용, 코드 오류면 422                                                                                                                      |
+| PUT /realms         | chatId, id, data                                                                           | 204. 그 대화에만 남는 기록, 64KB까지                                                                                                                                                 |
+| DELETE /realms      | id, version                                                                                | 204. 독자 기록도 삭제                                                                                                                                                                |
+| GET /library        | 없음                                                                                       | sessions, met(만난 인물 수), following. sessions의 id는 chatId이고 round는 회차, turns는 턴 수, last는 마지막 대사와 그림, worlds는 열린 월드 페이지 수, sns는 LINK와 PULSE가 있는지 |
 
 save는 draft 전체, publish는 summary와 rightsConfirmed=true, rollback은 edition을 보낸다. withdraw에는 추가 필드가 없다. preview=true는 작가의 초안 version, 일반 입장은 공개 카드의 version을 쓴다. start는 0부터 시작한다. secretPrompt는 모델에 전송되며 생성문에 반영될 수 있다. world와 인물 설명은 공개 카드와 GET /chat 응답에 포함되지 않는다. 작품으로 연 방의 room.character_card는 주인공 이름만 담고, room에 lorebook과 relation_rules가 없다. 작가의 미리보기 방도 같다. prologue와 선택한 시작 장면은 독자에게 보인다. world도 모델에 전송되므로 생성문에 내용이 반영될 수 있다. chats 테이블은 Supabase 클라이언트로 직접 읽을 수 없다.
 
@@ -92,30 +100,30 @@ sort는 latest(최근 업데이트), new(첫 공개), played(플레이 수), pop
 
 ## 회원과 운영
 
-| 요청 | 입력 | 성공 응답 |
-|---|---|---|
-| GET /account | id? | 생략 시 id, profile, personas, blocks, notifications. 지정 시 id, nickname, bio |
-| PATCH /account | kind와 아래 필드 | persona는 id, 그 외 204 |
-| DELETE /account | confirm에 본인 UUID | 204. 영구 삭제 |
-| GET /social | workId, offset? | feedback 최대 30건. rating=null은 댓글 |
-| POST /social | kind와 아래 필드 | comment, review는 id, 그 외 204 |
-| DELETE /social | like, bookmark, follow는 등록과 동일. 글은 kind=feedback, id | 204 |
-| GET /admin | 운영자 전용 | reports 미처리 최대 100건 |
-| PATCH /admin | id, decision=dismiss 또는 remove | 204 |
+| 요청            | 입력                                                         | 성공 응답                                                                       |
+| --------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| GET /account    | id?                                                          | 생략 시 id, profile, personas, blocks, notifications. 지정 시 id, nickname, bio |
+| PATCH /account  | kind와 아래 필드                                             | persona는 id, 그 외 204                                                         |
+| DELETE /account | confirm에 본인 UUID                                          | 204. 영구 삭제                                                                  |
+| GET /social     | workId, offset?                                              | feedback 최대 30건. rating=null은 댓글                                          |
+| POST /social    | kind와 아래 필드                                             | comment, review는 id, 그 외 204                                                 |
+| DELETE /social  | like, bookmark, follow는 등록과 동일. 글은 kind=feedback, id | 204                                                                             |
+| GET /admin      | 운영자 전용                                                  | reports 미처리 최대 100건                                                       |
+| PATCH /admin    | id, decision=dismiss 또는 remove                             | 204                                                                             |
 
 회원 작업은 profile(nickname, bio?), persona(name, description?, 수정 시 id), removePersona(id), block(id), unblock(id), read(알림 id)다. 소셜 작업은 follow(author)를 제외하고 workId가 필수다. like, bookmark는 추가 필드가 없다. comment는 body, review는 body와 rating(1~5), report는 reason과 선택적 feedbackId를 쓴다. 신고 결과는 인앱 알림으로 전달된다.
 
 ## 오류와 비용
 
-| 상태 | 클라이언트 처리 |
-|---|---|
-| 400, 415, 422 | 필드와 이미지 형식을 확인한다. 작품 검증 실패는 problems 배열을 표시한다. |
-| 401, 403, 404 | 세션 갱신, 권한 제한, 리소스 접근 불가를 구분한다. |
-| 402 | 지갑을 다시 읽고 생성 버튼을 잠근다. |
-| 409 | 최신 head, version, 닉네임 중복, 참조 또는 대기 상태를 확인한다. |
-| 413 | 이미지 크기나 필수 프롬프트 분량을 줄인다. |
-| 429 | requestId 중복 또는 최근 24시간 생성 요청 100회 도달 여부를 확인한다. |
-| 502, 503 | 인증 서비스, 모델 설정, 임베딩 가용성을 확인한다. 자동 반복 결제 요청을 피한다. |
+| 상태          | 클라이언트 처리                                                                 |
+| ------------- | ------------------------------------------------------------------------------- |
+| 400, 415, 422 | 필드와 이미지 형식을 확인한다. 작품 검증 실패는 problems 배열을 표시한다.       |
+| 401, 403, 404 | 세션 갱신, 권한 제한, 리소스 접근 불가를 구분한다.                              |
+| 402           | 지갑을 다시 읽고 생성 버튼을 잠근다.                                            |
+| 409           | 최신 head, version, 닉네임 중복, 참조 또는 대기 상태를 확인한다.                |
+| 413           | 이미지 크기나 필수 프롬프트 분량을 줄인다.                                      |
+| 429           | requestId 중복 또는 최근 24시간 생성 요청 100회 도달 여부를 확인한다.           |
+| 502, 503      | 인증 서비스, 모델 설정, 임베딩 가용성을 확인한다. 자동 반복 결제 요청을 피한다. |
 
 available은 balance에서 held를 제외한 값이다. 비용 집계의 known_nusd는 문자열 또는 null이며 10억으로 나누면 USD다. unknown이 양수이면 일부 호출 가격이 미확정이다. 관계 판정·채팅·요약 비용은 별도로 집계한다. 응답 생성 실패 때도 이미 실행된 모델 호출에 공급자 비용이 생길 수 있다.
 
@@ -157,7 +165,7 @@ available은 balance에서 held를 제외한 값이다. 비용 집계의 known_n
 
 - GET /api/admin/operations는 통계 권한이 필요하다. 통제만 가능한 계정은 paused만 조회한다. PATCH는 control 권한과 사유가 필요하다. 요청 예시는 `{"paused":true,"reason":"비용 점검"}`이며 false로 재개한다. 이미 승인되어 실행 중인 호출은 취소하지 않는다. 조회·변경 권한은 각각 401과 403으로 미인증·권한 없음을 구분하고 변경 성공은 204다.
 - GET은 paused, limits, spend(오늘·이번 달 예약 포함 추정 원가), models(24시간 모델·단계별 호출 수, 성공 수, 비용 미상 수, 사용량 기반 추정 원가, 미확정 예약액, 평균 처리 시간, 차감 크레딧과 캐시 토큰), events(24시간 제한·경보·중지·재개 건수 및 최근 시각), reservations(최근 24시간 요청의 예약·해제)를 제공한다. scenario는 모든 차감 크레딧이 1원씩 판매되었다고 가정해 부가세와 결제액 3%, 전체 AI 추정 원가를 뺀 모의 마진이다. 무료분도 포함하므로 실제 매출·정산에 쓰면 안 된다.
-- Claude 모드에서는 이메일 또는 전화 확인이 없는 계정과 익명 계정에 trial=true를 반환한다(GET /chat). 모든 계정이 Haiku로 시작하고 어떤 모델이든 고를 수 있다. 결제한 적이 없는 계정은 네트워크당 최근 24시간 AI_FREE_IP_DAILY(기본 100)회까지 접수한다. 실패해도 접수 횟수에는 포함하며 차감은 성공한 응답만 한다. 
+- Claude 모드에서는 이메일 또는 전화 확인이 없는 계정과 익명 계정에 trial=true를 반환한다(GET /chat). 모든 계정이 Haiku로 시작하고 어떤 모델이든 고를 수 있다. 결제한 적이 없는 계정은 네트워크당 최근 24시간 AI_FREE_IP_DAILY(기본 100)회까지 접수한다. 실패해도 접수 횟수에는 포함하며 차감은 성공한 응답만 한다.
 - Claude 모드는 계정당 동시에 하나의 답변만 생성한다(409). 분당 계정·네트워크 한도, 최근 1분 내 3회 실패·중단, 체험 한도, 계정당 24시간 100회 제한은 429다. 비용 상한·단가 누락·중지로 생성할 수 없으면 503이다. 요약 예산만 부족하면 시도 횟수를 소진하지 않고 워커가 1분 뒤부터 다시 시도한다.
 
 관리자 GET /api/admin/operations의 memoryQueue는 전체 미완료 요약의 상태별 건수를 반환한다. ready는 조회 시점에 인계 가능한 후보, waiting은 다음 확인 대기, running은 임대 중, exhausted는 5회 소진 후 임대가 끝난 작업이다. 모의 작업도 포함한다.
