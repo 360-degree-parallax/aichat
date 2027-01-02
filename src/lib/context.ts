@@ -156,9 +156,8 @@ export async function context(
       state.profile === "vice" ? -2 : -Math.max(12, room.summary_every ?? 10),
     );
   // Speaker-scoped history may be empty even after the opening turn.
-  const canCompact =
-    (state.priorTurns ?? rows.length) > 0 &&
-    process.env.PROMPT_COMPACT !== "off";
+  const priorTurns = state.priorTurns ?? rows.length;
+  const canCompact = priorTurns > 0 && process.env.PROMPT_COMPACT !== "off";
   if (sceneGuide && canCompact) {
     for (let i = 0; i < recent.length - 2; i++)
       recent[i] = { ...recent[i], answer: compactNarration(recent[i].answer) };
@@ -300,6 +299,7 @@ export async function context(
       ...(compact?.selected.length
         ? ["관련 설정 " + JSON.stringify(cards(compact.selected))]
         : []),
+      ...(sceneGuide ? [`#이번 응답은 게임 시작 후 ${priorTurns + 1}턴`] : []),
       ...(sceneGuide ? ["#장면(내부) " + guide] : []),
       ...(selected.length
         ? [
