@@ -806,9 +806,9 @@ export const Happenings = () => (
     )}
   </Parts>
 );
-export const Growth = () => (
+export const GrowthRules = () => (
   <Parts
-    title="성장"
+    title="성장 규칙"
     note="훈련, 시험, 직업으로 주인공이 자라는 규칙이에요."
     keys={[["growth", "능력치와 훈련, 피로와 부상, 직업과 승급을 정해요."]]}
   />

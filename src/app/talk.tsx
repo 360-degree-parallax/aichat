@@ -22,6 +22,7 @@ import { blocks, stage, type Frame, type Look } from "../lib/script";
 import { label, type Value } from "../lib/stats";
 import { Icon } from "./studio/ui";
 import { DayPanel, Week, type Agenda } from "./day";
+import { Training, type School } from "./training";
 import type { Scenery } from "../lib/scenery";
 import Link from "next/link";
 import { Face } from "./backdrop";
@@ -76,6 +77,14 @@ export type Chat = {
     endings?: Ending[];
     papers?: (News & { turn: number })[];
     ties?: ReturnType<typeof stand>[];
+    lessons?: {
+      turn: number;
+      stat: string;
+      result: "success" | "critical" | "failure";
+      before: number;
+      after: number;
+      opened?: string[];
+    }[];
     grounds?: Record<string, string>;
   };
   prices: { id: string; name: string; price: number }[];
@@ -345,7 +354,9 @@ export function useTalk<S = undefined>({
         : (await call<Chat>("chat?quote=1&" + at(id, model))).turnPrice;
       if (fresh > expected) {
         setChat(await read(id, model));
-        setError("잔액이 변동됐어요. 현재 크레딧을 확인한 뒤 다시 보내 주세요.");
+        setError(
+          "잔액이 변동됐어요. 현재 크레딧을 확인한 뒤 다시 보내 주세요.",
+        );
         return;
       }
       const rows = now!.reader.turns;
@@ -491,6 +502,18 @@ function tellings(chat: Chat | null, values: boolean) {
         ...(n.item ? [n.item + " " + n.count + "개"] : []),
       ].join(" · "),
     );
+  for (const l of chat?.progress?.lessons ?? []) {
+    const by = l.after - l.before;
+    add(
+      l.turn,
+      [
+        l.stat + (by ? " +" + by : ""),
+        ...(l.result === "critical" ? ["크게 성공"] : []),
+        ...(l.result === "failure" ? ["훈련 실패"] : []),
+        ...(l.opened ?? []),
+      ].join(" · "),
+    );
+  }
   if (!chat || !values) return notes;
   // Pay that was told above is not told twice.
   const paid = new Set([
@@ -524,10 +547,7 @@ function tellings(chat: Chat | null, values: boolean) {
         };
       });
     if (!told.length) continue;
-    add(
-      turn - 1,
-      told.map((x) => x.name + " " + (x.by || "변동")).join(" · "),
-    );
+    add(turn - 1, told.map((x) => x.name + " " + (x.by || "변동")).join(" · "));
   }
   return notes;
 }
@@ -549,6 +569,13 @@ export function today(
       ? now.inventory?.deals && now.inventory
       : undefined;
   const offer = chat?.progress?.ended ? undefined : chat?.progress?.offer;
+  const school =
+    now.growth?.lessons?.length &&
+    chat?.reader.turns.length &&
+    !chat.progress?.ended &&
+    !fight?.active
+      ? (now.growth as School)
+      : undefined;
   const hud = now.dispatch;
   const bars =
     now.bars ??
@@ -564,6 +591,7 @@ export function today(
       art,
       fight,
       bag,
+      school,
       bars,
       receipt,
       offer,
@@ -589,7 +617,7 @@ export function today(
   // A fight stops the clock, so only its own moves are offered.
   return now.challenge?.active
     ? { art, day, bars, fight }
-    : { art, day, bars, fight, receipt, offer, bag, agenda: now };
+    : { art, day, bars, fight, receipt, offer, bag, school, agenda: now };
 }
 export type Common = {
   frames: Shown[];
@@ -607,6 +635,7 @@ export type Common = {
   standalone?: string[];
   agenda?: Agenda;
   bag?: Bag;
+  school?: School;
   art?: Scenery;
   // A fight stands between the picture and the words, while the day waits.
   fight?: Fight;
@@ -1369,13 +1398,16 @@ export function Book(p: Common) {
     });
   // The day with the week over it, or the bag with its notes. Each is a step in history, so the phone's
   // own back button closes one at a time.
-  type View = "day" | "week" | "bag" | "notes";
+  type View = "day" | "week" | "bag" | "notes" | "school";
   const [view, setView] = useState<View | null>(null);
   const carried = view === "bag" || view === "notes";
-  const panel = (carried ? p.bag : p.agenda) ? view : null;
-  const over = panel === "week" || panel === "notes";
+  const panel = (carried ? p.bag : view === "school" ? p.school : p.agenda)
+    ? view
+    : null;
+  const over = panel === "week" || panel === "notes" || panel === "school";
   const openers = useRef<HTMLElement[]>([]);
   const leaving = useRef(false);
+  const clear = useRef(false);
   const text = useRef<HTMLDivElement>(null);
   const unfold = (next: View, from: HTMLElement) => {
     openers.current.push(from);
@@ -1388,12 +1420,34 @@ export function Book(p: Common) {
     leaving.current = true;
     history.back();
   };
+  // Everything closes at once, back to the words.
+  const leave = () => {
+    if (leaving.current) return;
+    leaving.current = clear.current = true;
+    history.go(-openers.current.length);
+  };
+  // A fight or the last page came instead.
+  useEffect(() => {
+    if (view === "school" && !p.school) leave();
+  });
   useEffect(() => {
     if (!view) return;
     const popped = () => {
       leaving.current = false;
-      setView(view === "week" ? "day" : view === "notes" ? "bag" : null);
+      const all = clear.current;
+      clear.current = false;
+      const under = openers.current.length > 1;
+      setView(
+        all
+          ? null
+          : view === "week" || (view === "school" && under)
+            ? "day"
+            : view === "notes"
+              ? "bag"
+              : null,
+      );
       const from = openers.current.pop();
+      if (all) openers.current = [];
       requestAnimationFrame(() =>
         (from?.isConnected && !from.matches(":disabled")
           ? from
@@ -1703,6 +1757,21 @@ export function Book(p: Common) {
                             )}
                           </div>
                         )}
+                        {p.school && !p.agenda && (
+                          <div className="mx-2">
+                            <button
+                              type="button"
+                              disabled={picked !== null}
+                              className="mood-choice flex items-center justify-between gap-4 font-serif text-[calc(16px*var(--say,1))]"
+                              onClick={(e) => unfold("school", e.currentTarget)}
+                            >
+                              배우러 가기
+                              <span className="shrink-0 font-sans text-[13px] text-[#D6C6D8]">
+                                스승 {p.school.lessons.length}명
+                              </span>
+                            </button>
+                          </div>
+                        )}
                         {p.jobs && !!job && (
                           <div className="mx-2">
                             <Link
@@ -1755,7 +1824,7 @@ export function Book(p: Common) {
               onClose={fold}
             />
           )}
-          {panel && !carried && (
+          {panel && !carried && p.agenda && (
             <DayPanel
               agenda={p.agenda!}
               art={p.art}
@@ -1766,6 +1835,7 @@ export function Book(p: Common) {
                 p.onPass?.(command, free ? true : undefined);
               }}
               onWeek={(from) => unfold("week", from)}
+              onSchool={(from) => unfold("school", from)}
               onClose={fold}
             />
           )}
@@ -1837,6 +1907,18 @@ export function Book(p: Common) {
         )}
       </div>
       {panel === "week" && <Week agenda={p.agenda!} onClose={fold} />}
+      {panel === "school" && (
+        <Training
+          school={p.school!}
+          art={p.art}
+          when={p.day?.replace(/ \(.\)/, "")}
+          busy={p.busy}
+          price={p.price}
+          onPick={(command) => p.onPass?.(command)}
+          onClose={fold}
+          onLeave={leave}
+        />
+      )}
       {panel === "notes" && (
         <GiftNotes bag={p.bag!} art={p.art} onClose={fold} />
       )}

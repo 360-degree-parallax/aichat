@@ -147,9 +147,144 @@ export function outlook(
             : "쉬움",
   };
 }
+// A lesson is an action, what it trains, and the hours it is given in. The
+// three are kept together here so the author only sees one.
+const everySlot = (w: World) => [
+  ...(w.timetable?.slots ?? []),
+  ...(w.timetable?.overrides ?? []).flatMap((o) => o.slots),
+];
+export const slotTitles = (w: World) => [
+  ...new Set(everySlot(w).map((s) => s.title)),
+];
+type Lesson = NonNullable<NonNullable<World["growth"]>["lessons"]>[number];
+export function addTraining(w: World, l: Lesson, command: string, gain = 2) {
+  const like = w.rules.find((r) => r.command && l.commands.includes(r.command));
+  w.rules.push({
+    // Chosen on its page. Only so many actions can be told from free words.
+    command,
+    minutes: like?.minutes ?? (w.timetable ? 0 : 60),
+    changes: [],
+    when: [],
+    moves: structuredClone(like?.moves ?? []),
+  });
+  w.growth!.activities.push({
+    command,
+    effect: {
+      kind: "train",
+      stat: l.stat,
+      gain,
+      xp: 0,
+      chance: 90,
+      critical: 10,
+      fatigue: 10,
+      stress: 0,
+    },
+  });
+  const hours = like ? hoursOf(w, l) : slotTitles(w).slice(0, 1);
+  l.commands.push(command);
+  setHours(w, l, hours);
+}
+export const hoursOf = (w: World, l: Lesson) => [
+  ...new Set(
+    everySlot(w)
+      .filter((s) => s.choices.some((c) => l.commands.includes(c.command)))
+      .map((s) => s.title),
+  ),
+];
+export function setHours(w: World, l: Lesson, hours: string[]) {
+  for (const s of everySlot(w)) {
+    const on = hours.includes(s.title);
+    if (!on) {
+      const rest = s.choices.filter((c) => !l.commands.includes(c.command));
+      if (rest.length) s.choices = rest;
+      continue;
+    }
+    for (const command of l.commands)
+      if (!s.choices.some((c) => c.command === command))
+        s.choices.push({
+          command,
+          cost: s.points ? 1 : 0,
+          finish: !s.points,
+          gain: l.stat,
+        });
+  }
+}
+export function renameTraining(w: World, from: string, to: string) {
+  for (const r of w.rules)
+    if (r.command === from) {
+      if (r.intent === from) r.intent = to;
+      r.command = to;
+    }
+  for (const a of w.growth?.activities ?? [])
+    if (a.command === from) a.command = to;
+  for (const l of w.growth?.lessons ?? [])
+    l.commands = l.commands.map((c) => (c === from ? to : c));
+  for (const s of everySlot(w))
+    for (const c of s.choices) {
+      if (c.command === from) c.command = to;
+      c.plan = c.plan?.map((k) => (k === from ? to : k));
+      if (!c.plan) delete c.plan;
+    }
+}
+export function dropTraining(w: World, command: string) {
+  w.rules = w.rules.filter((r) => r.command !== command);
+  const g = w.growth!;
+  g.activities = g.activities.filter((a) => a.command !== command);
+  for (const l of g.lessons ?? [])
+    l.commands = l.commands.filter((c) => c !== command);
+  for (const s of everySlot(w))
+    s.choices = s.choices.filter((c) => c.command !== command);
+}
+// The ability goes with its last teacher, unless something else still uses it.
+export function dropLesson(w: World, at: number) {
+  const g = w.growth!;
+  const [l] = g.lessons!.splice(at, 1);
+  for (const c of l.commands) dropTraining(w, c);
+  const used =
+    g.lessons!.some((x) => x.stat === l.stat) ||
+    g.activities.some((a) => "stat" in a.effect && a.effect.stat === l.stat) ||
+    [...g.traits, ...g.rivals].some((x) => x.stat === l.stat) ||
+    g.unlocks.some((u) => u.ability.stat === l.stat);
+  if (!used) g.stats = g.stats.filter((s) => s.id !== l.stat);
+  if (!g.stats.length || !g.activities.length) delete w.growth;
+}
 // Jobs name places, people, commands, foes and things. They follow a new name,
 // and what is gone is taken out of them.
+// A teacher or a lesson that got a new name elsewhere keeps its page.
+function keepLessons(before: World, w: World) {
+  const g = w.growth;
+  if (!g?.lessons) return;
+  const follow = (was: string[], now: string[]) => {
+    const i = was.findIndex((x, i) => x !== now[i]);
+    const renamed =
+      was.length === now.length &&
+      i >= 0 &&
+      !now.includes(was[i]) &&
+      was.every((x, n) => n === i || x === now[n]);
+    return (name: string) =>
+      renamed && name === was[i]
+        ? now[i]
+        : now.includes(name)
+          ? name
+          : undefined;
+  };
+  const names = (x: World) => x.actors.map((a) => a.id);
+  const acts = (x: World) => x.rules.map((r) => r.command ?? "");
+  const who = follow(names(before), names(w));
+  const act = follow(acts(before), acts(w));
+  g.activities = g.activities.flatMap((a) => {
+    const command = act(a.command);
+    return command ? [{ ...a, command }] : [];
+  });
+  for (const l of g.lessons) {
+    l.actor = who(l.actor) ?? "";
+    l.commands = l.commands.flatMap((c) => act(c) ?? []);
+  }
+  for (let i = g.lessons.length - 1; i >= 0; i--)
+    if (!g.lessons[i].actor || !g.lessons[i].commands.length) dropLesson(w, i);
+}
 export function keepErrands(before: World | null | undefined, w: World) {
+  if (before) keepLessons(before, w);
   const list = w.errands;
   if (!list?.length) {
     if (w.ties)

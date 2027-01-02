@@ -155,6 +155,29 @@ const names: Record<string, string> = {
   leveling: "캐릭터 레벨 성장",
   xp: "승리 EXP",
   xpPerLevel: "레벨당 EXP",
+  traits: "타고난 재능",
+  activities: "성장 행동",
+  rivals: "경쟁 인물",
+  unlocks: "직업과 기술 열기",
+  talent: "성장 속도 (%)",
+  bonus: "추가 성장 (%)",
+  stat: "능력",
+  effect: "효과",
+  about: "한 줄 설명",
+  critical: "크게 성공 (%)",
+  fatigue: "피로",
+  stress: "스트레스",
+  treat: "부상 치료",
+  top: "합격 순위",
+  promotion: "승급 이름",
+  ability: "필요 능력",
+  level: "필요 레벨",
+  mastery: "필요 숙련",
+  job: "직업",
+  train: "훈련",
+  rest: "휴식",
+  exam: "시험",
+  contest: "대회",
   cap: "최고 레벨",
   recipients: "EXP 지급 대상",
   incidents: "돌발 사건",
@@ -388,6 +411,8 @@ export function Form({
     return (
       <div className="space-y-2">
         {Object.entries(s.properties).map(([key, sub]) => {
+          // Teachers have a page of their own.
+          if (k === "growth" && key === "lessons") return null;
           const edit = (y: Val) => {
             const next = { ...v };
             if (y === undefined) delete next[key];
@@ -400,12 +425,16 @@ export function Form({
               ? "주기(일)"
               : k === "modules" && key === "message"
                 ? "공개 기록"
-                : (k === "conditions" ||
-                      k === "effects" ||
-                      k === "indicators") &&
-                    key === "id"
-                  ? "변수 이름"
-                  : label(key)) +
+                : k === "growth" && key === "stats"
+                  ? "능력"
+                  : k === "rivals" && key === "daily"
+                    ? "하루에 오르는 수치"
+                    : (k === "conditions" ||
+                          k === "effects" ||
+                          k === "indicators") &&
+                        key === "id"
+                      ? "변수 이름"
+                      : label(key)) +
             (Array.isArray(v[key]) ? " · " + v[key].length : "");
           const fieldValue =
             key === "npcMode" ? (v[key] ?? "작가 지정") : v[key];

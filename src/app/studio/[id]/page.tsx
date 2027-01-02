@@ -37,10 +37,10 @@ import { StatsScreen } from "./stats";
 import { Battle } from "./battle";
 import { Items } from "./items";
 import { Errands, Ties } from "./errands";
+import { Training } from "./training";
 import {
   Actions,
   Contacts,
-  Growth,
   Happenings,
   Places,
   Schedule,
@@ -72,7 +72,7 @@ const screens: Record<Screen, React.ComponentType> = {
   items: Items,
   errands: Errands,
   ties: Ties,
-  growth: Growth,
+  growth: Training,
   contacts: Contacts,
   places: Places,
 };
@@ -120,7 +120,12 @@ const groups: [string, [Screen, string, Shape, ((d: Full) => number)?][]][] = [
       ],
       ["errands", "의뢰", "text", (d) => d.plot?.world?.errands?.length ?? 0],
       ["ties", "관계", "heart"],
-      ["growth", "성장", "up"],
+      [
+        "growth",
+        "훈련과 성장",
+        "up",
+        (d) => d.plot?.world?.growth?.lessons?.length ?? 0,
+      ],
       ["contacts", "연락", "chat"],
     ],
   ],

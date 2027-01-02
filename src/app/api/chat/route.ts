@@ -140,6 +140,7 @@ async function handleGET(req: Request) {
         endings: scene.endings,
         papers: scene.papers,
         ties: scene.ties,
+        lessons: scene.lessons,
         // Where each job takes the reader.
         grounds: Object.fromEntries(
           [...new Set(scene.world?.errands?.map((e) => e.place))].flatMap(

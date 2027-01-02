@@ -906,6 +906,36 @@ export function createWorld(
         }),
     };
   }
+  // The teachers. In a story that runs by the day they wait for their hour.
+  const taught = new Set(w.growth?.lessons?.flatMap((l) => l.commands));
+  const schoolHours = [
+    ...new Set(
+      [
+        ...(w.timetable?.slots ?? []),
+        ...(w.timetable?.overrides ?? []).flatMap((o) => o.slots),
+      ]
+        .filter((s) => s.choices.some((c) => taught.has(c.command)))
+        .map((s) => s.title),
+    ),
+  ];
+  function school(scene: string) {
+    const now = scheduleDay && timetableNow(scene).choices;
+    return training!
+      .school(
+        (command) =>
+          !judge?.active() &&
+          (now
+            ? now.some((c) => c.command === command && !("blocked" in c))
+            : !!groups
+                .get(command)
+                ?.some((r) => eligible(r, scene) && ready(r))),
+      )
+      ?.map((t) => ({
+        ...t,
+        // The notebook may already have a page of them.
+        picture: t.picture ?? w.ties?.find((x) => x.actor === t.actor)?.assetId,
+      }));
+  }
   const describe = (id: string) => {
     const s = judge!.art(id)!;
     const off = judge!.off(id);
@@ -1317,7 +1347,20 @@ export function createWorld(
           }
         : {}),
       ...(judge ? { challenge: { ...judge.view(), moves: moves(scene) } } : {}),
-      ...(training ? { growth: training.view(privateView) } : {}),
+      ...(training
+        ? {
+            growth: {
+              ...training.view(privateView),
+              ...(w.growth!.lessons
+                ? {
+                    lessons: school(scene),
+                    lesson: training.learned(label),
+                    hours: schoolHours,
+                  }
+                : {}),
+            },
+          }
+        : {}),
       ...(scheduleDay ? { timetable: timetableNow(scene) } : {}),
       ...(bag ? { inventory: satchel(privateView, scene) } : {}),
       ...(agenda ? { calendar: agenda.view(privateView) } : {}),
@@ -1411,6 +1454,11 @@ export function createWorld(
       return mail.stop() || mail.approaching(clock, clock + duration);
     },
     errands: jobs && { told: jobs.told, drain: jobs.drain },
+    training: w.growth?.lessons && {
+      learned: () => training!.learned(label),
+      gains: training!.gains,
+      opened: training!.opened,
+    },
     fighting: () => !!judge?.active(),
     ending: () => judge?.ending(),
     foe: () => judge?.about(),

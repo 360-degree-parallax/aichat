@@ -206,6 +206,9 @@ export function problems(d: Draft) {
           { stats: e.gains },
           { stats: e.penalty },
         ]),
+        ...(d.plot.world?.growth?.lessons ?? []).map((l) => ({
+          stats: l.gains,
+        })),
       ].some((x) => x.stats?.some((c) => !numbers.has(c.stat))) ||
       (d.plot.minds &&
         !validMinds(
@@ -346,6 +349,7 @@ export function pictures(d: Draft) {
     ...(d.media?.items ?? []).map((m) => m.assetId),
     ...(d.plot?.world?.combat?.foes ?? []).map((f) => f.assetId),
     ...(d.plot?.world?.ties ?? []).map((t) => t.assetId),
+    ...(d.plot?.world?.growth?.lessons ?? []).map((l) => l.assetId),
     ...(d.plot?.world?.errands ?? []).map((e) => e.assetId),
     ...(d.sounds?.items ?? []).map((s) => s.assetId),
   ];
