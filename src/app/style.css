@@ -702,7 +702,6 @@ dialog.sheet-up::backdrop {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.3em;
   padding: 2px 0;
   font-size: 14px;
   line-height: 1.5;
@@ -712,8 +711,8 @@ dialog.sheet-up::backdrop {
   text-shadow: 0 1px 6px rgb(0 0 0 / 0.9);
 }
 .mood-note b {
-  flex: none;
   font-size: 15px;
+  white-space: nowrap;
   color: #ffb3d6;
 }
 .mood-note::before,
