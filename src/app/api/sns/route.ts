@@ -20,7 +20,7 @@ import {
 import type { Slot } from "../../../lib/stats";
 import { status } from "../../../lib/studio";
 
-// One talk as its two apps see it. Null when its work has none.
+// One talk as LINK shows it. Null when its work has none.
 async function open(tx: Tx, user: string, chat: string) {
   const [row] = await tx.execute<{ live: Sheet | null; plot: Plot | null }>(
     sql`select s.live,e.content->'plot' as plot from chats c
@@ -35,7 +35,7 @@ async function open(tx: Tx, user: string, chat: string) {
   const r = (await room(tx, user, chat))!;
   const rows = await path(tx, r);
   const marks = await tx.execute<Mark>(
-    sql`select item,reply,liked from sns_marks where chat_id=${chat}`,
+    sql`select item,reply from sns_marks where chat_id=${chat}`,
   );
   const bonds: State["bonds"] = new Map();
   const ties = row.plot?.world?.ties ?? [];
@@ -58,16 +58,17 @@ async function open(tx: Tx, user: string, chat: string) {
       undefined,
       tracked(r, frozen.settings),
     );
-    for (const t of scene.ties ?? [])
+    for (const t of scene.ties ?? []) {
+      const { stages } = ties.find((x) => x.actor === t.who)!;
       bonds.set(t.who, {
         level: Math.max(
           0,
-          ties
-            .find((x) => x.actor === t.who)!
-            .stages.findIndex((s) => s.title === t.title),
+          stages.findIndex((s) => s.title === t.title),
         ),
+        of: stages.length,
         title: t.title,
       });
+    }
   }
   const player = r.persona.split("\n")[0].trim() || "당신";
   return {
@@ -196,11 +197,8 @@ const mark = z.strictObject({
   reply: z
     .strictObject({ id: z.uuid().toLowerCase(), pick: z.literal([0, 1]) })
     .optional(),
-  like: z
-    .strictObject({ id: z.uuid().toLowerCase(), on: z.boolean() })
-    .optional(),
 });
-// Reading, answering and liking. Only what is open in this talk counts.
+// Reading and answering. Only what is open in this talk counts.
 async function handlePUT(req: Request) {
   const user = await owner(req);
   if (user instanceof Response) return user;
@@ -209,13 +207,13 @@ async function handlePUT(req: Request) {
   if (denied) return denied;
   const input = mark.safeParse(await req.json().catch(() => null));
   if (!input.success) return status(400);
-  const { chatId, seen, reply, like } = input.data;
+  const { chatId, seen, reply } = input.data;
   return database().transaction(async (tx) => {
     await lock(tx, user);
     const now = await open(tx, user, chatId);
     if (!now) return status(404);
     const notes = now.link.flatMap((t) => t.notes);
-    const ids = new Set([...notes, ...now.pulse].map((x) => x.id));
+    const ids = new Set(notes.map((n) => n.id));
     const keep = seen.filter((id) => ids.has(id));
     if (keep.length)
       await tx.execute(
@@ -230,13 +228,6 @@ async function handlePUT(req: Request) {
           sql`insert into sns_marks(chat_id,item,reply) values(${chatId},${reply.id},${reply.pick})
  on conflict(chat_id,item) do update set reply=coalesce(sns_marks.reply,excluded.reply)`,
         );
-    }
-    if (like) {
-      if (!now.pulse.some((p) => p.id === like.id)) return status(404);
-      await tx.execute(
-        sql`insert into sns_marks(chat_id,item,liked) values(${chatId},${like.id},${like.on})
- on conflict(chat_id,item) do update set liked=excluded.liked`,
-      );
     }
     return Response.json(await open(tx, user, chatId));
   });

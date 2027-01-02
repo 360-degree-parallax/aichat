@@ -47,7 +47,8 @@ const shapes = {
   copy: "M8 8h12v12H8zM16 8V4H4v12h4",
   home: "M4 11l8-7 8 7v9h-5v-6H9v6H4z",
   chat: "M4 5h16v11H11l-4 4v-4H4z",
-  pulse: "M2 12h5l3-8 4 16 3-8h5",
+  // Two speech bubbles, one behind the other.
+  link: "M3 4h13v9H9l-3 3v-3H3zM19 9h2v9h-2v3l-3-3h-5v-2",
   box: "M3 5h18v4H3zM5 9v11h14V9M10 13h4",
   planet:
     "M12 7a5.2 5.2 0 1 0 0 10.4A5.2 5.2 0 0 0 12 7zM6.2 10.2c-3 1.1-4.9 2.7-4.6 4.1.5 2.2 5.7 2.7 11.6 1.3s10.2-4.2 9.7-6.3c-.3-1.4-2.7-1.9-5.9-1.6",

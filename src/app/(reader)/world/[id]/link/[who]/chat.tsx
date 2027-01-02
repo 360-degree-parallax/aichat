@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { Talk } from "../../../../../../lib/sns";
-import { Pic } from "../../../../../studio/ui";
+import { Icon, Pic } from "../../../../../studio/ui";
 import { State } from "../../../../cards";
-import { tint, Top, useSns } from "../../social";
+import { Face, Steps, tint, Top, useSns } from "../../social";
 
 type Line = { key: string; note: string; mine: boolean; text: string };
 const linesOf = (t: Talk): Line[] =>
@@ -23,6 +24,12 @@ const linesOf = (t: Talk): Line[] =>
   ]);
 // Long enough to have been typed, short enough not to wait for.
 const pace = (text: string) => Math.min(1900, 650 + text.length * 32);
+// What the picture shows through: a dark glass in the colour of its owner.
+const glass = (color: string) => ({
+  background: "color-mix(in srgb, " + tint(color) + " 86%, transparent)",
+  boxShadow:
+    "inset 0 0 0 1px color-mix(in srgb, " + color + " 30%, transparent)",
+});
 
 function Room({ t }: { t: Talk }) {
   const { id, see, answer } = useSns();
@@ -32,7 +39,9 @@ function Room({ t }: { t: Talk }) {
     () =>
       lines.filter((l) => t.notes.find((n) => n.id === l.note)!.seen).length,
   );
-  const [busy, setBusy] = useState(false);
+  // Where the new ones begin, if something older stands above them.
+  const [since] = useState(() => (shown ? lines[shown]?.key : undefined));
+  const [pick, setPick] = useState<number | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const next = lines[shown];
   const done = !next;
@@ -57,92 +66,156 @@ function Room({ t }: { t: Talk }) {
     const box = end.current?.parentElement;
     box?.scrollTo({ top: box.scrollHeight });
   }, [shown, done]);
-  const ask = done ? t.notes.at(-1) : undefined;
+  const ask = done ? t.notes.at(-1)! : undefined;
+  const face = (on: boolean) => (
+    <span className="w-9 shrink-0">
+      {on && <Face id={t.picture} size={36} />}
+    </span>
+  );
+  const typing = next && !next.mine;
+  const visible = lines.slice(0, shown);
   return (
     <div className="absolute inset-0 flex h-(--tall) flex-col overflow-hidden bg-[#120C1C] pb-(--dock) text-white">
-      <div className="absolute inset-x-0 top-0 h-[64%] overflow-hidden">
+      <div className="absolute inset-x-0 top-0 h-[72%] overflow-hidden">
         <span className="sns-drift absolute inset-0">
           <Pic
             id={t.picture}
             alt=""
-            position="50% 5%"
+            position="50% 4%"
             className="absolute! inset-0 bg-[#15121b]!"
           />
         </span>
-        <div className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_44%,rgb(18_12_28/.8)_74%,#120C1C)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_34%,rgb(18_12_28/.72)_62%,#120C1C)]" />
       </div>
-      <div className="relative h-[46%] shrink-0">
-        <div className="absolute inset-x-5 bottom-2.5 [text-shadow:0_1px_3px_#120C1C,0_0_14px_#120C1C]">
-          <h2
-            className="truncate text-[32px] font-extrabold leading-[1.3]"
-            style={{ color: t.color }}
-          >
-            {t.short}
-          </h2>
-          {t.bond && (
-            <p className="truncate text-[15px] text-[#E4DDEA]">{t.bond}</p>
-          )}
-        </div>
-      </div>
+      <header className="relative flex h-[41%] shrink-0 flex-col justify-end px-5 pb-1 [text-shadow:0_1px_3px_#120C1C,0_0_14px_#120C1C]">
+        <h2
+          className="truncate text-[34px] font-extrabold leading-[1.25] tracking-[-.5px]"
+          style={{ color: t.color }}
+        >
+          {t.short}
+        </h2>
+        {t.bond && (
+          <p className="flex items-center gap-3 text-[15px] font-medium">
+            <span className="truncate">{t.bond}</span>
+            <Steps t={t} />
+          </p>
+        )}
+      </header>
       <div
         role="log"
         aria-label={t.short + " 대화"}
         onClick={() => !done && setShown(lines.length)}
-        className="st-strip relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-[18px] [mask-image:linear-gradient(to_bottom,transparent,#000_14px)]"
+        className="st-strip relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 [mask-image:linear-gradient(to_bottom,transparent,#000_34px)]"
       >
-        <div className="flex min-h-full flex-col justify-end gap-[7px] pb-3 pt-4">
-          {lines.slice(0, shown).map((l) => (
-            <p
-              key={l.key}
+        <div className="flex min-h-full flex-col justify-end pb-3 pt-9">
+          {visible.map((l, i) => {
+            const before = visible[i - 1];
+            const head =
+              !before || before.mine !== l.mine || before.note !== l.note;
+            return (
+              <Fragment key={l.key}>
+                {l.key === since && (
+                  <p className="mt-4 flex items-center gap-3 text-[13px] font-semibold text-[#FFB3D1] before:h-px before:flex-1 before:bg-[#FFB3D1]/35 after:h-px after:flex-1 after:bg-[#FFB3D1]/35">
+                    새 연락
+                  </p>
+                )}
+                {l.mine ? (
+                  <p className="sns-mine ml-auto mt-3.5 max-w-[80%] break-keep rounded-[20px] rounded-br-[6px] bg-[linear-gradient(100deg,#C2347F,#7B3FC9)] px-4 py-2.5 text-[16px] font-medium leading-[1.45] shadow-[0_6px_20px_rgb(155_59_214/.35)]">
+                    {l.text}
+                  </p>
+                ) : (
+                  <div
+                    className={
+                      "sns-line flex items-start gap-2.5 " +
+                      (head ? "mt-3.5" : "mt-1.5")
+                    }
+                  >
+                    {face(head)}
+                    <p
+                      className={
+                        "max-w-[80%] break-keep rounded-[20px] px-4 py-2.5 text-[16px] leading-[1.45] backdrop-blur-md " +
+                        (head ? "rounded-tl-[6px]" : "")
+                      }
+                      style={glass(t.color)}
+                    >
+                      {l.text}
+                    </p>
+                  </div>
+                )}
+              </Fragment>
+            );
+          })}
+          {typing && (
+            <div
               className={
-                "sns-line max-w-[84%] break-keep rounded-[5px] px-[15px] py-2.5 text-[16px] leading-[1.45] " +
-                (l.mine
-                  ? "self-end bg-[linear-gradient(100deg,#C2347F,#7B3FC9)]"
-                  : "self-start")
+                "flex items-start gap-2.5 " +
+                (visible.at(-1)?.note === next.note && !visible.at(-1)!.mine
+                  ? "mt-1.5"
+                  : "mt-3.5")
               }
-              style={l.mine ? undefined : { background: tint(t.color) }}
             >
-              {l.text}
-            </p>
-          ))}
-          {next && !next.mine && (
-            <p
-              aria-label="입력하고 있어요"
-              className="sns-typing flex h-[43px] items-center gap-1 self-start rounded-[5px] px-4"
-              style={{ background: tint(t.color), color: t.color }}
-            >
-              <i />
-              <i />
-              <i />
-            </p>
+              {face(visible.at(-1)?.note !== next.note || visible.at(-1)!.mine)}
+              <p
+                aria-label="입력하고 있어요"
+                className="sns-typing flex h-[43px] items-center gap-1.5 rounded-[20px] px-4"
+                style={{ ...glass(t.color), color: t.color }}
+              >
+                <i />
+                <i />
+                <i />
+              </p>
+            </div>
           )}
         </div>
         <div ref={end} />
       </div>
-      {!!ask?.replies.length && (
+      {ask && ask.replies.length > 0 && (
         <div
           role="group"
           aria-label="답장 고르기"
-          className="sns-rise relative flex shrink-0 flex-col gap-2 px-[18px] pb-4 pt-1"
+          className="sns-rise relative flex shrink-0 flex-col gap-2.5 px-4 pb-4 pt-1.5"
         >
           {ask.replies.map((text, i) => (
             <button
               key={i}
               type="button"
-              disabled={busy}
+              disabled={pick !== null}
               onClick={async () => {
-                setBusy(true);
+                setPick(i);
                 await answer(ask.id, i as 0 | 1);
-                setBusy(false);
+                setPick(null);
               }}
-              className="min-h-[52px] break-keep rounded-[6px] border-[1.5px] border-[#B59AF0] bg-[#1D1430] active:bg-[#33264A] px-4 py-2 text-[16px] font-bold leading-[1.4] disabled:opacity-60"
+              className={
+                "flex min-h-[54px] items-center gap-3 rounded-[20px] border-[1.5px] border-transparent py-2 pl-5 pr-3 text-left text-[16px] font-bold leading-[1.4] transition-[opacity,scale] duration-200 active:scale-[.98] " +
+                (pick === null || pick === i ? "" : "opacity-25 ") +
+                (pick === i
+                  ? "bg-[linear-gradient(100deg,#C2347F,#7B3FC9)]"
+                  : "[background:linear-gradient(#1D1430,#1D1430)_padding-box,var(--fever)_border-box]")
+              }
             >
-              {text}
+              <span className="min-w-0 flex-1 break-keep">{text}</span>
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[image:var(--fever)]">
+                <Icon name="up" size={16} />
+              </span>
             </button>
           ))}
         </div>
       )}
-      <Top back={"/world/" + id + "/link"} label="LINK 목록으로" title="LINK" />
+      {ask && !ask.replies.length && (
+        <div className="sns-rise relative flex shrink-0 items-center gap-3 px-5 pb-4 pt-1.5">
+          <p className="min-w-0 flex-1 text-balance break-keep text-[14px] leading-[1.45] text-[#CFC6D8]">
+            {t.more && "이야기를 이어가면 다음 연락이 와요."}
+          </p>
+          <Link
+            href={"/play/" + id}
+            className="mood-glass flex h-11 shrink-0 items-center gap-1 rounded-full pl-4 pr-3 text-[15px] font-bold"
+          >
+            이야기로 가기
+            <Icon name="right" size={14} />
+          </Link>
+        </div>
+      )}
+      <Top back={"/world/" + id} label="LINK 목록으로" title="LINK" />
     </div>
   );
 }

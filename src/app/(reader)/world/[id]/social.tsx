@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { call } from "../../../../lib/browser";
-import type { Sns } from "../../../../lib/sns";
+import type { Sns, Talk } from "../../../../lib/sns";
 import { useLoad } from "../../../session";
 import { Icon, Pic, useToast } from "../../../studio/ui";
 import { State } from "../../cards";
@@ -21,12 +21,11 @@ type Shared = {
   // Marks what was read. Several in a row go together.
   see: (item: string) => void;
   answer: (item: string, pick: 0 | 1) => Promise<boolean>;
-  like: (item: string, on: boolean) => void;
 };
 const Context = createContext<Shared | null>(null);
 export const useSns = () => useContext(Context)!;
 
-// Keeps what the two apps show while the reader walks between them.
+// Keeps what LINK shows while the reader walks between the list and a talk.
 export function Social({ id, children }: { id: string; children: ReactNode }) {
   const { library, libraryError, reloadLibrary } = useReader();
   const talk = library?.sessions.find((s) => s.id === id);
@@ -77,15 +76,10 @@ export function Social({ id, children }: { id: string; children: ReactNode }) {
         return false;
       },
     );
-  const like = (item: string, on: boolean) => {
-    void send({ like: { id: item, on } }).catch(fail);
-  };
   if (!library) return <State error={libraryError} retry={reloadLibrary} />;
   if (path && !data) return <State error={error} retry={reload} />;
   return (
-    <Context.Provider
-      value={{ id, sns: path ? data : undefined, see, answer, like }}
-    >
+    <Context.Provider value={{ id, sns: path ? data : undefined, see, answer }}>
       {children}
     </Context.Provider>
   );
@@ -119,24 +113,13 @@ export const Top = ({
 export const tint = (color: string) =>
   "color-mix(in srgb, " + color + " 20%, #21172F)";
 // A tall portrait cut down to its face.
-export const Face = ({
-  id,
-  size,
-  ring,
-}: {
-  id: string | null;
-  size: number;
-  ring?: string;
-}) => (
-  <span
-    className="block shrink-0 rounded-full"
-    style={ring ? { boxShadow: "0 0 0 2px #120C1C, 0 0 0 4px " + ring } : {}}
-  >
+export const Face = ({ id, size }: { id: string | null; size: number }) => (
+  <span className="block w-fit overflow-hidden rounded-full">
     <Pic
       id={id}
       alt=""
       position="50% 7%"
-      className="rounded-full bg-[#33264A]! text-white/60!"
+      className="origin-[50%_26%] scale-[1.7] bg-[#33264A]! text-white/60!"
       size={size}
     />
   </span>
@@ -148,23 +131,55 @@ export const New = ({ n }: { n: number }) =>
       {n}
     </span>
   );
-// Dots while they fit, numbers once they do not.
-export const Dots = ({ n, at }: { n: number; at: number }) =>
+// How far the relation has come, one bar for each step of it.
+export const Steps = ({ t: { step, color } }: { t: Talk }) =>
+  step && (
+    <span
+      role="img"
+      aria-label={"관계 " + step.of + "단계 중 " + step.at + "단계"}
+      className="flex shrink-0 gap-1"
+    >
+      {Array.from({ length: step.of }, (_, i) => (
+        <i
+          key={i}
+          className="h-[5px] w-[18px] rounded-full"
+          style={{
+            background: i < step.at ? color : "rgb(255 255 255 / .28)",
+          }}
+        />
+      ))}
+    </span>
+  );
+// Which page this is: a long bar among dots, in the colours of who is on it.
+export const Dots = ({
+  n,
+  at,
+  colors,
+}: {
+  n: number;
+  at: number;
+  colors: { color: string }[];
+}) =>
   n > 1 && (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--dock)-6px)] flex h-4 items-center justify-center gap-1.5 text-[13px] font-semibold text-white/80"
+      className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--dock)-4px)] flex h-4 items-center justify-center gap-1.5"
     >
-      {n > 8
-        ? at + 1 + " / " + n
-        : Array.from({ length: n }, (_, i) => (
-            <i
-              key={i}
-              className={
-                "h-1.5 rounded-full " +
-                (i === at ? "w-5 bg-[#FF8FBD]" : "w-1.5 bg-white/45")
-              }
-            />
-          ))}
+      {Array.from({ length: n }, (_, i) => (
+        <i
+          key={i}
+          className={
+            "h-[5px] rounded-full transition-[width] duration-300 " +
+            (i === at ? "w-9" : "w-[5px] bg-white/45")
+          }
+          style={
+            i === at
+              ? {
+                  background: `linear-gradient(90deg,${colors[0].color},${colors.at(-1)!.color})`,
+                }
+              : undefined
+          }
+        />
+      ))}
     </div>
   );

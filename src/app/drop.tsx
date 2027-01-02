@@ -21,7 +21,7 @@ export function Drop({
   const [busy, setBusy] = useState(false);
   return (
     <Dialog title={title} onClose={onClose}>
-      <p>대화 {turns}턴과 기억, SNS 기록이 모두 사라져요. 되돌릴 수 없어요.</p>
+      <p>대화 {turns}턴과 기억, LINK 기록이 모두 사라져요. 되돌릴 수 없어요.</p>
       <div className="flex gap-2">
         <button
           type="button"
