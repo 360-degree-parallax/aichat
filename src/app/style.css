@@ -1185,3 +1185,42 @@ dialog.sheet-up::backdrop {
   font-weight: 400;
   color: #d6c6d8;
 }
+/* Things that answer a finger by sinking a little. */
+.press {
+  transition: scale 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+.press:active {
+  scale: 0.965;
+}
+/* A closed world: colour up to the line, and the line glows. */
+.shut-lit {
+  clip-path: inset(var(--line) 0 0 0);
+}
+.shut-line {
+  top: var(--line);
+  height: 2px;
+  background: #ffc4e0;
+  box-shadow: 0 0 22px 5px rgb(255 107 166 / 0.6);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shut-lit {
+    animation: shut-lit 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .shut-line {
+    animation: shut-line 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+@keyframes shut-lit {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+}
+@keyframes shut-line {
+  from {
+    top: 100%;
+  }
+}
+.shut-go {
+  color: #15121a;
+  background: #fff;
+}

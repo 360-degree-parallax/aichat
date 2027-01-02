@@ -2,10 +2,10 @@
 import Link from "next/link";
 import { ink, type Page, type World } from "../../../../lib/realm";
 import { usePages } from "../../../flip";
-import { PlateLink } from "../../../mood";
 import { Realm } from "../../../realm";
 import { Icon } from "../../../studio/ui";
 import { State } from "../../cards";
+import { Shut } from "./shut";
 import { useWorld } from "./use";
 
 const Back = ({ title }: { title: string }) => (
@@ -92,41 +92,8 @@ export function Home({ id }: { id: string }) {
   const { world, error, reload } = useWorld(id);
   const pages = usePages(world?.pages ?? [], 5);
   if (!world) return <State error={error} retry={reload} />;
-  const { story, turns, opensAt } = world;
-  if (!world.pages.length) {
-    const left = opensAt - turns;
-    return (
-      <>
-        <Back title={story.title} />
-        <div className="flex min-h-[calc(var(--tall)-200px)] flex-col items-center justify-center px-8 text-center">
-          <span className="text-white/85">
-            <Icon name={left > 0 ? "lock" : "planet"} size={42} />
-          </span>
-          <p className="mt-4 text-balance text-[21px] font-extrabold">
-            {left > 0
-              ? left + "턴 더 이야기하면 열려요"
-              : "월드를 준비하고 있어요"}
-          </p>
-          {left > 0 && (
-            <>
-              <span className="mt-5 block h-2 w-full max-w-[260px] overflow-hidden rounded-full bg-white/15">
-                <span
-                  className="block h-full rounded-full bg-(image:--fever)"
-                  style={{ width: (turns / opensAt) * 100 + "%" }}
-                />
-              </span>
-              <p className="mt-2 text-[14px] text-white/65">
-                {turns} / {opensAt}턴
-              </p>
-            </>
-          )}
-          <div className="mt-8 w-full max-w-[300px]">
-            <PlateLink href={"/play/" + id}>이어서 대화하기</PlateLink>
-          </div>
-        </div>
-      </>
-    );
-  }
+  if (!world.pages.length) return <Shut id={id} world={world} />;
+  const { story } = world;
   return (
     <>
       <Back title={story.title} />
