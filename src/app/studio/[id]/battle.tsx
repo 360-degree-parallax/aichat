@@ -16,6 +16,7 @@ import {
   Switch,
 } from "../ui";
 import { useEditor } from "./editor";
+import { FramingButton } from "./framing";
 import { another, Column, Main } from "./parts";
 import { Pattern, Skills, States } from "./skills";
 import {
@@ -388,6 +389,15 @@ function One({
             <p className="text-[13px] text-[#71717A]">
               왼쪽 칸을 눌러 새로 올리거나, 넣어 둔 그림에서 고를 수 있어요.
             </p>
+            {f.assetId && (
+              <div>
+                <FramingButton
+                  id={f.assetId}
+                  role="foe"
+                  title={f.id + " 위치"}
+                />
+              </div>
+            )}
           </div>
         </div>
         <Switch

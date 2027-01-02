@@ -3,7 +3,10 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { useImage } from "../lib/browser";
 import type { Beat } from "../lib/tactics";
 import type { Scenery } from "../lib/scenery";
+import { rest } from "../lib/cue";
 import { Face } from "./backdrop";
+import { Moving } from "./motion";
+import { Picture } from "./picture";
 import { Icon, type Shape } from "./studio/ui";
 
 type Unit = {
@@ -261,7 +264,9 @@ export function Arena({
   play: Play;
   art?: Scenery;
 }) {
-  const url = useImage(art?.foe ?? art?.place);
+  const id = art?.foe ?? art?.place;
+  const url = useImage(id);
+  const way = id ? art?.motions?.[id] : undefined;
   const turn = fight.beats ? play.at : (fight.round ?? 0);
   const struck = play.units.some(
     (u) => u.enemy && felt(fight, play, u.id).sum < 0,
@@ -274,13 +279,9 @@ export function Arena({
         }
       >
         {url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={url}
-            alt=""
-            draggable={false}
-            className="st-fade h-full w-full object-cover object-top"
-          />
+          <Moving motion={way} spot={way?.to ?? rest} first move={null}>
+            <Picture url={url} at={0} />
+          </Moving>
         ) : (
           <div className="fight-bare flex h-full items-center justify-center">
             <Icon name="sword" size={84} />

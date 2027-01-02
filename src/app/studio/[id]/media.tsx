@@ -15,7 +15,7 @@ import {
   Select,
 } from "../ui";
 import { useEditor } from "./editor";
-import { Framing } from "./framing";
+import { FramingButton } from "./framing";
 import { another, Main } from "./parts";
 type Item = Full["media"]["items"][number];
 const uses = { ai: "AI 사용", scene: "연출 씬에서만" };
@@ -442,7 +442,10 @@ function EditItem({ id, onClose }: { id: string; onClose: () => void }) {
           ]}
         />
       </div>
-      <Framing id={id} />
+      <div className="flex items-center gap-4">
+        <Pic id={id} alt="" className="h-[120px] w-[96px] rounded-xl" />
+        <FramingButton id={id} role="picture" title={m.name + " 위치"} />
+      </div>
       <Button look="main" onClick={close}>
         완료
       </Button>

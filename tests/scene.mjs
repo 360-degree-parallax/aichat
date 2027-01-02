@@ -7,7 +7,7 @@ registerHooks({
   },
 });
 const { arrivals, split } = await import("../src/lib/scene.ts");
-const { habit, sway } = await import("../src/lib/cue.ts");
+const { filling, habit, sway } = await import("../src/lib/cue.ts");
 const { scenery } = await import("../src/lib/scenery.ts");
 const { blocks, stage, write } = await import("../src/lib/script.ts");
 const look = {
@@ -178,4 +178,24 @@ test("the song of a place comes with its picture", () => {
   };
   assert.deepEqual(scenery(look, "항구").music, { id: "s", volume: 40 });
   assert.equal(scenery(look, "숲").music, undefined);
+  // How a place or a foe was placed comes along, and nothing else does.
+  const at = scenery(look, "항구").place;
+  const way = { zoom: 1 };
+  assert.deepEqual(
+    scenery({ ...look, motions: { [at]: way, other: way } }, "항구", "foe")
+      .motions,
+    { [at]: way },
+  );
+  assert.equal(scenery(look, "항구").motions, undefined);
+});
+
+test("a moved picture grows only as far as its edges would show", () => {
+  const wide = [{ shape: 0.8, at: 12 }];
+  assert.equal(filling({ x: 0, y: 0 }, 0.8, wide), 100);
+  // Nothing to spare at the sides of a tall picture, plenty below.
+  assert.equal(filling({ x: -18, y: 0 }, 0.5, wide), 136);
+  assert.equal(filling({ x: 0, y: -30 }, 0.5, wide), 100);
+  // A wide one has room at its sides.
+  assert.equal(filling({ x: 18, y: 0 }, 1.6, wide), 100);
+  assert.equal(filling({ x: 100, y: 100 }, 0.8, wide), 300);
 });

@@ -28,6 +28,26 @@ export type Ease = (typeof eases)[number];
 export type Shake = z.infer<typeof shake>;
 export type Motion = z.infer<typeof motion>;
 export const rest: Spot = { x: 0, y: 0, zoom: 100 };
+// How large a picture has to be so that no edge of it shows once it is moved.
+// A frame is its width over its height, and the height at which the picture
+// is held to it, as in `Picture`.
+export function filling(
+  { x, y }: Pick<Spot, "x" | "y">,
+  ratio: number,
+  frames: { shape: number; at: number }[],
+) {
+  const need = frames.flatMap(({ shape, at }) => {
+    const wide = Math.max(1, ratio / shape);
+    const tall = (wide * shape) / ratio;
+    const top = (at / 100) * (1 - tall);
+    return [
+      (1 + Math.abs(x) / 50) / wide,
+      (0.5 + y / 100) / (0.5 - top),
+      (0.5 - y / 100) / (top + tall - 0.5),
+    ];
+  });
+  return Math.min(300, Math.ceil(Math.max(...need) * 1000) / 10);
+}
 // How a picture moves when its writer said nothing. An offset never passes
 // half of what the zoom adds, so no edge of the picture comes into view.
 const habits: [from: Spot, to: Spot, seconds: number, loop?: boolean][] = [

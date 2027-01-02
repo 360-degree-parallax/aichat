@@ -1,8 +1,15 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { useImage } from "../../../lib/browser";
 import {
   colors,
+  filling,
   moments,
   rest,
   strengths,
@@ -15,7 +22,8 @@ import {
 } from "../../../lib/cue";
 import { Moving, placed, shake } from "../../motion";
 import { moment } from "../../moment";
-import { Layers, Letters, Picture } from "../../talk";
+import { Picture, useCut } from "../../picture";
+import { Layers, Letters } from "../../talk";
 import { Button, Dialog, NumberInput, Select, Switch } from "../ui";
 import { useEditor } from "./editor";
 
@@ -76,7 +84,7 @@ const presets: [string, Motion][] = [
     },
   ],
 ];
-// The picture exactly as framed on a phone. Drag to place, wheel to zoom.
+// The picture of one line. Drag to place it.
 function Frame({
   id,
   face,
@@ -147,216 +155,566 @@ function Frame({
     </div>
   );
 }
-function Spots({
+// What a picture is for decides which screens it is tried out on.
+export type Role = "person" | "picture" | "place" | "foe";
+type View = "scene" | "choices" | "story" | "fight";
+const views: Record<Role, [View, string][]> = {
+  person: [
+    ["scene", "읽을 때"],
+    ["choices", "선택지가 나올 때"],
+  ],
+  picture: [
+    ["scene", "씬으로 보기"],
+    ["choices", "선택지가 나올 때"],
+    ["story", "스토리로 보기"],
+  ],
+  place: [
+    ["scene", "씬으로 보기"],
+    ["choices", "선택지가 나올 때"],
+    ["story", "스토리로 보기"],
+  ],
+  foe: [["fight", "전투 화면"]],
+};
+const phone = { width: 390, height: 844, scale: 0.66 };
+const areas: Record<View, CSSProperties> = {
+  scene: { inset: "0 0 auto", height: "58%" },
+  choices: { inset: "0 0 auto", height: "40%" },
+  story: { inset: "190px 20px auto", aspectRatio: "5/6", borderRadius: 16 },
+  fight: { inset: 0 },
+};
+// Every shape a picture of this kind is shown in, on small phones too.
+const stages = [0.79, 1.15, 2].map((shape) => ({ shape, at: 12 }));
+const frames: Record<
+  Exclude<Role, "person">,
+  { shape: number; at: number }[]
+> = {
+  picture: [...stages, { shape: 5 / 6, at: 12 }],
+  place: [...stages, { shape: 0.46, at: 50 }, { shape: 0.57, at: 50 }],
+  foe: [
+    { shape: 0.46, at: 0 },
+    { shape: 0.57, at: 0 },
+  ],
+};
+// The reader's own screen, made small. Drag, or press the arrows.
+function Phone({
+  view,
+  role,
   spot,
-  onChange,
+  onSpot,
+  behind,
+  children,
 }: {
+  view: View;
+  role: Role;
   spot: Spot;
-  onChange: (spot: Spot) => void;
+  onSpot: (spot: Spot) => void;
+  behind?: string;
+  children: ReactNode;
 }) {
+  const from = useRef<{ x: number; y: number; spot: Spot } | null>(null);
+  const back = useImage(behind);
+  const whole = role === "place" && view === "story";
+  const area = whole ? areas.fight : areas[view];
+  const by = (x: number, y: number) =>
+    onSpot({
+      ...spot,
+      x: level(spot.x + x, -100, 100),
+      y: level(spot.y + y, -100, 100),
+    });
   return (
-    <>
-      <div className="flex gap-2">
-        <NumberInput
-          label="가로 X"
-          value={spot.x}
-          onChange={(v) => onChange({ ...spot, x: level(v ?? 0, -100, 100) })}
-        />
-        <NumberInput
-          label="세로 Y"
-          value={spot.y}
-          onChange={(v) => onChange({ ...spot, y: level(v ?? 0, -100, 100) })}
-        />
-        <NumberInput
-          label="확대 %"
-          value={spot.zoom}
-          onChange={(v) =>
-            onChange({ ...spot, zoom: level(v ?? 100, 50, 300) })
+    <div
+      className="shrink-0 overflow-hidden rounded-[26px] bg-[#0A080E] shadow-[0_0_0_1px_#D4D4D8]"
+      style={{
+        width: phone.width * phone.scale,
+        height: phone.height * phone.scale,
+      }}
+    >
+      <div
+        className="relative origin-top-left overflow-hidden bg-[linear-gradient(165deg,#2b1830,#3a2350_55%,#7a2f63)]"
+        style={{
+          width: phone.width,
+          height: phone.height,
+          transform: `scale(${phone.scale})`,
+        }}
+      >
+        <div
+          role="group"
+          tabIndex={0}
+          aria-label="화면 미리보기. 화살표로도 옮길 수 있어요"
+          style={area}
+          className={
+            "absolute cursor-grab touch-none select-none overflow-hidden outline-offset-[-4px] focus-visible:outline-4 focus-visible:outline-[#C42C6B] active:cursor-grabbing " +
+            (whole ? "mood-ground" : view === "fight" ? "" : "mood-cut")
           }
-        />
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            from.current = { x: e.clientX, y: e.clientY, spot };
+          }}
+          onPointerMove={(e) => {
+            const start = from.current;
+            if (!start) return;
+            const box = e.currentTarget.getBoundingClientRect();
+            onSpot({
+              ...start.spot,
+              x: level(
+                start.spot.x + ((e.clientX - start.x) / box.width) * 100,
+                -100,
+                100,
+              ),
+              y: level(
+                start.spot.y + ((e.clientY - start.y) / box.height) * 100,
+                -100,
+                100,
+              ),
+            });
+          }}
+          onPointerUp={() => (from.current = null)}
+          onPointerCancel={() => (from.current = null)}
+          onKeyDown={(e) => {
+            const n = e.shiftKey ? 5 : 1;
+            const go = {
+              ArrowLeft: () => by(-n, 0),
+              ArrowRight: () => by(n, 0),
+              ArrowUp: () => by(0, -n),
+              ArrowDown: () => by(0, n),
+            }[e.key];
+            if (!go) return;
+            e.preventDefault();
+            go();
+          }}
+        >
+          {back && <Picture url={back} />}
+          {children}
+          {view === "fight" && (
+            <div className="fight-shade pointer-events-none absolute inset-0" />
+          )}
+        </div>
+        {/* What lies over the picture, so nothing important hides under it. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-3 top-2.5 flex justify-between [&>i]:h-11 [&>i]:rounded-full [&>i]:border [&>i]:border-white/25 [&>i]:bg-black/40"
+        >
+          <i className="w-11" />
+          <i className="w-[226px]" />
+          <i className="w-11" />
+        </div>
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-5 bottom-6 flex flex-col gap-3.5 [&>i]:h-3 [&>i]:rounded-full [&>i]:bg-white/30"
+        >
+          {(view === "choices"
+            ? [88, 70, 0, 82, 0, 74, 0, 60]
+            : view === "scene"
+              ? [92, 64, 0, 84, 40]
+              : [90, 56]
+          ).map((w, i) =>
+            w ? (
+              <i key={i} style={{ width: w + "%" }} />
+            ) : (
+              <span key={i} className="my-1 h-px bg-white/15" />
+            ),
+          )}
+        </div>
       </div>
-      <input
-        type="range"
-        aria-label="확대"
-        className="accent-[#C42C6B]"
-        min={50}
-        max={300}
-        value={spot.zoom}
-        onChange={(e) => onChange({ ...spot, zoom: Number(e.target.value) })}
-      />
-    </>
+    </div>
   );
 }
+type Put = { spot: Spot; onChange: (spot: Spot) => void };
+const Place = ({ spot, onChange }: Put) => (
+  <div className="flex gap-2">
+    <NumberInput
+      label="가로"
+      value={spot.x}
+      onChange={(v) => onChange({ ...spot, x: level(v ?? 0, -100, 100) })}
+    />
+    <NumberInput
+      label="세로"
+      value={spot.y}
+      onChange={(v) => onChange({ ...spot, y: level(v ?? 0, -100, 100) })}
+    />
+  </div>
+);
+const Size = ({ spot, onChange }: Put) => (
+  <label className="flex items-center gap-3">
+    <span className="shrink-0 font-semibold">
+      크기 {Math.round(spot.zoom)}%
+    </span>
+    <input
+      type="range"
+      className="min-w-0 flex-1 accent-[#C42C6B]"
+      min={50}
+      max={300}
+      value={spot.zoom}
+      onChange={(e) => onChange({ ...spot, zoom: Number(e.target.value) })}
+    />
+  </label>
+);
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
-// Where one image stands and how it moves whenever it comes on.
-export function Framing({ id, face }: { id: string; face?: boolean }) {
-  const { d, change } = useEditor();
-  const m = d.motions[id] ?? plain;
-  const url = useImage(id);
-  const [side, setSide] = useState<"from" | "to">("to");
-  const [run, setRun] = useState(0);
-  const moves = m.seconds > 0;
-  // Without a choice the picture moves by itself, each in its own way.
-  const auto = !d.motions[id];
-  const put = (next: Motion) => {
-    setRun(0);
-    change((d) => void (d.motions[id] = next));
-  };
-  const place = (spot: Spot) =>
-    put(moves ? { ...m, [side]: spot } : { ...m, from: spot, to: spot });
-  const spot = moves ? m[side] : m.to;
-  return (
-    <section className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <b>위치와 움직임</b>
-        <Button
-          small
-          icon="play"
-          disabled={!moves && !m.shake}
-          onClick={() => setRun(run + 1)}
-        >
-          움직여 보기
-        </Button>
-      </div>
-      <div className="flex flex-wrap gap-1.5">
-        <Button
-          small
-          look={auto ? "soft" : "plain"}
-          aria-pressed={auto}
-          onClick={() => {
-            setRun(0);
-            change((d) => void delete d.motions[id]);
-          }}
-        >
-          자동
-        </Button>
-        {presets.map(([name, p]) => (
-          <Button
-            key={name}
-            small
-            look={!auto && same(m, p) ? "soft" : "plain"}
-            aria-pressed={!auto && same(m, p)}
-            onClick={() => {
-              put(p);
-              setSide("to");
-              if (p.seconds || p.shake) setRun(run + 1);
-            }}
-          >
-            {name}
-          </Button>
-        ))}
-      </div>
-      {auto && (
-        <p className="text-[13px] text-[#71717A]">
-          {face
-            ? "제자리에 가만히 서 있어요. 표정만 부드럽게 바뀌어요."
-            : "그림이 나올 때마다 여덟 가지 움직임이 차례로 바뀌어요."}
-        </p>
-      )}
-      <Frame id={id} face={face} spot={spot} onSpot={place}>
-        {run > 0 && url ? (
-          <Moving key={run} motion={m} spot={m.to} first move={null}>
-            <Picture url={url} face={face} />
-          </Moving>
-        ) : undefined}
-      </Frame>
-      {moves && (
-        <div className="flex gap-1.5">
-          {(["from", "to"] as const).map((v) => (
-            <Button
-              key={v}
-              small
-              className="flex-1"
-              look={side === v ? "dark" : "plain"}
-              aria-pressed={side === v}
-              onClick={() => {
-                setSide(v);
-                setRun(0);
-              }}
-            >
-              {v === "from" ? "시작 위치" : "끝 위치"}
-            </Button>
-          ))}
-        </div>
-      )}
-      <Spots spot={spot} onChange={place} />
-      <div className="flex gap-2">
-        <NumberInput
-          label="움직이는 시간(초)"
-          value={m.seconds}
-          onChange={(v) => {
-            const seconds = level(v ?? 0, 0, 60);
-            // Standing still means one place only.
-            put({ ...m, seconds, ...(seconds ? {} : { from: m.to }) });
-          }}
-        />
-        <Select
-          label="빠르기"
-          value={m.ease}
-          onChange={(v) => put({ ...m, ease: v as Ease })}
-          options={easeOptions}
-        />
-      </div>
-      <Switch
-        label="왔다 갔다 반복"
-        on={m.loop}
-        onChange={(loop) => put({ ...m, loop })}
-      />
-      <Switch
-        label="흔들기"
-        on={!!m.shake}
-        onChange={(on) =>
-          put({
-            ...m,
-            shake: on ? { power: 4, speed: 6, seconds: 0.6 } : undefined,
-          })
-        }
-      />
-      {m.shake && (
-        <div className="flex gap-2">
-          {(
-            [
-              ["power", "세기 1~9", 1, 9],
-              ["speed", "속도 1~9", 1, 9],
-              ["seconds", "초 (0은 계속)", 0, 30],
-            ] as const
-          ).map(([k, label, min, max]) => (
-            <NumberInput
-              key={k}
-              label={label}
-              value={m.shake![k]}
-              onChange={(v) =>
-                put({
-                  ...m,
-                  shake: { ...m.shake!, [k]: level(v ?? min, min, max) },
-                })
-              }
-            />
-          ))}
-        </div>
-      )}
-    </section>
-  );
+// A ready-made movement starts from where the picture was put.
+const shifted = (home: Spot, s: Spot): Spot => ({
+  x: level(home.x + s.x, -100, 100),
+  y: level(home.y + s.y, -100, 100),
+  zoom: level((home.zoom * s.zoom) / 100, 50, 300),
+});
+const moved = (home: Spot, p: Motion): Motion => ({
+  ...p,
+  from: shifted(home, p.from),
+  to: shifted(home, p.to),
+});
+// Where it had been put before the movement it has now was chosen.
+const homeOf = (m: Motion): Spot =>
+  presets
+    .map(([, p]) => ({
+      p,
+      home: {
+        x: level(m.to.x - p.to.x, -100, 100),
+        y: level(m.to.y - p.to.y, -100, 100),
+        zoom: level((m.to.zoom * 100) / p.to.zoom, 50, 300),
+      },
+    }))
+    .find(({ p, home }) => same(moved(home, p), m))?.home ?? m.to;
+function useRatio(url: string | null) {
+  const [known, set] = useState<{ url: string; ratio: number }>();
+  useEffect(() => {
+    if (!url) return;
+    const img = new window.Image();
+    img.onload = () =>
+      img.naturalHeight &&
+      set({ url, ratio: img.naturalWidth / img.naturalHeight });
+    img.src = url;
+    return () => void (img.onload = null);
+  }, [url]);
+  return known?.url === url ? known?.ratio : undefined;
 }
+// Where one image stands, how large, and how it moves whenever it comes on.
 export function FramingDialog({
   id,
-  face,
+  role,
+  castId,
   title,
   onClose,
 }: {
   id: string;
-  face?: boolean;
+  role: Role;
+  // Whose picture it is. Every look follows the plain one until placed itself.
+  castId?: string;
   title: string;
   onClose: () => void;
 }) {
+  const { d, change } = useEditor();
+  const url = useImage(id);
+  const clear = useCut(role === "person" ? url : null);
+  const who = d.cast.find((c) => c.id === castId)?.visuals;
+  const base = who?.portrait;
+  const looks = (who?.expressions ?? []).map((e) => e.assetId);
+  const own = d.motions[id];
+  const follows = !own && !!base && base !== id && !!d.motions[base];
+  const m = own ?? (follows ? d.motions[base] : undefined) ?? plain;
+  const auto = !own && !follows;
+  const [view, setView] = useState<View>(views[role][0][0]);
+  const [side, setSide] = useState<"from" | "to">("to");
+  const [run, setRun] = useState(0);
+  const [home, setHome] = useState(() => homeOf(m));
+  const scenes = d.backgrounds.filter((b) => b.assetId);
+  const [behind, setBehind] = useState(scenes[0]?.assetId ?? "");
+  // The size asked for. It is only passed when an edge would show.
+  const [asked, setSize] = useState<number>();
+  const ratio = useRatio(role === "person" ? null : url);
+  const grown =
+    role !== "person" &&
+    !!ratio &&
+    home.zoom === Math.max(100, filling(home, ratio, frames[role]));
+  const size = asked ?? (grown ? 100 : home.zoom);
+  const moves = m.seconds > 0;
+  const put = (next: Motion) => {
+    setRun(0);
+    change((d) => void (d.motions[id] = next));
+  };
+  const place = (to: Spot, zoom = size) => {
+    setSize(zoom);
+    const spot = {
+      ...to,
+      zoom:
+        role === "person" || !ratio
+          ? zoom
+          : Math.max(zoom, filling(to, ratio, frames[role])),
+    };
+    if (moves) return put({ ...m, [side]: spot });
+    setHome(spot);
+    put({ ...m, from: spot, to: spot });
+  };
+  const spot = moves ? m[side] : m.to;
+  const picture = url && (
+    <Picture
+      url={url}
+      face={role === "person" && clear}
+      at={
+        role === "foe"
+          ? 0
+          : role === "place" && view === "story"
+            ? 50
+            : undefined
+      }
+    />
+  );
   return (
-    <Dialog title={title} onClose={onClose}>
-      <Framing id={id} face={face} />
-      <Button look="main" onClick={onClose}>
-        완료
-      </Button>
+    <Dialog title={title} onClose={onClose} wide>
+      <div className="flex gap-6 max-md:flex-col max-md:items-center">
+        <div className="flex flex-col gap-3">
+          <Phone
+            view={view}
+            role={role}
+            spot={spot}
+            onSpot={(to) => place(to)}
+            behind={role === "person" ? behind : undefined}
+          >
+            {run > 0 ? (
+              <Moving key={run} motion={m} spot={m.to} first move={null}>
+                {picture}
+              </Moving>
+            ) : (
+              <div
+                data-picture
+                className="absolute inset-0"
+                style={{ transform: placed(spot) }}
+              >
+                {picture}
+              </div>
+            )}
+          </Phone>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-4 max-md:w-full">
+          {views[role].length > 1 && (
+            <div className="flex flex-col gap-2">
+              <b>어느 화면에서 볼까요</b>
+              <div className="flex flex-wrap gap-1.5">
+                {views[role].map(([v, name]) => (
+                  <Button
+                    key={v}
+                    small
+                    look={view === v ? "dark" : "plain"}
+                    aria-pressed={view === v}
+                    onClick={() => setView(v)}
+                  >
+                    {name}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+          {role === "person" && scenes.length > 0 && (
+            <div className="flex">
+              <Select
+                label="뒤에 둘 배경(미리보기용)"
+                value={behind}
+                onChange={setBehind}
+                options={scenes.map((b) => [b.assetId!, b.name])}
+              />
+            </div>
+          )}
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <b>위치</b>
+              <Button
+                small
+                icon="undo"
+                disabled={!own}
+                onClick={() => {
+                  setRun(0);
+                  setHome(rest);
+                  setSize(100);
+                  change((d) => void delete d.motions[id]);
+                }}
+              >
+                처음대로
+              </Button>
+            </div>
+            {moves && (
+              <div className="flex gap-1.5">
+                {(["from", "to"] as const).map((v) => (
+                  <Button
+                    key={v}
+                    small
+                    className="flex-1"
+                    look={side === v ? "dark" : "plain"}
+                    aria-pressed={side === v}
+                    onClick={() => {
+                      setSide(v);
+                      setRun(0);
+                    }}
+                  >
+                    {v === "from" ? "시작 위치" : "끝 위치"}
+                  </Button>
+                ))}
+              </div>
+            )}
+            <Place spot={spot} onChange={(to) => place(to)} />
+            <p className="text-[13px] text-[#71717A]">
+              {follows
+                ? "지금은 기본 그림의 위치를 따라가요. 여기서 옮기면 이 표정만 달라져요."
+                : role === "person"
+                  ? "왼쪽 그림을 끌어서 옮겨요. 화살표 키로 조금씩 옮길 수도 있어요."
+                  : "왼쪽 그림을 끌어서 옮겨요. 가장자리가 비면 그만큼 그림이 커져요."}
+            </p>
+            {role === "person" && base && looks.length > 0 && (
+              <Button
+                small
+                className="self-start"
+                onClick={() =>
+                  change((d) => {
+                    for (const look of looks) delete d.motions[look];
+                    d.motions[base] = m;
+                  }, "모든 표정을 이 위치에 맞췄어요.")
+                }
+              >
+                모든 표정에 이 위치 쓰기
+              </Button>
+            )}
+          </div>
+          <details className="group rounded-xl border border-[#E4E4E7] px-4 py-3">
+            <summary className="cursor-pointer font-bold">
+              크기와 움직임
+              <span className="ml-2 text-[13px] font-normal text-[#71717A]">
+                {auto && role !== "person" && role !== "foe"
+                  ? "자동"
+                  : (presets.find(([, p]) => same(moved(home, p), m))?.[0] ??
+                    "직접 정함")}
+              </span>
+            </summary>
+            <div className="mt-3 flex flex-col gap-3">
+              <Size spot={spot} onChange={(to) => place(to, to.zoom)} />
+              <div className="flex flex-wrap gap-1.5">
+                {presets.map(([name, p]) => {
+                  const next = moved(home, p);
+                  const on = !auto && same(m, next);
+                  return (
+                    <Button
+                      key={name}
+                      small
+                      look={on ? "soft" : "plain"}
+                      aria-pressed={on}
+                      onClick={() => {
+                        put(next);
+                        setSide("to");
+                        if (p.seconds || p.shake) setRun(run + 1);
+                      }}
+                    >
+                      {name}
+                    </Button>
+                  );
+                })}
+                <Button
+                  small
+                  icon="play"
+                  disabled={!moves && !m.shake}
+                  onClick={() => setRun(run + 1)}
+                >
+                  움직여 보기
+                </Button>
+              </div>
+              {(role === "picture" || role === "place") && (
+                <p className="text-[13px] text-[#71717A]">
+                  {auto
+                    ? "손대지 않은 그림은 알아서 천천히 움직여요. 위치를 정하면 그 자리에 멈춰요."
+                    : "위치를 정한 그림은 고른 대로만 움직여요."}
+                </p>
+              )}
+              <div className="flex gap-2">
+                <NumberInput
+                  label="움직이는 시간(초)"
+                  value={m.seconds}
+                  onChange={(v) => {
+                    const seconds = level(v ?? 0, 0, 60);
+                    // Standing still means one place only.
+                    put({ ...m, seconds, ...(seconds ? {} : { from: m.to }) });
+                  }}
+                />
+                <Select
+                  label="빠르기"
+                  value={m.ease}
+                  onChange={(v) => put({ ...m, ease: v as Ease })}
+                  options={easeOptions}
+                />
+              </div>
+              <Switch
+                label="왔다 갔다 반복"
+                on={m.loop}
+                onChange={(loop) => put({ ...m, loop })}
+              />
+              <Switch
+                label="흔들기"
+                on={!!m.shake}
+                onChange={(on) =>
+                  put({
+                    ...m,
+                    shake: on
+                      ? { power: 4, speed: 6, seconds: 0.6 }
+                      : undefined,
+                  })
+                }
+              />
+              {m.shake && (
+                <div className="flex gap-2">
+                  {(
+                    [
+                      ["power", "세기 1~9", 1, 9],
+                      ["speed", "속도 1~9", 1, 9],
+                      ["seconds", "초 (0은 계속)", 0, 30],
+                    ] as const
+                  ).map(([k, label, min, max]) => (
+                    <NumberInput
+                      key={k}
+                      label={label}
+                      value={m.shake![k]}
+                      onChange={(v) =>
+                        put({
+                          ...m,
+                          shake: {
+                            ...m.shake!,
+                            [k]: level(v ?? min, min, max),
+                          },
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          </details>
+          <Button look="main" className="mt-auto" onClick={onClose}>
+            완료
+          </Button>
+        </div>
+      </div>
     </Dialog>
+  );
+}
+// The way in, next to any picture.
+export function FramingButton({
+  id,
+  role,
+  title,
+}: {
+  id: string;
+  role: Role;
+  title: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button small icon="tune" onClick={() => setOpen(true)}>
+        위치 맞추기
+      </Button>
+      {open && (
+        <FramingDialog
+          id={id}
+          role={role}
+          title={title}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
   );
 }
 export const effectNames = {
@@ -481,7 +839,10 @@ export function EffectDialog({
         </p>
       )}
       {value.kind === "move" && (
-        <Spots spot={value.to} onChange={(to) => set({ to })} />
+        <>
+          <Place spot={value.to} onChange={(to) => set({ to })} />
+          <Size spot={value.to} onChange={(to) => set({ to })} />
+        </>
       )}
       {value.kind === "set" && (
         <>

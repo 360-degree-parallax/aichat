@@ -17,6 +17,7 @@ import {
   Words,
 } from "../ui";
 import { useEditor } from "./editor";
+import { FramingButton } from "./framing";
 import { another, Main } from "./parts";
 export function Images() {
   const { d, change } = useEditor();
@@ -145,6 +146,15 @@ function EditPlace({ i, onClose }: { i: number; onClose: () => void }) {
           {b.assetId ? "이미지 바꾸기" : "이미지 넣기"}
         </span>
       </Files>
+      {b.assetId && (
+        <div className="self-start">
+          <FramingButton
+            id={b.assetId}
+            role="place"
+            title={(b.name || "배경") + " 위치"}
+          />
+        </div>
+      )}
       <Input
         label="이름"
         required
