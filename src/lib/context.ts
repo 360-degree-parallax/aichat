@@ -1,3 +1,4 @@
+import { sceneInstruction, visibleScene } from "./sceneState";
 import { mains } from "./budget";
 import { chatBoundary } from "./chatGuard";
 import { compactScene, uniqueFacts } from "./compactScene";
@@ -264,6 +265,7 @@ export async function context(
             ? style54
             : lucidStyle
       : "") +
+    (room.story ? sceneInstruction : "") +
     (fixedSecret ? "\n#내부설정 " + fixedSecret : "") +
     (compact && cast.length === 1
       ? ""
@@ -338,6 +340,7 @@ export async function context(
           판정: state.fate ? told(state.fate) : undefined,
           persona: room.persona || undefined,
           pinned: room.pinned || undefined,
+          sceneState: room.story ? visibleScene(rows.at(-1), scope) : undefined,
           input: text,
         }),
       },

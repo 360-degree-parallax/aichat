@@ -20,6 +20,7 @@ import { acquire, complete, Overload } from "../../../lib/traffic";
 import { vertexModel } from "../../../lib/vertex";
 import { protectedRoute } from "../../../lib/security";
 import { gatePolicy } from "../../../lib/safety";
+import { splitScene, type SceneState } from "../../../lib/sceneState";
 import { splitStory, readStory } from "../../../lib/story";
 import { scene } from "../../../lib/character";
 import { indexFacts } from "../../../lib/recall";
@@ -505,6 +506,7 @@ async function handlePOST(req: Request) {
   let scenePlan = job.scenePlan;
 
   let choices: string[] = [];
+  let sceneState: SceneState | undefined;
   const abort = new AbortController();
   const signal = AbortSignal.any([
     req.signal,
@@ -924,7 +926,7 @@ async function handlePOST(req: Request) {
       const done = await tx.execute(
         sql`update chat_turns set status=${state},choices=${JSON.stringify(state === "complete" ? choices : [])}::jsonb,answer=${answer},
  relation=${state === "complete" ? JSON.stringify(prepared!.data.relationship) : null}::jsonb,
- active_lore=${JSON.stringify(state === "complete" ? (r.opening ? [] : (prepared?.data.lore.map((e) => e.key) ?? [])) : [])}::jsonb,usage=${JSON.stringify({ ...usage, npcDrafts: state === "complete" ? scenePlan?.npcDrafts : undefined, npcPicks: state === "complete" ? scenePlan?.npcPicks : undefined, proposal: state === "complete" ? scenePlan?.proposal : undefined })}::jsonb,
+ active_lore=${JSON.stringify(state === "complete" ? (r.opening ? [] : (prepared?.data.lore.map((e) => e.key) ?? [])) : [])}::jsonb,usage=${JSON.stringify({ ...usage, sceneState: state === "complete" ? sceneState : undefined, npcDrafts: state === "complete" ? scenePlan?.npcDrafts : undefined, npcPicks: state === "complete" ? scenePlan?.npcPicks : undefined, proposal: state === "complete" ? scenePlan?.proposal : undefined })}::jsonb,
  stats=${state === "complete" && detail ? JSON.stringify(stats) : null}::jsonb,detail=${state === "complete" && detail ? JSON.stringify(detail) : null}::jsonb where owner_id=${user} and request_id=${requestId} and chat_id=${r.id} and status='pending' returning id`,
       );
       if (!current || !done.length) state = "aborted";
@@ -1059,6 +1061,11 @@ async function handlePOST(req: Request) {
           if (failed || !answer.trim()) throw Error();
           await complete(chatSlot, "ok");
           chatSlot = undefined;
+          if (r.story) {
+            const parsedScene = splitScene(answer, scenePlan?.scope);
+            answer = parsedScene.answer;
+            sceneState = parsedScene.state;
+          }
           // A rejected generation releases the hold without a second model call.
           if (
             usage.outputTruncated ||
@@ -1098,6 +1105,15 @@ async function handlePOST(req: Request) {
 
           saved = await finish("complete", answer);
           if (!saved) throw Error();
+          if (sceneState) {
+            console.info("scene_snapshot", {
+              partial: sceneState.partial,
+              people: sceneState.data.인원.length,
+              props: sceneState.data.소품.length,
+              compact: !!prepared?.metrics.compact,
+              turn: rows.length,
+            });
+          }
           controller.enqueue(
             new TextEncoder().encode(
               [answer, ...choices.map((c) => "[선택] " + c)].join("\n"),
