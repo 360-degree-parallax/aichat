@@ -843,3 +843,43 @@ test("Vice limits recent dialogue independently of other profiles on the same en
   assert.equal((await build("vice")).metrics.recentTurns, 2);
   assert.equal((await build("rouge")).metrics.recentTurns, 6);
 });
+
+test("scene snapshots are private, branch-local and replace departed occupants", async () => {
+  const { splitScene } = await import("../src/lib/sceneState.ts");
+  const data = {
+    장소: "학생회실", 시각: "08:20", 상황: "자기소개 완료",
+    인원: [["학생", "소파에 앉음", "차분", "검을 닦음"]],
+    소품: [["시간표", "탁자"]],
+  };
+  const prose = "[대사|학생] 안녕.\n[선택] 손을 든다.\n[선택] 인사한다.";
+  const turn = (state) => {
+    const result = splitScene(prose + "\n[장면기록] " + JSON.stringify(state));
+    assert.equal(result.answer, prose);
+    return { ...row(), sceneState: result.state };
+  };
+  const first = turn(data);
+  const next = async (rows) => {
+    const out = await context({ ...room, story: true }, rows, "응", relation, signal);
+    return JSON.parse(out.messages.at(-1).content).sceneState;
+  };
+  assert.deepEqual(await next([first]), { ...data, partial: false });
+  const left = turn({ ...data, 인원: [], 소품: [["시간표", "가방"]] });
+  assert.deepEqual((await next([first, left])).인원, []);
+  assert.deepEqual((await next([first])).소품, data.소품);
+  assert.equal(await next([]), undefined);
+});
+
+test("masked rows, different audiences and bad records cannot leak scene notes", async () => {
+  const { splitScene, visibleScene } = await import("../src/lib/sceneState.ts");
+  const scope = { speaker: "A", people: ["A"], denied: () => false };
+  const input = '말\n[장면기록] {"장소":"홀","시각":"","상황":"비밀","인원":[],"소품":[]}';
+  const last = { ...row(), sceneState: splitScene(input,scope).state };
+  assert.equal(visibleScene(last,scope).장소,"홀");
+  assert.equal(visibleScene(last,{...scope,people:["B"]}),undefined);
+  assert.equal(visibleScene(last,{...scope,denied:()=>true}),undefined);
+  assert.equal(visibleScene({...last,answer:"[비공개]"},scope),undefined);
+  const bad = splitScene("[대사|A] 응\n[장면기록] {broken");
+  assert.equal(bad.answer,"[대사|A] 응");
+  assert.equal(bad.state.partial,true);
+  assert.equal(splitScene("원문").answer,"원문");
+});
