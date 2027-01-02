@@ -66,13 +66,14 @@ export async function discover(user: string, params: URLSearchParams) {
   const rows = await database().execute<{
     total: number;
     directed: boolean;
+    people: string | null;
   }>(sql`with taste as (
  select distinct w.id,t as tag from works w join editions e on e.work_id=w.id and e.version=w.published
  cross join lateral jsonb_array_elements_text(coalesce(e.content->'tags','[]')) t
  where ${sort === "foryou"} and (w.id in (select work_id from marks where reader=${user})
  or w.id::text in (select lower(opening->>'workId') from chats where owner_id=${user} and opening->>'preview'='false'))
  ),cards as (
- select w.id,e.content ? 'plot' as directed,(select nickname from profiles where id=w.owner_id) as nickname,w.owner_id as author,w.owner_id=${user} as mine,e.version,e.summary,e.created_at,e.content->>'title' as title,e.content->>'intro' as intro,
+ select w.id,e.content ? 'plot' as directed,(select nickname from profiles where id=w.owner_id) as nickname,w.owner_id as author,w.owner_id=${user} as mine,e.version,e.summary,e.created_at,e.content->>'title' as title,e.content->>'intro' as intro,(select string_agg(c->>'name',' ') from jsonb_array_elements(e.content->'cast') c) as people,
  coalesce(e.content->>'cover',e.content->'posters'->>0) as cover,coalesce(e.content->'posters','[]') as posters,e.content->>'logo' as logo,e.content->'lettering' as lettering,coalesce(e.content->'direction'->>'view','vn') as view,e.assets as images,e.places,
  coalesce((e.content->>'exclusive')::boolean,false) as exclusive,
  jsonb_build_object('name',e.content->'cast'->0->>'name','line',coalesce(e.content->'cast'->0->>'line',''),'portrait',e.content->'cast'->0->'visuals'->>'portrait') as lead,
@@ -107,7 +108,7 @@ export async function discover(user: string, params: URLSearchParams) {
      : sql``
  }
  ${author ? sql`and author=${author}` : sql``}
- ${q ? sql`and strpos(lower(concat_ws(' ',title,intro,genre,tags::text,nickname)),lower(${q}::text))>0` : sql``}
+ ${q ? sql`and strpos(lower(concat_ws(' ',title,intro,genre,tags::text,nickname,people)),lower(${q}::text))>0` : sql``}
  ${genre ? sql`and genre=${genre}` : sql``}
  ${tag ? sql`and tags @> ${JSON.stringify([tag])}::jsonb` : sql``}
  ${place ? sql`and places @> ${JSON.stringify([{ name: place }])}::jsonb` : sql``}
@@ -117,7 +118,7 @@ export async function discover(user: string, params: URLSearchParams) {
  ${sort === "rising" ? sql`and playing>before` : sql``}
  ${sort === "foryou" ? sql`and fit>0 and not mine` : sql``}
  order by ${orders[sort]} created_at desc,id limit 30 offset ${offset}`);
-  const works = rows.map(({ total: _, ...w }) => ({
+  const works = rows.map(({ total: _, people: __, ...w }) => ({
     ...w,
     tiers: w.directed ? modes : undefined,
   }));
@@ -154,6 +155,42 @@ export async function writers(user: string, params: URLSearchParams) {
  from works w join editions now on now.work_id=w.id and now.version=w.published join editions e on e.work_id=w.id
  where w.owner_id=${d.id} and ${live} order by e.created_at desc limit 30`);
   return Response.json({ followers: count.followers, news });
+}
+// A few of everything that matches, for the list under the search box.
+export async function find(user: string, q: string) {
+  const db = database();
+  const live = sql`from works w join editions e on e.work_id=w.id and e.version=w.published
+ left join profiles p on p.id=w.owner_id`;
+  const open = sql`${catalog(sql`w.owner_id`)} and not w.suspended and not blocked(w.owner_id,${user}) and not work_hidden(${user},w.id)`;
+  const has = (text: ReturnType<typeof sql>) =>
+    sql`strpos(lower(${text}),lower(${q}::text))>0`;
+  const cover = sql`coalesce(e.content->>'cover',e.content->'posters'->>0)`;
+  const [people, works, writers, tags] = await Promise.all([
+    db.execute(
+      sql`select w.id,c->>'name' as name,e.content->>'title' as title,c->'visuals'->>'portrait' as portrait ${live}
+ cross join lateral jsonb_array_elements(e.content->'cast') with ordinality x(c,n) where ${open} and ${has(sql`c->>'name'`)} order by n,w.updated_at desc,w.id limit 5`,
+    ),
+    db.execute(
+      sql`select w.id,e.content->>'title' as title,coalesce(e.content->>'genre','') as genre,${cover} as cover ${live}
+ where ${open} and ${has(sql`concat_ws(' ',e.content->>'title',e.content->>'intro',e.content->>'genre',e.content->>'tags',p.nickname,(select string_agg(c->>'name',' ') from jsonb_array_elements(e.content->'cast') c))`)}
+ order by ${has(sql`e.content->>'title'`)} desc,w.updated_at desc,w.id limit 6`,
+    ),
+    db.execute(
+      sql`select p.id,p.nickname,count(*)::int as works,(select count(*)::int from follows where author=p.id) as followers,min(${cover}) as cover ${live}
+ where ${open} and ${has(sql`p.nickname`)} group by p.id order by followers desc,p.nickname limit 5`,
+    ),
+    db.execute<{ name: string }>(
+      sql`select t as name ${live} cross join lateral jsonb_array_elements_text(coalesce(e.content->'tags','[]')) t
+ where ${open} and ${has(sql`t`)} group by t order by count(*) desc,t limit 8`,
+    ),
+  ]);
+  return Response.json({
+    people,
+    works: works.slice(0, 5),
+    more: works.length > 5,
+    writers,
+    tags: tags.map((t) => t.name),
+  });
 }
 // What a work's page shows before anyone plays. Settings for the AI stay out.
 export async function introduce(user: string, id: string) {

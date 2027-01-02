@@ -26,7 +26,13 @@ const routes = {
   "works/import": "POST",
 };
 // Published works can be read without an account. A bad account never can.
-const open = ["featured", "works?scope=public", "works/topics", "writers?q=a"];
+const open = [
+  "featured",
+  "works?scope=public",
+  "works/topics",
+  "writers?q=a",
+  "search?q=a",
+];
 test("visitors read what is published, and nothing of anyone's own", async () => {
   const get = (path, headers) =>
     fetch("http://127.0.0.1:3000/api/" + path, { headers });

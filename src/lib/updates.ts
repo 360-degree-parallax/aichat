@@ -4,6 +4,14 @@ export type Update = { date: string; title: string; lines: string[] };
 export const updates: Update[] = [
   {
     date: "2027-01-02",
+    title: "인물 이름으로도 찾을 수 있어요",
+    lines: [
+      "검색에 글자를 치는 동안 맞는 인물, 작품, 작가가 바로 보여요.",
+      "알림을 누르면 그 자리에서 댓글을 끝까지 읽고 작품으로 갈 수 있어요.",
+    ],
+  },
+  {
+    date: "2027-01-02",
     title: "첫 월드가 시작하자마자 열려요",
     lines: [
       "월드를 한 화면에 하나씩 옆으로 넘겨 봐요. 첫 월드는 바로, 다음 월드는 100턴과 200턴에 열려요.",

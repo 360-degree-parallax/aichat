@@ -109,6 +109,26 @@ test("catalog, feedback, private instructions and resume after withdrawal", asyn
     [[card.author, 1, 1]],
   );
   await call("writers", "GET", undefined, 400);
+  // The list under the search box: people by name, works, writers and tags.
+  const found = async (q) => call("search?q=" + encodeURIComponent(q));
+  const person = await found("윤");
+  assert.ok(
+    person.people.every((p) => p.name.includes("윤")) &&
+      person.people.length > 0,
+  );
+  const by = await found("@" + pen);
+  assert.deepEqual(
+    [by.people, by.works.map((w) => w.id), by.writers.map((w) => w.nickname)],
+    [[], [id], [pen]],
+  );
+  assert.ok((await found("#바다")).tags.includes("바다"));
+  const none = await found(secret);
+  assert.deepEqual(
+    [none.people, none.works, none.writers, none.tags],
+    [[], [], [], []],
+  );
+  assert.equal((await catalog("&q=윤")).length, 1);
+  await call("search?q=", "GET", undefined, 400);
   // A second work with a shared tag is what the reader might like next.
   const other = await call(
     "works",
@@ -152,6 +172,19 @@ test("catalog, feedback, private instructions and resume after withdrawal", asyn
   );
   assert.equal((await catalog("&sort=popular&shelf=bookmarked"))[0].rating, 5);
   const comment = await post("comment", { body: "안녕하세요" }, 200);
+  // The author's notices carry the words and the stars.
+  const inbox = async () =>
+    (await call("account", "GET", undefined, 200, author)).notifications;
+  const written = (await inbox()).filter((n) => n.body);
+  assert.deepEqual(written.map((n) => [n.kind, n.body, n.rating]).sort(), [
+    ["comment", "안녕하세요", null],
+    ["review", "최고", 5],
+  ]);
+  assert.ok(
+    written.every((n) => n.cover === draft.cover && n.title === "봄날"),
+  );
+  await call("account", "PATCH", { kind: "readAll" }, 204, author);
+  assert.ok((await inbox()).every((n) => n.read_at));
   const list = async () => (await call("social?workId=" + id)).feedback;
   assert.equal((await list()).length, 2);
   const own = await post("comment", { body: "고마워요" }, 200, author);
