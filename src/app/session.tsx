@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import { Plate } from "./mood";
+import { Notice, Wait } from "./trouble";
 import { usePathname } from "next/navigation";
 import {
   createContext,
@@ -60,35 +62,30 @@ export function Session({ children }: { children: ReactNode }) {
         </div>
       </div>
     );
+  if (state === "failed")
+    return (
+      <div className="night">
+        <Notice
+          title="화면을 열지 못했어요"
+          note={"잠시 뒤에 다시 열어 주세요.\n읽던 이야기는 그대로 있어요."}
+        >
+          <Plate
+            type="button"
+            onClick={() => {
+              set("loading");
+              setAttempt((n) => n + 1);
+            }}
+          >
+            다시 시도하기
+          </Plate>
+        </Notice>
+      </div>
+    );
   return (
-    <div className="flex min-h-[60dvh] flex-col items-center justify-center gap-3 p-6 text-center">
-      {state === "loading" ? (
-        <p role="status" className="text-[#71717A]">
-          불러오는 중이에요
-        </p>
-      ) : (
-        <>
-          <p role="alert">지금은 이야기를 불러올 수 없어요.</p>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              className="h-11 rounded-full bg-[#C42C6B] px-5 font-semibold text-white"
-              onClick={() => {
-                set("loading");
-                setAttempt((n) => n + 1);
-              }}
-            >
-              다시 시도
-            </button>
-            <Link
-              href="/login"
-              className="flex h-11 items-center rounded-full border border-[#E4E4E7] px-5 font-semibold"
-            >
-              로그인하기
-            </Link>
-          </div>
-        </>
-      )}
+    <div className="flex min-h-[60dvh] flex-col items-center justify-center p-6 text-center">
+      <p role="status" className="text-[#71717A]">
+        <Wait />
+      </p>
     </div>
   );
 }

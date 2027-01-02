@@ -125,12 +125,7 @@ export function Talk({ id }: { id: string }) {
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [page, close]);
-  if (!chat)
-    return (
-      <State error={failed} retry={load}>
-        불러오는 중이에요
-      </State>
-    );
+  if (!chat) return <State error={failed} retry={load} />;
   const { opening } = chat.room;
   const leaves = split(talk.frames);
   const leaf = Math.max(

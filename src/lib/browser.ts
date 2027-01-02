@@ -61,13 +61,21 @@ export async function request(
   }
   return response;
 }
+const patience = 15_000;
 export async function call<T = any>(
   path: string,
   method = "GET",
   body?: unknown,
 ): Promise<T> {
-  const response = await request(path, method, body);
-  return response.status === 204 ? (undefined as T) : response.json();
+  // Reading never takes this long. Without an end the page would wait forever.
+  // Writing may, since an answer is being made.
+  const late = method === "GET" ? AbortSignal.timeout(patience) : undefined;
+  try {
+    const response = await request(path, method, body, late);
+    return response.status === 204 ? (undefined as T) : await response.json();
+  } catch (e) {
+    throw late?.aborted && !(e instanceof Failure) ? new Failure(504) : e;
+  }
 }
 
 // Images need the account token, so they are fetched once and kept as blobs.
@@ -150,6 +158,7 @@ export function explain(e: unknown) {
       428: "이용 확인을 먼저 해 주세요.",
       429: "요청이 많아요. 잠시 뒤에 다시 시도해 주세요.",
       503: "지금은 답을 만들 수 없어요. 30초쯤 뒤에 다시 시도해 주세요.",
+      504: "답이 늦어지고 있어요. 잠시 뒤에 다시 시도해 주세요.",
     }[e.status] ?? "문제가 생겼어요. 다시 시도해 주세요."
   );
 }

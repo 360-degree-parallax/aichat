@@ -43,6 +43,24 @@ textarea {
     animation: st-fade 0.18s ease-out;
   }
 }
+.trouble-glow {
+  animation: trouble-glow 3.6s ease-in-out infinite;
+}
+@keyframes trouble-glow {
+  0%,
+  100% {
+    opacity: 0.08;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trouble-glow {
+    animation: none;
+    opacity: 0.3;
+  }
+}
 @keyframes st-fade {
   from {
     opacity: 0;
