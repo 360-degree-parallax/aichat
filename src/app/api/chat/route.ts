@@ -451,7 +451,7 @@ async function handlePOST(req: Request) {
         sql`update wallets set held=held+${price} where owner_id=${user}`,
       );
     await tx.execute(
-      sql`insert into chat_turns(owner_id,summary_every,chat_id,request_id,parent_id,question,model) values(${user},${r.summary_every},${r.id},${requestId},${parent},${text},${selected})`,
+      sql`insert into chat_turns(owner_id,summary_every,chat_id,request_id,parent_id,question,model) values(${user},${r.summary_every},${r.id},${requestId},${parent},${text},${live() ? selected : "mock"})`,
     );
     return {
       r,

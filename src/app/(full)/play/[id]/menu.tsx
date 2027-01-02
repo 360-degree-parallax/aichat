@@ -314,7 +314,7 @@ export function Models({
               aria-pressed={on}
               onClick={() => pick(p.id)}
               className={
-                "flex min-h-[64px] items-center gap-3 rounded-2xl border px-4 text-left " +
+                "flex min-h-[64px] items-center gap-3 rounded-2xl border px-4 py-3 text-left " +
                 (on
                   ? "border-[var(--high)] bg-white/[.12]"
                   : "border-white/10 bg-white/[.06]")
@@ -324,7 +324,7 @@ export function Models({
               <span className="flex-1">
                 <b className="block text-[16px] font-semibold">{p.name}</b>
                 {catalog[publicModel(p.id)].note && (
-                  <span className="text-[13px] text-[#C9BFD0]">
+                  <span className="mt-0.5 block text-pretty break-keep text-[13px] leading-[1.45] text-[#C9BFD0]">
                     {catalog[publicModel(p.id)].note}
                   </span>
                 )}
