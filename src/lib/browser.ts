@@ -9,6 +9,7 @@ export function auth() {
   );
   return client.auth;
 }
+export const codeWanted = "fever:code";
 export class Failure extends Error {
   constructor(
     public status: number,
@@ -52,11 +53,12 @@ export async function request(
   });
   // New terms need a confirmation first. Leaving the service does not.
   if (response.status === 428 && location.pathname !== "/me") confirmPolicy();
-  if (!response.ok)
-    throw new Failure(
-      response.status,
-      await response.json().catch(() => undefined),
-    );
+  if (!response.ok) {
+    const why = await response.json().catch(() => undefined);
+    // The studio asks for the code in place of the page.
+    if (why?.error === "mfa_required") dispatchEvent(new Event(codeWanted));
+    throw new Failure(response.status, why);
+  }
   return response;
 }
 export async function call<T = any>(
@@ -130,6 +132,7 @@ const reasons: Record<string, string> = {
   trial_limit: "오늘 이 인터넷에서 쓸 수 있는 무료 대화를 모두 썼어요.",
   daily_rate: "오늘 쓸 수 있는 횟수를 모두 썼어요.",
   suspended: "이용이 제한된 계정이에요. 마이의 이용 안내에서 확인해 주세요.",
+  mfa_required: "인증 앱의 코드를 먼저 넣어 주세요.",
   paused: "AI 대화를 잠시 멈췄어요. 나중에 다시 시도해 주세요.",
 };
 export function explain(e: unknown) {
@@ -140,6 +143,7 @@ export function explain(e: unknown) {
       0: "인터넷 연결을 확인해 주세요.",
       401: "로그인이 풀렸어요. 다시 로그인해 주세요.",
       402: "크레딧이 부족해요.",
+      403: "이 계정으로는 열 수 없어요. 계정을 확인해 주세요.",
       409: "다른 곳에서 먼저 바뀌었어요. 새로고침해 주세요.",
       413: "내용이 너무 커요. 15MB 이하 이미지나 짧은 글로 줄여 주세요.",
       415: "PNG, JPG, WebP 이미지만 올릴 수 있어요.",

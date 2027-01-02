@@ -2,6 +2,7 @@ import { scene } from "./character";
 import type { Settings } from "./context";
 import { moments } from "./cue";
 import { shown, type Room, type Step } from "./rooms";
+export { splitStory } from "./options";
 import { blocks, isCue, stage, type Block } from "./script";
 
 export const direction =
@@ -34,36 +35,14 @@ export function script(s: Settings) {
         " 뿐이다. 연출 턴당 최대 1회, 직전 세트 반복 금지."
       : "",
     s.minimal ? "유저 주인공 대사·행동·생각 대행 금지." : "",
-    s.dice ? "Dice 규칙 있으면 이번 dice로 성패 판정. 수치 비공개." : "",
+    s.dice
+      ? "Dice 규칙 있으면 이번 dice로 성패 판정. 결과는 일어난 일로만 묘사하고 숫자·주사위·판정이란 말은 쓰지 마."
+      : "",
     s.stats.length ? "현재 stats에 맞춰 반응. 수치·규칙 비공개." : "",
-    "마지막 2~4줄 각각 [선택] 서로 다른 유저 다음 행동·발화 제안(각 100자 이내, 미실행).",
+    "마지막 2~4줄 각각 [선택] 서로 다른 유저 다음 행동·발화 제안(각 100자 이내, 미실행). 번호 목록 금지, 줄마다 반드시 [선택]으로 시작.",
   ]
     .filter(Boolean)
     .join(" ");
-}
-
-export function splitStory(raw: string) {
-  const lines = raw.split(/\r?\n/);
-  const options = new Set<string>();
-  const body = [];
-  for (const line of lines) {
-    const value = line.trim();
-    if (!value.startsWith("[선택]")) {
-      body.push(line);
-      continue;
-    }
-    const label = value.slice(4).trim();
-    if (label && label.length <= 100 && options.size < 4) options.add(label);
-  }
-  const answer = body.join("\n").trim();
-  if (!answer) throw Error("Missing story body");
-  return {
-    answer,
-    choices:
-      options.size >= 2
-        ? [...options]
-        : ["조금 더 이야기해 줘.", "잠시 주변을 살핀다."],
-  };
 }
 
 export function readStory(room: Room, rows: Step[], mode: "vn" | "novel") {

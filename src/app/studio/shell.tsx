@@ -3,7 +3,8 @@ import { FeverBrand } from "../fever";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { auth } from "../../lib/browser";
+import { auth, codeWanted } from "../../lib/browser";
+import { Code } from "./code";
 import { Icon, ToastHost, type Shape } from "./ui";
 
 export function useSession() {
@@ -28,6 +29,12 @@ export function Shell({
 }) {
   const path = usePathname();
   const session = useSession();
+  const [locked, setLocked] = useState(false);
+  useEffect(() => {
+    const lock = () => setLocked(true);
+    window.addEventListener(codeWanted, lock);
+    return () => window.removeEventListener(codeWanted, lock);
+  }, []);
   const here =
     places.findLast(([href]) => path.startsWith(href))?.[0] ?? "/studio";
   return (
@@ -72,7 +79,9 @@ export function Shell({
             ))}
           </nav>
           <div className="flex min-h-0 min-w-0 flex-1">
-            {session === "in" ? (
+            {session === "in" && locked ? (
+              <Code />
+            ) : session === "in" ? (
               children
             ) : (
               <div className="m-auto flex flex-col items-center gap-3 p-6 text-center">
