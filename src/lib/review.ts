@@ -16,6 +16,7 @@ export type Screen =
   | "lorebook"
   | "stats"
   | "realms"
+  | "sns"
   | "timetable"
   | "schedule"
   | "actions"
