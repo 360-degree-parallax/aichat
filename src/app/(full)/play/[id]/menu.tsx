@@ -1,4 +1,5 @@
 "use client";
+import { AdTalk } from "../../../adTalk";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -75,10 +76,17 @@ export function Menu({
   const box = useRef<HTMLElement>(null);
   useEffect(() => box.current?.focus(), []);
   const router = useRouter();
+  const [ad, setAd] = useState(false);
   const [drop, setDrop] = useState(false);
   const wallet = useLoad<{ ember: number; flare: number }>("wallet").data;
   const { opening } = chat.room;
   const turns = chat.reader.turns.length;
+  if (ad)
+    return (
+      <div className="absolute inset-0 z-30 bg-black/75">
+        <AdTalk chatId={id} close={() => setAd(false)} />
+      </div>
+    );
   return (
     <>
       <button
@@ -111,6 +119,14 @@ export function Menu({
           side={media}
           onClick={() => open("media")}
         />
+        {process.env.NEXT_PUBLIC_AD_CHAT === "true" && (
+          <Row
+            icon="ai"
+            text="광고 대화"
+            disabled={busy}
+            onClick={() => setAd(true)}
+          />
+        )}
         <Row icon="clock" text="상태 기록" onClick={() => open("history")} />
         <Row icon="text" text="지난 대화" onClick={() => open("past")} />
         <Row

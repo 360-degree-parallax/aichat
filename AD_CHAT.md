@@ -1,6 +1,6 @@
 # FEVER(피버) 광고 기반 무료 대화 실험
 
-현재 비활성. src/lib/adChat.ts에 보상 견적과 API 호출부만 구현했다.
+기본 비활성. 이야기 메뉴의 광고 대화는 본편과 분리된 짧은 대화다. 서버와 웹에서 모두 활성화해야 한다.
 기존 가입 450 엠버, 플레어, 유료 모델과 정산은 유지한다. 광고 대화권은 양도·환전할 수 없고 전용 모델에만 쓴다.
 
 ## 원가와 한도
@@ -43,11 +43,35 @@
 
 단가 하락에도 동일 사용량을 유지한 민감도 계산이다. 실제 수익은 보장되지 않는다.
 
-## 운영 연결 순서
+## 배포 및 검증
 
-1. 서버에서 OPENROUTER_API_KEY와 모델 전용 토크나이저를 설정한다. 한국어 대사, 선택지, 명령 형식, 잘림, 실제 청구 토큰을 시험한다.
-2. DB 트랜잭션으로 광고 노출 전 예산과 계정 한도를 예약한다. 만료와 지연 완료를 처리하고 검증된 광고 거래 ID를 고유키로 한 번만 지급한다. 브라우저 이벤트만으로 지급하지 않는다.
-3. /api/chat 공통 인증·네트워크 제한·입출력 보호를 유지한다. 계정당 동시 요청 하나로 제한하고 호출 전 대화권과 일일 비용을 예약한다. 저장 성공 시 차감하고 실패 시 권리는 돌려주되 공급사 비용은 기록한다.
-4. 2주간 실제 광고 순매출, 광고 미시청자 비용, 재방문, 턴당 총원가를 확인한다. 평균 0.35원 초과 경고, 0.4원 초과 지급 축소, 매출 대비 변동비 85% 이상 신규 지급 중단을 적용한 뒤 확대 여부를 정한다.
+1. 스테이징에 `supabase/migrations/20260209000000_ad_chat.sql`을 적용한다. 서버 DB 사용자만 원장을 읽고 쓸 수 있다. 운영 데이터로 초기화 테스트를 하지 않는다.
+2. AppLixir에 웹사이트를 승인받고 대시보드에서 발급한 ads.txt 행을 도메인 루트에 게시한다. 광고 동의와 개인정보 처리 고지를 검토한다. [웹 콜백](https://support.applixir.com/applixir-integration/integration-for-html5-sites-apps/step-4-setting-up-local-callback-360053188774)은 HTTPS 도메인의 `/api/chat/ad/reward`에 GET, MD5 and TID 모드로 설정한다. 제공사가 URL에 secretKey를 포함할 수 있으므로 프록시와 분석 도구에서 쿼리 기록을 끈다.
+3. `.env.example`의 APPLIXIR_KEY는 플레이어에 공개되는 사이트 키다. APPLIXIR_GAME_ID, APPLIXIR_SECRET, OPENROUTER_API_KEY는 서버 전용이다. AD_ECPM_USD에는 최근 7일 보수적 순 eCPM을 직접 넣는다. 자동 매출 수집은 없다. 기본 0이면 신규 지급이 중지된다. AI_USD_KRW 환율과 공급사 실청구액을 확인한다.
+4. 예산 단위는 0.001원이다. 운영자가 정산된 가용 누계만 반영한다. 예를 들어 처음 1,000원을 확보했다면 아래처럼 한 번 설정한다. 반복 실행해도 중복 충전되지 않는다. 미지급 광고와 실패 요청에 대비해 여유분을 둔다.
 
-검증 명령은 Node 24에서 `node --test tests/adChat.mjs`다.
+```sql
+update public.ad_pool set funded=1000000 where funded=0;
+select funded, reserved, spent, funded-reserved-spent as available from public.ad_pool;
+```
+
+5. 서버 AD_CHAT_ENABLED와 빌드 NEXT_PUBLIC_AD_CHAT을 true로 설정한다. 인증된 계정의 이야기 메뉴에서 광고 대화를 연다. 광고 준비를 누른 경우에만 SDK를 불러온다. 예약 UUID를 userId로 전달하고 서버 검증 후에만 지급한다. 취소·미충전 시에도 24시간 예약 한도에 포함하며 만료된 미지급분은 다음 상태 조회나 예약 시 회수한다. 한 계정에 24시간당 최대 10건, 한 건에 1~5회다. 가입·매일 무료 지급은 0이다.
+6. 스테이징에서 실제 광고 완료, 거절, 지연, 콜백 재전송, 한국어 출력 품질과 공급사별 데이터 정책을 검증한 뒤 운영에 적용한다. 광고 차단은 AD_ECPM_USD=0으로 한다. 서버 기능을 끄더라도 서명된 미결 콜백은 받는다.
+
+## 정산과 장애 대응
+
+POST /api/chat/ad는 status, offer, send를 받는다. 기존 인증·정책·작품 접근·네트워크 제한·입출력 검사를 공유한다. 최근 광고 답변 또는 현재 장면 끝부분만 문맥으로 사용한다. UTF-8 바이트와 서식 여유분으로 입력을 보수적으로 제한한다. 정확한 공급사 토크나이저와 차이가 날 수 있다. 최근 30건을 표시하며 회차 삭제 시 대화 내용도 삭제된다.
+
+광고 예약에 회당 300을 묶고, 호출 전 별도 여유분 300을 spent에 계상한다. 성공 시 같은 트랜잭션에서 답변 저장, 대화권 소진, 예약액 해제를 처리한다. 실패 시 대화권을 유지하고 추정 비용은 남긴다. 여유분이 300 미만이면 잔여권도 예산 보충까지 이용할 수 없다. spent는 보수적 추정액이다. ad_attempts.metering과 공급사 청구서를 대조한다. 기존 유료 모델 매출 통계에 합산하지 않는다.
+
+```sql
+select (created_at at time zone 'Asia/Seoul')::date as day,
+       state, count(*) as attempts, sum((metering->>'cost')::numeric) as reported_usd
+from public.ad_attempts group by 1,2 order by 1 desc;
+select reserved,
+       300*((select coalesce(sum(turns),0) from public.ad_offers where not expired)
+       -(select count(*) from public.ad_attempts where state='complete')) as expected
+from public.ad_pool;
+```
+
+테스트는 Node 24에서 `node --test tests/adChat.mjs tests/adLedger.mjs`로 실행한다. 외부 호출을 대체하고 임시 PostgreSQL에서 실제 마이그레이션과 라우트 SQL을 실행한다.

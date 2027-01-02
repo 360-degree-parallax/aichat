@@ -17,20 +17,29 @@ export function rewardTurns(
   adsToday: number,
   grantedToday: number,
 ) {
-  if (![ecpmUsd, wonPerUsd].every(n => Number.isFinite(n) && n > 0) ||
-      ![available, adsToday, grantedToday].every(n => Number.isSafeInteger(n) && n >= 0) ||
-      adsToday >= adChat.dailyAds) return 0;
+  if (
+    ![ecpmUsd, wonPerUsd].every((n) => Number.isFinite(n) && n > 0) ||
+    ![available, adsToday, grantedToday].every(
+      (n) => Number.isSafeInteger(n) && n >= 0,
+    ) ||
+    adsToday >= adChat.dailyAds
+  )
+    return 0;
   const revenue = ecpmUsd * wonPerUsd;
   if (!Number.isFinite(revenue)) return 0;
-  return Math.max(0, Math.min(
-    5, adChat.dailyTurns - grantedToday,
-    Math.floor(Math.min(revenue / 2, available) / adChat.reserve),
-  ));
+  return Math.max(
+    0,
+    Math.min(
+      5,
+      adChat.dailyTurns - grantedToday,
+      Math.floor(Math.min(revenue / 2, available) / adChat.reserve),
+    ),
+  );
 }
 
 type Message = { role: "system" | "user" | "assistant"; content: string };
 
-// Count the complete templated prompt with the provider tokenizer.
+// Budget the complete prompt, including message framing.
 export async function requestAdChat(
   messages: readonly Message[],
   count: (prompt: readonly Message[]) => number,
@@ -44,19 +53,31 @@ export async function requestAdChat(
     method: "POST",
     redirect: "error",
     signal: AbortSignal.timeout(20000),
-    headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+    headers: {
+      Authorization: "Bearer " + key,
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify({
-      model: adChat.model, messages, max_tokens: adChat.output, temperature: 0.7,
+      model: adChat.model,
+      messages,
+      max_tokens: adChat.output,
+      temperature: 0.7,
       provider: {
-        allow_fallbacks: false, data_collection: "deny", require_parameters: true,
-        max_price: { prompt: 0.09, completion: 0.30, request: 0 },
+        allow_fallbacks: false,
+        data_collection: "deny",
+        require_parameters: true,
+        max_price: { prompt: 0.09, completion: 0.3, request: 0 },
       },
     }),
   });
   if (!res.ok) throw new Error("Ad chat provider unavailable");
   const { choices, usage } = await res.json();
   const answer = choices?.[0]?.message?.content;
-  if (typeof answer !== "string" || !answer.trim() || choices[0].finish_reason !== "stop")
+  if (
+    typeof answer !== "string" ||
+    !answer.trim() ||
+    choices[0].finish_reason !== "stop"
+  )
     throw new Error("Incomplete ad chat response");
   return { answer, usage };
 }

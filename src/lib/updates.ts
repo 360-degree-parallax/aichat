@@ -2,6 +2,17 @@
 // Add one here with the release that brings the change. Works stay unnamed.
 export type Update = { date: string; title: string; lines: string[] };
 export const updates: Update[] = [
+  ...(process.env.NEXT_PUBLIC_AD_CHAT === "true"
+    ? [
+        {
+          date: "2027-01-02",
+          title: "광고를 보고 짧은 대화를 나눠 보세요",
+          lines: [
+            "이야기 메뉴에서 광고 대화를 열어 보세요. 광고 대화권만 쓰고 본편의 진행은 그대로 유지해요.",
+          ],
+        },
+      ]
+    : []),
   {
     date: "2027-01-02",
     title: "말하는 인물을 보면서 읽어요",
