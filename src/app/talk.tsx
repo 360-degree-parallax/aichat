@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { call, explain, Failure, request, useImage } from "../lib/browser";
+import type { News, stand } from "../lib/errands";
 import type { Detail } from "../lib/rooms";
 import { colors, type Moment, habit } from "../lib/cue";
 import { arrivals, split, type Leaf, type Shown } from "../lib/scene";
@@ -22,6 +23,7 @@ import { label, type Value } from "../lib/stats";
 import { Icon } from "./studio/ui";
 import { DayPanel, Week, type Agenda } from "./day";
 import type { Scenery } from "../lib/scenery";
+import Link from "next/link";
 import { Face } from "./backdrop";
 import { BagPanel, GiftNotes, type Bag } from "./bag";
 import {
@@ -72,6 +74,9 @@ export type Chat = {
     };
     art?: Scenery;
     endings?: Ending[];
+    papers?: (News & { turn: number })[];
+    ties?: ReturnType<typeof stand>[];
+    grounds?: Record<string, string>;
   };
   prices: { id: string; name: string; price: number }[];
   room: {
@@ -473,12 +478,39 @@ function tellings(chat: Chat | null, values: boolean) {
       e.turn,
       settle(e, chat!.progress!.world?.inventory?.currency).join(" · "),
     );
+  const money = chat?.progress?.world?.inventory?.currency ?? "골드";
+  const words = {
+    step: "의뢰 진행",
+    complete: "의뢰 완료",
+    fail: "의뢰 기한 지남",
+    drop: "의뢰 포기",
+  };
+  for (const n of chat?.progress?.papers ?? [])
+    add(
+      n.turn,
+      [
+        words[n.status],
+        n.id,
+        ...(n.gold ? [money + " +" + n.gold.toLocaleString("ko")] : []),
+        ...(n.item ? [n.item + " " + n.count + "개"] : []),
+      ].join(" · "),
+    );
   if (!chat || !values) return notes;
+  // Pay that was told above is not told twice.
+  const paid = new Set([
+    ...(chat.progress?.papers ?? []).flatMap((n) => (n.gold ? [n.turn] : [])),
+    ...(chat.progress?.endings ?? []).flatMap((e) =>
+      e.reward?.gold ? [e.turn] : [],
+    ),
+  ]);
   const put = new Map(chat.play.stats.map((s) => [s.id, s]));
   const rank = (id: string) => (put.get(id)!.pinned + 99) % 99;
   for (const { turn, moves } of chat.play.history) {
     const shown = moves.filter(
-      (m) => put.get(m.id)?.visible && m.from !== m.to,
+      (m) =>
+        put.get(m.id)?.visible &&
+        m.from !== m.to &&
+        !(put.get(m.id)!.name === money && paid.has(turn - 1)),
     );
     const moved = shown.length;
     const told = shown
@@ -550,7 +582,9 @@ export function today(
       standalone:
         chat?.reader.turns.length && !chat.progress?.ended && !fight?.active
           ? now.freeCommands?.filter(
-              (c) => !now.inventory?.deals?.some((d) => d.command === c),
+              (c) =>
+                !now.inventory?.deals?.some((d) => d.command === c) &&
+                !now.errands?.some((e) => e.command === c),
             )
           : undefined,
     };
@@ -591,6 +625,8 @@ export type Common = {
   receipt?: string;
   offer?: { title: string; phase: string; feature: string };
   onPass?: (command: string, free?: true) => void;
+  // The jobs in the notebook, and the way there.
+  jobs?: { list: NonNullable<Agenda["errands"]>; href: string };
   gains: Gain[];
   // What each turn changed, by turn.
   notes?: Record<number, string[]>;
@@ -1246,6 +1282,10 @@ export function Book(p: Common) {
   useEffect(() => {
     asked.current = performance.now();
   }, [asking, now]);
+  // The first job in hand, or else one on offer.
+  const job = p.jobs?.list.find(
+    (j) => j.status === "active" || (j.status === "offer" && j.command),
+  );
   const [picked, setPicked] = useState<number | null>(null);
   const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(waiting.current), []);
@@ -1673,6 +1713,21 @@ export function Book(p: Common) {
                                 </span>
                               </button>
                             )}
+                          </div>
+                        )}
+                        {p.jobs && !!job && (
+                          <div className="mx-2">
+                            <Link
+                              href={p.jobs.href}
+                              className="mood-choice flex items-center justify-between gap-4 font-serif text-[calc(16px*var(--say,1))]"
+                            >
+                              <span className="shrink-0">의뢰</span>
+                              <span className="min-w-0 truncate font-sans text-[13px] text-[#D6C6D8]">
+                                {job.status === "active"
+                                  ? job.steps[job.step]
+                                  : "새 의뢰가 있어요"}
+                              </span>
+                            </Link>
                           </div>
                         )}
                       </>

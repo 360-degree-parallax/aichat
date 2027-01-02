@@ -22,6 +22,8 @@ export type Screen =
   | "happenings"
   | "battle"
   | "items"
+  | "errands"
+  | "ties"
   | "growth"
   | "contacts"
   | "places";

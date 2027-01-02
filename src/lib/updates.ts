@@ -4,6 +4,15 @@ export type Update = { date: string; title: string; lines: string[] };
 export const updates: Update[] = [
   {
     date: "2027-01-02",
+    title: "수첩이 새로워졌어요",
+    lines: [
+      "만난 사람을 한 사람씩 크게 보고, 지금 어떤 사이인지 확인할 수 있어요.",
+      "의뢰가 있는 이야기에서는 의뢰서를 받고, 기한 안에 마치면 보상을 받아요.",
+      "의뢰를 맡거나 포기할 때는 크레딧이 들지 않아요.",
+    ],
+  },
+  {
+    date: "2027-01-02",
     title: "전투가 깊어졌어요",
     lines: [
       "기술을 배우고, 노릴 적을 직접 고를 수 있어요.",

@@ -11,6 +11,7 @@ import {
 import { mindGate, minds, ledger, validMinds, guard } from "./minds";
 import { director, type Proposal } from "./autonomy";
 import { narrative } from "./narrative";
+import { stand, type News } from "./errands";
 import { world, validWorld, createWorld } from "./world";
 import { sample } from "./references";
 import { allowed, bonds as tally, type Tracked } from "./bonds";
@@ -227,6 +228,10 @@ export function direct(
         love.allowed(cmd, roster(current), contacts),
       )
     : undefined;
+  state?.name((id) => {
+    const s = tracked?.slots.find((s) => s.id === id);
+    return s && [s.who?.split(" ")[0], s.name].filter(Boolean).join(" ");
+  });
   const dynamic = director(p.world?.autonomy ?? [], seed);
   const arc =
     state &&
@@ -416,8 +421,14 @@ export function direct(
   const endings: ({ turn: number } & NonNullable<
     ReturnType<NonNullable<typeof state>["ending"]>
   >)[] = [];
+  const papers: ({ turn: number } & News)[] = [];
+  const file = (turn: number) =>
+    papers.push(
+      ...(state?.errands?.drain().news ?? []).map((n) => ({ turn, ...n })),
+    );
   for (const [at, row] of rows.entries()) {
     moved(at - 1);
+    file(at - 1);
     values = (at ? rows[at - 1].stats : undefined) ?? values;
     measure();
     replay(rows[at - 1], row.parent_count ?? 0);
@@ -470,6 +481,7 @@ export function direct(
     }
   }
   moved(rows.length - 1);
+  file(rows.length - 1);
   values = rows.at(-1)?.stats ?? values;
   measure();
   freeApplied = 0;
@@ -522,6 +534,8 @@ export function direct(
       : undefined;
   const life =
     text && !ended ? state?.nextLife(rows.length + 1, npcDrafts) : undefined;
+  const filed = text ? state?.errands?.drain() : undefined;
+  gains.push(...(filed?.gains ?? []));
   const progress = arc?.view();
   const finalTurn =
     !(text && hold(action)) &&
@@ -796,6 +810,19 @@ export function direct(
             .filter((q) => q.status === "active")
             .slice(-6)
             .map((q) => q.title),
+      "맡은의뢰(제목,지금 할 일,기한 일차)": state?.errands?.told(),
+      의뢰결과: filed?.news.map((n) => [
+        n.id,
+        {
+          step: "단계 완료",
+          complete: "완료",
+          fail: "기한 지남",
+          drop: "포기",
+        }[n.status],
+        ...(n.step ? [n.step] : []),
+        ...(n.gold ? ["받은 돈 " + n.gold] : []),
+        ...(n.item ? ["받은 물건 " + n.item] : []),
+      ]),
       "루트(인물,제목)": mind
         ? undefined
         : progress?.routes.slice(-5).map((r) => [r.actor, r.title]),
@@ -901,6 +928,8 @@ export function direct(
     world: visible,
     arrived,
     endings,
+    papers,
+    ties: p.world?.ties?.map((t) => stand(t, bySpeaker.get(t.actor))),
     privateWorld: state?.view(true, current.id),
     current,
     turn,

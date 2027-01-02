@@ -19,6 +19,7 @@ export type Agenda = Pick<
   | "inventory"
   | "place"
   | "actors"
+  | "errands"
 >;
 
 const weekdays = "월화수목금토일";

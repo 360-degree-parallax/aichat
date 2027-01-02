@@ -852,11 +852,14 @@ export function referee(
   }
   let met = 0;
   // Starts the fight that waits behind an action, if there is one.
-  function ambush(command: string, day: number) {
+  // Someone the reader was sent to find is found.
+  function ambush(command: string, day: number, sought: string[] = []) {
     if (!c || fight || !present(lead)) return false;
     const list = around(day, command);
     if (!list.length) return false;
     met++;
+    const target = list.find((f) => sought.includes(f.id));
+    if (target) return face(target, "조우-" + met);
     const ready = list.filter((f) => roll(seed, "foe:" + f.id, met) < f.chance);
     if (!ready.length) return false;
     const f = ready[Math.floor((roll(seed, "foe", met) * ready.length) / 100)];
@@ -922,6 +925,10 @@ export function referee(
       beats = [];
     },
     failed: () => result?.result === "failure",
+    beat: () =>
+      result?.result === "victory" && result.encounter
+        ? foes.get(result.encounter)?.id
+        : undefined,
     // How the fight of this very turn ended, kept for the story's pages.
     ending: () => {
       if (!result?.encounter) return;

@@ -10,12 +10,11 @@ export type Scenery = {
   people: Record<string, string>;
 };
 const flat = (s: string) => s.toLowerCase().replace(/[\s·_-]/g, "");
-export function scenery(
-  look: Pick<Look, "cast" | "places" | "scenes"> | null,
+// The picture of a place, by its name.
+export function pictured(
+  look: Pick<Look, "places" | "scenes"> | null,
   place?: string,
-  foe?: string,
-  since?: number,
-): Scenery {
+): string | undefined {
   const at = place && flat(place);
   // "04-1F 로비" is the picture of "1F 로비". The longest match
   // wins, since one place is often named after the building around it.
@@ -35,8 +34,17 @@ export function scenery(
         +b.word.includes(at!) - +a.word.includes(at!) ||
         b.word.length - a.word.length,
     );
+  return named[0]?.id;
+}
+export function scenery(
+  look: Pick<Look, "cast" | "places" | "scenes"> | null,
+  place?: string,
+  foe?: string,
+  since?: number,
+): Scenery {
+  const here = pictured(look, place);
   return {
-    ...(named[0] ? { place: named[0].id } : {}),
+    ...(here ? { place: here } : {}),
     ...(foe ? { foe } : {}),
     ...(since === undefined ? {} : { since }),
     people: Object.fromEntries(

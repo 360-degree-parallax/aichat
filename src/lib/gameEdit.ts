@@ -147,3 +147,70 @@ export function outlook(
             : "쉬움",
   };
 }
+// Jobs name places, people, commands, foes and things. They follow a new name,
+// and what is gone is taken out of them.
+export function keepErrands(before: World | null | undefined, w: World) {
+  const list = w.errands;
+  if (!list?.length) {
+    if (w.ties)
+      w.ties = w.ties.filter((t) => w.actors.some((a) => a.id === t.actor));
+    return;
+  }
+  const lists = (x: World) => ({
+    at: x.places,
+    action: x.rules.map((r) => r.command ?? ""),
+    foe: (x.combat?.foes ?? []).map((f) => f.id),
+    actor: x.actors.map((a) => a.id),
+    item: (x.inventory?.items ?? []).map((i) => i.id),
+  });
+  const now = lists(w);
+  const was = before ? lists(before) : now;
+  for (const k of Object.keys(now) as (keyof typeof now)[]) {
+    const changed = now[k].flatMap((x, i) => (x === was[k][i] ? [] : [i]));
+    const [i] = changed;
+    const renamed =
+      now[k].length === was[k].length &&
+      changed.length === 1 &&
+      !now[k].includes(was[k][i]);
+    const fix = (name?: string) =>
+      name === undefined
+        ? undefined
+        : renamed && name === was[k][i]
+          ? now[k][i]
+          : now[k].includes(name)
+            ? name
+            : undefined;
+    const set = <O extends object>(o: O, key: keyof O) => {
+      const next = fix(o[key] as string | undefined);
+      if (next === undefined) delete o[key];
+      else o[key] = next as O[keyof O];
+    };
+    for (const e of list) {
+      for (const s of e.steps) set(s, k);
+      if (k === "at") set(e, "place");
+      if (k === "actor") set(e, "from");
+      if (k === "item") set(e, "item");
+    }
+    if (k === "actor")
+      w.ties = w.ties?.flatMap((t) => {
+        const actor = fix(t.actor);
+        return actor === undefined ? [] : [{ ...t, actor }];
+      });
+  }
+  for (const e of list)
+    e.steps = e.steps.filter(
+      (s) =>
+        s.at !== undefined ||
+        s.actor !== undefined ||
+        s.action !== undefined ||
+        s.foe !== undefined ||
+        s.item !== undefined,
+    );
+  w.errands = list.filter((e) => e.steps.length);
+  // A job can wait only for one above it.
+  const above = new Set<string>();
+  for (const e of w.errands) {
+    e.after = e.after.filter((id) => above.has(id));
+    above.add(e.id);
+  }
+}

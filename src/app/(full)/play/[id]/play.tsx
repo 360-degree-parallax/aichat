@@ -160,6 +160,14 @@ export function Talk({ id }: { id: string }) {
     title: chat.room.title,
     sub: time ? String(time) : opening.scenario.title,
     ...today(chat),
+    ...(chat.progress?.world?.errands && !chat.progress.ended
+      ? {
+          jobs: {
+            list: chat.progress.world.errands,
+            href: "/book/" + id + "?open=jobs",
+          },
+        }
+      : {}),
     onPass: (text: string, free?: true) => void talk.send({ text, free }),
     meters: chat.play.stats,
     choices: busy ? [] : chat.reader.choices,

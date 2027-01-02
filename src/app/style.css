@@ -894,3 +894,57 @@ dialog.sheet-up::backdrop {
   border-radius: 50%;
   background: #fff;
 }
+/* The notebook: a picture of each person, and the jobs on paper. */
+.book-pill {
+  background: rgb(13 10 18 / 0.72);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.15);
+}
+.people-shade {
+  background:
+    linear-gradient(
+      to top,
+      #0e0b12 200px,
+      rgb(14 11 18 / 0.86) 330px,
+      rgb(14 11 18 / 0.4) 430px,
+      transparent 520px
+    ),
+    linear-gradient(rgb(11 8 15 / 0.6), transparent 130px);
+}
+.paper,
+.paper-under {
+  border-radius: 6px;
+  background: #f4ede1;
+  color: #2a2028;
+  box-shadow: 0 18px 44px rgb(0 0 0 / 0.7);
+}
+.paper-under {
+  position: absolute;
+  inset: 76px 30px 138px;
+  rotate: 1.7deg;
+  background: #cfc5b8;
+}
+.paper-seal {
+  display: grid;
+  flex: none;
+  place-items: center;
+
+  align-self: flex-end;
+  width: 62px;
+  height: 62px;
+  margin: 26px 0 -88px;
+  rotate: -12deg;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  outline: 1px solid currentColor;
+  outline-offset: -6px;
+  font-family: var(--font-serif);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  word-break: keep-all;
+  color: #b3215c;
+}
+.paper-seal-done {
+  color: #6b5862;
+}

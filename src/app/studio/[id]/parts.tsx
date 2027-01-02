@@ -49,8 +49,9 @@ export function Column({
   items: Entry[];
   selected: number;
   onSelect: (index: number) => void;
-  onAdd: () => void;
-  addLabel: string;
+  // Without these the list is made somewhere else.
+  onAdd?: () => void;
+  addLabel?: string;
   onMove?: (from: number, to: number) => void;
   before?: ReactNode;
   width?: string;
@@ -71,12 +72,14 @@ export function Column({
             {total} / {max}
           </span>
         </h2>
-        <Square
-          icon="plus"
-          label={addLabel}
-          disabled={total >= max}
-          onClick={onAdd}
-        />
+        {onAdd && (
+          <Square
+            icon="plus"
+            label={addLabel ?? "추가"}
+            disabled={total >= max}
+            onClick={onAdd}
+          />
+        )}
       </div>
       {before}
       <div className="st-strip flex gap-1 max-md:overflow-x-auto md:flex-col">
@@ -129,7 +132,7 @@ export function Column({
           );
         })}
       </div>
-      {total < max && (
+      {onAdd && total < max && (
         <Button look="dashed" icon="plus" className="mt-1" onClick={onAdd}>
           {addLabel}
         </Button>
@@ -237,7 +240,11 @@ export function Conditions({
 export function Effects({
   value,
   onChange,
+  title = "이벤트로 바뀌는 상태값",
+  note = "처음 시작될 때 한 번 바뀌어요",
 }: {
+  title?: string;
+  note?: string;
   value: Effect[];
   onChange: (value: Effect[]) => void;
 }) {
@@ -247,7 +254,7 @@ export function Effects({
     onChange(value.map((c, n) => (n === i ? { ...c, ...patch } : c)));
   return (
     <div className="flex flex-col gap-2">
-      <Label text="이벤트로 바뀌는 상태값" note="처음 시작될 때 한 번 바뀌어요">
+      <Label text={title} note={note}>
         <Button
           icon="plus"
           small
